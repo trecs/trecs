@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using Unity.Burst;
 
 namespace Trecs.Internal
 {
@@ -72,7 +73,10 @@ namespace Trecs.Internal
     /// <summary>
     /// Fast implementation of xxHash64.
     /// Known for excellent speed and distribution properties.
+    /// HashInternal is a Burst direct call: snapshot checksums hash the whole world state.
+    /// Integer math only, so Burst and managed give the same hash.
     /// </summary>
+    [BurstCompile]
     static class XxHash64
     {
         const ulong PRIME64_1 = 11400714785074694791UL;
@@ -89,6 +93,7 @@ namespace Trecs.Internal
             }
         }
 
+        [BurstCompile]
         public static unsafe ulong HashInternal(byte* input, int length, ulong seed)
         {
             ulong hash;
