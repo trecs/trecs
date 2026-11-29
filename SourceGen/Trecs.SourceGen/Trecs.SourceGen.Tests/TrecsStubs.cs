@@ -353,6 +353,9 @@ internal static class TrecsStubs
                 // Used by [FromWorld]-bearing jobs to combine the field's declared tags with
                 // an optional caller-supplied override.
                 public TagSet CombineWith(TagSet other) => default;
+
+                // [FromWorld(MatchByComponents = true)] lookups resolve groups with an empty tag set.
+                public static readonly TagSet Null;
             }
 
             // IAspect contract — see Packages/com.trecs.core/Scripts/SourceGen/IAspect.cs.
@@ -513,6 +516,7 @@ internal static class TrecsStubs
             {
                 public System.Type[]? Tags { get; set; }
                 public System.Type? Tag { get; set; }
+                public bool MatchByComponents { get; set; }
                 public FromWorldAttribute() { }
                 public FromWorldAttribute(params System.Type[] tags) { Tags = tags; }
             }

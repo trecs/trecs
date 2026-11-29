@@ -63,6 +63,15 @@ new FlexibleJob().ScheduleParallel(accessor, TagSet<GameTags.Player>.Value);
 
 Useful when the tag set is not known until runtime, or when reusing the same job struct for multiple tag scopes. `ScheduleParallel` gets one `TagSet` parameter per `[FromWorld]` field that lacks an inline tag.
 
+- **By component** — lookups only: `[FromWorld(MatchByComponents = true)]` scopes a `NativeComponentLookupRead/Write` to every group that holds its component. It has no tags and no schedule parameter. Use it when no tag would narrow the lookup:
+
+```csharp
+[FromWorld(MatchByComponents = true)]
+public NativeComponentLookupRead<Health> Healths;
+```
+
+A lookup finds an entity's group by a linear scan over its groups, and it adds a job dependency for each group. Keep a tag when the component is on more groups than the job reads.
+
 Fields that do not require tags (`NativeSetRead`, `NativeSetCommandBuffer`, `NativeWorldAccessor`) are populated automatically and never generate schedule parameters.
 
 ## Native component access

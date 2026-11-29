@@ -1239,6 +1239,7 @@ namespace Trecs.SourceGen
                 // Parse inline Tag/Tags from [FromWorld] attribute. Uses the semantic
                 // model to get AttributeData, which gives us resolved type symbols.
                 List<ITypeSymbol>? inlineTagTypes = null;
+                bool matchByComponents = false;
                 var fieldSymbol = semanticModel.GetDeclaredSymbol(v) as IFieldSymbol;
                 if (fieldSymbol != null)
                 {
@@ -1291,6 +1292,22 @@ namespace Trecs.SourceGen
                             return null;
                         }
 
+                        matchByComponents = FromWorldClassifier.ReadMatchByComponents(attr);
+                        if (
+                            matchByComponents
+                            && (tagTypes.Count > 0 || !FromWorldClassifier.IsLookup(kind))
+                        )
+                        {
+                            diagnostics(
+                                DiagnosticInfo.Create(
+                                    DiagnosticDescriptors.FromWorldMatchByComponentsNotSupported,
+                                    field.GetLocation(),
+                                    v.Identifier.Text
+                                )
+                            );
+                            return null;
+                        }
+
                         if (tagTypes.Count > 0)
                             inlineTagTypes = tagTypes;
 
@@ -1305,7 +1322,8 @@ namespace Trecs.SourceGen
                         fieldType: typeSymbol,
                         genericArgument: genericArg,
                         aspectData: aspectData,
-                        inlineTagTypes: inlineTagTypes
+                        inlineTagTypes: inlineTagTypes,
+                        matchByComponents: matchByComponents
                     )
                 );
             }

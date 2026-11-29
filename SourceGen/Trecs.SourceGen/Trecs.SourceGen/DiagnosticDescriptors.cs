@@ -493,6 +493,15 @@ namespace Trecs.SourceGen
                 isEnabledByDefault: true
             );
 
+        public static readonly DiagnosticDescriptor FromWorldMatchByComponentsNotSupported = new(
+            id: "TRECS085",
+            title: "[FromWorld] MatchByComponents applies only to a lookup without tags",
+            messageFormat: "[FromWorld] field '{0}' sets MatchByComponents. It applies only to NativeComponentLookupRead/Write, and not together with Tag/Tags.",
+            category: TrecsCategory,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true
+        );
+
         // AutoJob / [WrapAsJob] diagnostics (TRECS090, 091, 093, 094, 096-100; 092/095 unused)
 
         public static readonly DiagnosticDescriptor WrapAsJobNonStatic = new(

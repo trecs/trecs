@@ -6,15 +6,15 @@ namespace Trecs.SourceGen.Tests;
 
 /// <summary>
 /// Negative tests for the [FromWorld] field validation diagnostics group
-/// (TRECS080-084). All emitted from JobGenerator's per-field validator.
+/// (TRECS080-085). All emitted from JobGenerator's per-field validator.
 ///
-/// Codes covered: 081, 082, 083, 084.
+/// Codes covered: 081, 082, 083, 084, 085.
 ///
 /// Codes intentionally not covered here:
 /// - TRECS080: gap in numbering; no descriptor.
 /// </summary>
 [TestFixture]
-public class Diagnostics_TRECS080_to_084_FromWorldFieldTests
+public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
 {
     [Test]
     public void TRECS081_TrecsContainerFieldMissingFromWorld()
@@ -142,6 +142,50 @@ public class Diagnostics_TRECS080_to_084_FromWorldFieldTests
             """;
 
         AssertDiagnostic(source, "TRECS084");
+    }
+
+    [Test]
+    public void TRECS085_FromWorldMatchByComponentsOnBuffer()
+    {
+        // A buffer binds one group, so there is no component scope to match.
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+
+                public partial struct BufferJob : Unity.Jobs.IJob
+                {
+                    [Trecs.FromWorld(MatchByComponents = true)]
+                    public Trecs.NativeComponentBufferRead<CPos> Positions;
+
+                    public void Execute() { }
+                }
+            }
+            """;
+
+        AssertDiagnostic(source, "TRECS085");
+    }
+
+    [Test]
+    public void TRECS085_FromWorldMatchByComponentsWithTags()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                public partial struct LookupJob : Unity.Jobs.IJob
+                {
+                    [Trecs.FromWorld(Tag = typeof(PlayerTag), MatchByComponents = true)]
+                    public Trecs.NativeComponentLookupRead<CPos> Positions;
+
+                    public void Execute() { }
+                }
+            }
+            """;
+
+        AssertDiagnostic(source, "TRECS085");
     }
 
     static void AssertDiagnostic(string source, string expectedId)

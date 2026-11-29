@@ -117,6 +117,15 @@ namespace Trecs
         /// </summary>
         public Type Tag { get; set; }
 
+        /// <summary>
+        /// For <c>NativeComponentLookupRead/Write</c> only: scope the lookup to every group that
+        /// holds its component, with no tags and no schedule-time <c>TagSet</c>. Cannot be
+        /// combined with <see cref="Tag"/> / <see cref="Tags"/>. A tag still narrows a lookup
+        /// whose component is on more groups than the job reads: each entry costs every access
+        /// a compare, and each group adds a dependency.
+        /// </summary>
+        public bool MatchByComponents { get; set; }
+
         public FromWorldAttribute()
         {
             Tags = Array.Empty<Type>();

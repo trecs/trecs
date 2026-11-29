@@ -62,10 +62,18 @@ namespace Trecs.SourceGen.Shared
 
             if (matchByComponents)
             {
-                foreach (var compType in componentTypes)
-                    chain.Append(
-                        $".WithComponents<{PerformanceCache.GetDisplayString(compType)}>()"
-                    );
+                // Chunked like the tags: WithComponents<T1..T4> reads a static ComponentTypeIdSet,
+                // and each further call merges member by member through the intern table.
+                const int max = TrecsCodeGenConstants.MaxTagsPerCall;
+                var compList = componentTypes.ToList();
+                for (int i = 0; i < compList.Count; i += max)
+                {
+                    var names = compList
+                        .Skip(i)
+                        .Take(Math.Min(max, compList.Count - i))
+                        .Select(t => PerformanceCache.GetDisplayString(t));
+                    chain.Append($".WithComponents<{string.Join(", ", names)}>()");
+                }
             }
 
             return chain.ToString();

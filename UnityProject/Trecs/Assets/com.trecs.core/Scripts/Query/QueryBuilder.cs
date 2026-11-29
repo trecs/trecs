@@ -126,7 +126,7 @@ namespace Trecs
         public QueryBuilder WithComponents<T1>()
             where T1 : unmanaged, IEntityComponent
         {
-            _positiveComps = _positiveComps.Add(TypeId<T1>.Value);
+            _positiveComps = MergeComponents(_positiveComps, ComponentTypeIdSet<T1>.Value);
             return this;
         }
 
@@ -134,8 +134,7 @@ namespace Trecs
             where T1 : unmanaged, IEntityComponent
             where T2 : unmanaged, IEntityComponent
         {
-            _positiveComps = _positiveComps.Add(TypeId<T1>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T2>.Value);
+            _positiveComps = MergeComponents(_positiveComps, ComponentTypeIdSet<T1, T2>.Value);
             return this;
         }
 
@@ -144,9 +143,7 @@ namespace Trecs
             where T2 : unmanaged, IEntityComponent
             where T3 : unmanaged, IEntityComponent
         {
-            _positiveComps = _positiveComps.Add(TypeId<T1>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T2>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T3>.Value);
+            _positiveComps = MergeComponents(_positiveComps, ComponentTypeIdSet<T1, T2, T3>.Value);
             return this;
         }
 
@@ -156,10 +153,10 @@ namespace Trecs
             where T3 : unmanaged, IEntityComponent
             where T4 : unmanaged, IEntityComponent
         {
-            _positiveComps = _positiveComps.Add(TypeId<T1>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T2>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T3>.Value);
-            _positiveComps = _positiveComps.Add(TypeId<T4>.Value);
+            _positiveComps = MergeComponents(
+                _positiveComps,
+                ComponentTypeIdSet<T1, T2, T3, T4>.Value
+            );
             return this;
         }
 
@@ -172,7 +169,7 @@ namespace Trecs
         public QueryBuilder WithoutComponents<T1>()
             where T1 : unmanaged, IEntityComponent
         {
-            _negativeComps = _negativeComps.Add(TypeId<T1>.Value);
+            _negativeComps = MergeComponents(_negativeComps, ComponentTypeIdSet<T1>.Value);
             return this;
         }
 
@@ -180,8 +177,7 @@ namespace Trecs
             where T1 : unmanaged, IEntityComponent
             where T2 : unmanaged, IEntityComponent
         {
-            _negativeComps = _negativeComps.Add(TypeId<T1>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T2>.Value);
+            _negativeComps = MergeComponents(_negativeComps, ComponentTypeIdSet<T1, T2>.Value);
             return this;
         }
 
@@ -190,9 +186,7 @@ namespace Trecs
             where T2 : unmanaged, IEntityComponent
             where T3 : unmanaged, IEntityComponent
         {
-            _negativeComps = _negativeComps.Add(TypeId<T1>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T2>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T3>.Value);
+            _negativeComps = MergeComponents(_negativeComps, ComponentTypeIdSet<T1, T2, T3>.Value);
             return this;
         }
 
@@ -202,10 +196,10 @@ namespace Trecs
             where T3 : unmanaged, IEntityComponent
             where T4 : unmanaged, IEntityComponent
         {
-            _negativeComps = _negativeComps.Add(TypeId<T1>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T2>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T3>.Value);
-            _negativeComps = _negativeComps.Add(TypeId<T4>.Value);
+            _negativeComps = MergeComponents(
+                _negativeComps,
+                ComponentTypeIdSet<T1, T2, T3, T4>.Value
+            );
             return this;
         }
 

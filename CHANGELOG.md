@@ -10,11 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Added
 
 - **`InterpolatedFixedElapsedTime`.** The point on the fixed timeline that the current frame shows, the time at which `Interpolated<T>` values are blended. For presentation timed from fixed-step events. `InterpolationUtil.CalculatePercentThroughFixedFrame` now reads its offset from the newest fixed state, so it stays exact in long sessions.
+- **Lookups scoped by component.** `[FromWorld(MatchByComponents = true)]` on a `NativeComponentLookupRead/Write` reaches every group that holds the component, with no tags and no schedule-time `TagSet`. It resolves groups through the same cached path as a tagged lookup. TRECS085 rejects it on other field kinds and together with `Tag`/`Tags`.
 
 ### Changed
 
 - **`VariableElapsedTime` and `VariableFrame` are never reset.** Unpausing fixed update, restoring a snapshot and fast-forwarding no longer move them. Before, they jumped to the fixed time and to frame 0.
 - **Fast-forward and single step count frames.** They no longer move variable time to make room for the steps, so a fast-forward reaches its target at any time scale.
+- **Component queries cost the same as tag queries.** `QueryBuilder.WithComponents<T…>` and `WithoutComponents<T…>` read the static `ComponentTypeIdSet<T…>.Value` instead of interning a set on each call. `[ForEachEntity(MatchByComponents = true)]` passes its components four per call. Measured in the editor: 1136 ns before, 914 ns after, against 915 ns for `WithTags<T>`.
 
 ### Fixed
 

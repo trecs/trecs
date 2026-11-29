@@ -48,13 +48,20 @@ namespace Trecs.SourceGen.Shared
         /// </summary>
         public List<ITypeSymbol>? InlineTagTypes { get; }
 
+        /// <summary>
+        /// [FromWorld(MatchByComponents = true)] on a lookup: every group that holds the
+        /// component, no tags and no schedule parameter. Validated to exclude inline tags.
+        /// </summary>
+        public bool MatchByComponents { get; }
+
         public FromWorldFieldInfo(
             string fieldName,
             FromWorldFieldKind kind,
             INamedTypeSymbol fieldType,
             ITypeSymbol? genericArgument,
             AspectAttributeData? aspectData = null,
-            List<ITypeSymbol>? inlineTagTypes = null
+            List<ITypeSymbol>? inlineTagTypes = null,
+            bool matchByComponents = false
         )
         {
             FieldName = fieldName;
@@ -63,6 +70,7 @@ namespace Trecs.SourceGen.Shared
             GenericArgument = genericArgument;
             AspectData = aspectData;
             InlineTagTypes = inlineTagTypes;
+            MatchByComponents = matchByComponents;
         }
     }
 
@@ -233,6 +241,24 @@ namespace Trecs.SourceGen.Shared
                     );
                 case FromWorldFieldKind.NativeComponentLookupRead:
                 case FromWorldFieldKind.NativeComponentLookupWrite:
+                    // TagSet.Null matches every group, so GetGroupsWithTagsAndComponents keeps
+                    // its cached path: GetGroupsWithComponents builds a type list per call.
+                    if (info.MatchByComponents)
+                        return new(
+                            info.Kind,
+                            info.FieldName,
+                            t,
+                            sym,
+                            info.AspectData,
+                            hasScheduleParam: false,
+                            scheduleParamType: "",
+                            scheduleParamName: "",
+                            isOptionalParam: false,
+                            needsHoistedSingleGroup: false,
+                            needsHoistedGroups: true,
+                            inlineTagSetExpression: "TagSet.Null",
+                            tagSetExpression: FromWorldEmitter.GenPrefix + lower + "_tags"
+                        );
                     return new(
                         info.Kind,
                         info.FieldName,
@@ -391,6 +417,18 @@ namespace Trecs.SourceGen.Shared
     /// </summary>
     internal static class FromWorldClassifier
     {
+        public static bool ReadMatchByComponents(AttributeData attribute)
+        {
+            foreach (var arg in attribute.NamedArguments)
+                if (arg.Key == "MatchByComponents" && arg.Value.Value is bool value)
+                    return value;
+            return false;
+        }
+
+        public static bool IsLookup(FromWorldFieldKind kind) =>
+            kind == FromWorldFieldKind.NativeComponentLookupRead
+            || kind == FromWorldFieldKind.NativeComponentLookupWrite;
+
         public static FromWorldFieldKind Classify(INamedTypeSymbol typeSymbol)
         {
             // Source-gen-emitted NativeFactory nested struct inside an IAspect. These live

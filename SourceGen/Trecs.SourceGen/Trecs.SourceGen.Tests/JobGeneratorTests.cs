@@ -363,6 +363,45 @@ public class JobGeneratorTests
     }
 
     [Test]
+    public void LookupMatchByComponents_TakesNoTagSetAndResolvesWithEmptyTags()
+    {
+        // The caller schedules with no TagSet: the lookup covers every group holding CPos.
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+
+                public partial struct ReadJob : Unity.Jobs.IJob
+                {
+                    [Trecs.FromWorld(MatchByComponents = true)]
+                    public Trecs.NativeComponentLookupRead<CPos> Positions;
+
+                    public void Execute() { }
+                }
+
+                public static class Caller
+                {
+                    public static void Go(Trecs.WorldAccessor world) => new ReadJob().Schedule(world);
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new JobGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
+        StringAssert.Contains("= TagSet.Null;", generated, run.Format());
+    }
+
+    [Test]
     public void DeferredParallelJob_WithoutAllowUnsafe_EmitsOnlyNativeListOverload()
     {
         // The int* overload would be CS0227 in an assembly without AllowUnsafeBlocks. The

@@ -933,6 +933,7 @@ namespace Trecs.SourceGen
 
                     // Parse inline Tag/Tags from the [FromWorld] attribute on this param.
                     List<ITypeSymbol>? inlineTagTypes = null;
+                    bool matchByComponents = false;
                     foreach (var attr in PerformanceCache.GetAttributes(param))
                     {
                         if (attr.AttributeClass?.Name != TrecsAttributeNames.FromWorld)
@@ -947,6 +948,21 @@ namespace Trecs.SourceGen
                         );
                         if (tagTypes == null)
                             return null;
+                        matchByComponents = FromWorldClassifier.ReadMatchByComponents(attr);
+                        if (
+                            matchByComponents
+                            && (tagTypes.Count > 0 || !FromWorldClassifier.IsLookup(fwKind))
+                        )
+                        {
+                            diagnostics(
+                                DiagnosticInfo.Create(
+                                    DiagnosticDescriptors.FromWorldMatchByComponentsNotSupported,
+                                    param.Locations.FirstOrDefault() ?? methodDecl.GetLocation(),
+                                    paramName
+                                )
+                            );
+                            return null;
+                        }
                         if (tagTypes.Count > 0)
                             inlineTagTypes = tagTypes;
                         break;
@@ -965,7 +981,7 @@ namespace Trecs.SourceGen
                         || fwKind == FromWorldFieldKind.NativeEntitySetIndices
                         || fwKind == FromWorldFieldKind.NativeEntityHandleBuffer;
 
-                    if (needsGroupResolution && inlineTagTypes == null)
+                    if (needsGroupResolution && inlineTagTypes == null && !matchByComponents)
                     {
                         diagnostics(
                             DiagnosticInfo.Create(
@@ -1002,7 +1018,8 @@ namespace Trecs.SourceGen
                         namedType,
                         genericArg,
                         fwAspectData,
-                        inlineTagTypes
+                        inlineTagTypes,
+                        matchByComponents
                     );
 
                     paramSlots.Add(
