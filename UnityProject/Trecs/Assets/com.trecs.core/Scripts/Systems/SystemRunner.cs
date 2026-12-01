@@ -44,6 +44,14 @@ namespace Trecs.Internal
         int[] _systemSortIndex;
         int _lastTickFrame;
 
+        // Batched jobs start only on a kick or a Complete. A kick that wakes idle workers costs
+        // microseconds of main thread, and most systems schedule one short job, so systems kick
+        // once per this much main-thread time instead of after each. Workers wait at most this
+        // long for scheduled work. Measured in the 1,200-unit benchmark, Debug editor: 0.5 ms
+        // took the fixed step about 8% below a kick per system; 2 ms starved the workers.
+        static readonly long KickIntervalTicks = Stopwatch.Frequency / 2000;
+        long _lastKickTimestamp;
+
         internal int _currentFixedFrameCount;
         internal float _elapsedFixedTime;
         float _elapsedVariableTime;
@@ -751,9 +759,11 @@ namespace Trecs.Internal
                     ((ISystem)systemInfo.System).Execute();
                 }
 
-                // Batched jobs start only on a kick or a Complete. Costs ~0.1 us when
-                // the system scheduled nothing.
-                JobHandle.ScheduleBatchedJobs();
+                long now = Stopwatch.GetTimestamp();
+                if (now - _lastKickTimestamp >= KickIntervalTicks)
+                {
+                    KickJobs(now);
+                }
             }
             finally
             {
@@ -771,6 +781,14 @@ namespace Trecs.Internal
             {
                 ExecuteSystem(sortedSystems[localIndex]);
             }
+
+            KickJobs(Stopwatch.GetTimestamp());
+        }
+
+        void KickJobs(long now)
+        {
+            JobHandle.ScheduleBatchedJobs();
+            _lastKickTimestamp = now;
         }
 
         // Phase boundary: drain all in-flight jobs and flush any pending writes
