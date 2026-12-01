@@ -1,3 +1,4 @@
+using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -33,6 +34,23 @@ namespace Trecs
         readonly World _world;
         readonly WorldInfo _worldDef;
 
+        // Per group index, what each materialized component array writes besides its values. Groups
+        // and templates are fixed after world build, and arrays only ever get added, so an entry is
+        // rebuilt only when its group materializes more arrays. Dispatchers register before the
+        // first snapshot.
+        ComponentWriteInfo[][] _componentWriteInfos;
+
+        struct ComponentWriteInfo
+        {
+            public TypeId Id;
+
+            // Variable-update-only: a snapshot holds its count, not its values.
+            public bool IsSkipped;
+
+            // Null: the values are blitted.
+            public IComponentArraySerializerDispatcher Dispatcher;
+        }
+
         public WorldStateSerializer(World world)
         {
             _log = world.Log;
@@ -58,17 +76,16 @@ namespace Trecs
         }
 #endif
 
-        void WriteComponentArray(IComponentArray array, ISerializationWriter writer)
+        void WriteComponentArray(
+            IComponentArray array,
+            IComponentArraySerializerDispatcher dispatcher,
+            ISerializationWriter writer
+        )
         {
             var count = array.Count;
             writer.Write("Count", count);
 
-            if (
-                _world.ComponentArraySerializerRegistry.TryGetDispatcher(
-                    array.ComponentType,
-                    out var dispatcher
-                )
-            )
+            if (dispatcher != null)
             {
                 writer.WriteBit(true);
                 dispatcher.Serialize(array, writer);
@@ -80,7 +97,7 @@ namespace Trecs
             {
                 unsafe
                 {
-                    writer.BlitWriteRawBytes(
+                    writer.DeferBlitWriteRawBytes(
                         "Values",
                         array.GetUnsafePtr(),
                         array.ElementSize * count
@@ -245,6 +262,43 @@ namespace Trecs
             return template.IsVariableUpdateOnly(componentDec);
         }
 
+        ComponentWriteInfo[] GetComponentWriteInfos(
+            GroupIndex group,
+            IterableDictionary<TypeId, IComponentArray> subMap
+        )
+        {
+            _componentWriteInfos ??= new ComponentWriteInfo[
+                _world.ComponentStore.GroupEntityComponentsDB.Length
+            ][];
+            var infos = _componentWriteInfos[group.Index];
+            if (infos != null && infos.Length == subMap.Count)
+            {
+                return infos;
+            }
+
+            var template = _worldDef.GetResolvedTemplateForGroup(group);
+            infos = new ComponentWriteInfo[subMap.Count];
+            for (int k = 0; k < infos.Length; k++)
+            {
+                var id = subMap.UnsafeKeys[k].Key;
+                var componentType = TypeId.ToType(id);
+                _world.ComponentArraySerializerRegistry.TryGetDispatcher(
+                    componentType,
+                    out var dispatcher
+                );
+                infos[k] = new ComponentWriteInfo
+                {
+                    Id = id,
+                    IsSkipped = template.IsVariableUpdateOnly(
+                        template.GetComponentDeclaration(componentType)
+                    ),
+                    Dispatcher = dispatcher,
+                };
+            }
+            _componentWriteInfos[group.Index] = infos;
+            return infos;
+        }
+
         void WriteGroupEntityComponentsDB(ISerializationWriter writer)
         {
             var groupEntityComponentsDB = _world.ComponentStore.GroupEntityComponentsDB;
@@ -292,21 +346,23 @@ namespace Trecs
 
                 writer.Write("NumComponents", numComponents);
 
+                var infos = numComponents > 0 ? GetComponentWriteInfos(group, subMap) : null;
                 for (int k = 0; k < numComponents; k++)
                 {
                     writer.PushScope("Component{0}", k);
-                    TypeId componentId = subMap.UnsafeKeys[k].Key;
-                    writer.Write("TypeId", componentId);
+                    var info = infos[k];
+                    TrecsDebugAssert.That(info.Id == subMap.UnsafeKeys[k].Key);
+                    writer.Write("TypeId", info.Id);
 
                     IComponentArray componentArray = subMap.UnsafeValues[k];
 
-                    if (ShouldSkip(group, componentId))
+                    if (info.IsSkipped)
                     {
                         writer.Write("Count", componentArray.Count);
                     }
                     else
                     {
-                        WriteComponentArray(componentArray, writer);
+                        WriteComponentArray(componentArray, info.Dispatcher, writer);
                     }
                     writer.PopScope();
                 }

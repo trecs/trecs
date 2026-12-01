@@ -1,9 +1,14 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Trecs.Internal;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 
 namespace Trecs
 {
@@ -13,18 +18,22 @@ namespace Trecs
 
         // Initial capacity for the data buffer. Sized to keep small payloads
         // (single-frame inputs, header probes) in a single allocation while
-        // still letting ArrayBufferWriter geometrically grow for large
+        // still letting the buffer geometrically grow for large
         // snapshots without a slow ramp from the default 256-byte start.
         const int InitialDataBufferCapacity = 4 * 1024;
 
         readonly SerializerRegistry _serializerManager;
 
         // Data section (post-header, post-bit-fields) is accumulated into an
-        // ArrayBufferWriter<byte> so Complete() can flush the bytes via a
+        // ByteBufferWriter so Complete() can flush the bytes via a
         // single span write into the outer stream. All per-call writes
         // (strings, bytes, type ids) go directly into this buffer without
         // a BinaryWriter/Stream intermediary.
-        readonly ArrayBufferWriter<byte> _dataBuffer;
+        readonly ByteBufferWriter _dataBuffer;
+        readonly List<DeferredRange> _deferredRanges = new();
+        JobHandle _pendingCopy;
+        PinnedBytes _pendingData;
+        bool _hasPendingCopy;
         readonly BitWriter _bitWriter = new();
 #if TRECS_INTERNAL_CHECKS && DEBUG
         readonly SerializationMemoryTracker _memoryTracker = new();
@@ -37,7 +46,7 @@ namespace Trecs
         public BinarySerializationWriter(SerializerRegistry serializerManager)
         {
             _serializerManager = serializerManager;
-            _dataBuffer = new ArrayBufferWriter<byte>(InitialDataBufferCapacity);
+            _dataBuffer = new ByteBufferWriter(InitialDataBufferCapacity);
         }
 
         public long Flags
@@ -92,6 +101,7 @@ namespace Trecs
             using var _ = TrecsProfiling.Start("SerializationWriter.Start");
 
             TrecsDebugAssert.That(!_hasStarted);
+            CompletePendingCopy();
             _hasStarted = true;
 
             var reservedUnused =
@@ -107,6 +117,7 @@ namespace Trecs
             _includeTypeChecks = includeTypeChecks;
             _version = version;
             _dataBuffer.Clear();
+            _deferredRanges.Clear();
             _bitWriter.Reset();
 
 #if TRECS_INTERNAL_CHECKS && DEBUG
@@ -311,6 +322,7 @@ namespace Trecs
 #endif
             _log.Trace("Completed writing bit fields at byte {0}", outputStream.Position);
 
+            FillDeferredRanges();
             outputStream.Write(_dataBuffer.WrittenSpan);
             _log.Trace("Completed writing data buffer at byte {0}", outputStream.Position);
 
@@ -338,35 +350,76 @@ namespace Trecs
 
         public void CompleteTo(byte[] buffer)
         {
+            var dest = new PinnedBytes(buffer, buffer.Length);
+            ScheduleCompleteTo(dest.Array);
+            CompletePendingCopy();
+            dest.Dispose();
+        }
+
+        /// <summary>
+        /// Writes the payload as <see cref="CompleteTo"/> does, but copies the data section in
+        /// jobs and returns their handle. <paramref name="dest"/> and every deferred source must
+        /// stay valid and unchanged until the handle completes. The writer keeps its own buffer
+        /// pinned until <see cref="CompletePendingCopy"/>, which <see cref="Start"/> calls.
+        /// </summary>
+        public unsafe JobHandle ScheduleCompleteTo(NativeArray<byte> dest)
+        {
             TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(
+                dest.Length >= ComputeOutputSize(),
+                "ScheduleCompleteTo: destination shorter than the payload"
+            );
             _hasStarted = false;
 
+            var span = new Span<byte>(dest.GetUnsafePtr(), dest.Length);
             int offset = 0;
             SerializationHeaderUtil.WriteHeader(
-                new Span<byte>(buffer, 0, SerializationHeaderUtil.Size),
+                span.Slice(0, SerializationHeaderUtil.Size),
                 _version,
                 _flags,
                 _includeTypeChecks
             );
             offset += SerializationHeaderUtil.Size;
 
-            _bitWriter.CompleteTo(buffer, ref offset);
+            _bitWriter.CompleteTo(span, ref offset);
 
-            _dataBuffer.WrittenSpan.CopyTo(
-                new Span<byte>(buffer, offset, _dataBuffer.WrittenCount)
-            );
+            int dataOffset = offset;
             offset += _dataBuffer.WrittenCount;
+            span[offset] = SerializationConstants.EndOfPayloadMarker;
 
-            buffer[offset] = SerializationConstants.EndOfPayloadMarker;
+            if (_deferredRanges.Count == 0)
+            {
+                _dataBuffer.WrittenSpan.CopyTo(span.Slice(dataOffset, _dataBuffer.WrittenCount));
+                return default;
+            }
+
+            return ScheduleCopyData(dest, dataOffset);
+        }
+
+        /// <summary>
+        /// Waits for the copy a <see cref="ScheduleCompleteTo"/> started, and unpins the buffer.
+        /// </summary>
+        public void CompletePendingCopy()
+        {
+            if (!_hasPendingCopy)
+            {
+                return;
+            }
+
+            _pendingCopy.Complete();
+            _pendingData.Dispose();
+            _hasPendingCopy = false;
         }
 
         public void ResetForErrorRecovery()
         {
+            CompletePendingCopy();
             _hasStarted = false;
             _flags = 0;
             _version = 0;
             _includeTypeChecks = false;
             _dataBuffer.Clear();
+            _deferredRanges.Clear();
             _bitWriter.ResetForErrorRecovery();
         }
 
@@ -494,14 +547,14 @@ namespace Trecs
 
             // Abstract base types must use the WriteObject path to emit the runtime
             // type id; divert automatically so callers don't have to.
-            if (type.IsAbstract && type != typeof(Type))
+            if (WriteTypeInfo<T>.IsAbstract)
             {
                 WriteObject(name, value);
                 return;
             }
 
             // For value types, null checking doesn't apply
-            if (!type.IsValueType)
+            if (!WriteTypeInfo<T>.IsValueType)
             {
                 // Write null bit
                 bool isNull = value == null;
@@ -514,7 +567,7 @@ namespace Trecs
             }
 
             TrecsDebugAssert.That(
-                type == typeof(Type) || type.IsValueType || value.GetType() == type,
+                WriteTypeInfo<T>.IsValueType || type == typeof(Type) || value.GetType() == type,
                 "Write<T> requires the runtime type to match T={0} exactly; use WriteObject for polymorphic types",
                 type
             );
@@ -529,7 +582,9 @@ namespace Trecs
 #if TRECS_INTERNAL_CHECKS && DEBUG
                 long typeIdStartPos = _dataBuffer.WrittenCount;
 #endif
-                TypeIdSerializer.Write(type, _dataBuffer);
+                var idSpan = _dataBuffer.GetSpan(sizeof(int));
+                BinaryPrimitives.WriteInt32LittleEndian(idSpan, CheckedTypeId<T>.Value);
+                _dataBuffer.Advance(sizeof(int));
 #if TRECS_INTERNAL_CHECKS && DEBUG
                 _memoryTracker.TrackTypeId(type, (int)(_dataBuffer.WrittenCount - typeIdStartPos));
 #endif
@@ -573,6 +628,182 @@ namespace Trecs
         {
             TrecsDebugAssert.That(_hasStarted);
             MemoryBlitter.WriteRaw(ptr, numBytes, _dataBuffer);
+        }
+
+        // Reserves the range now; Complete or CompleteTo copies it in.
+        public unsafe void DeferBlitWriteRawBytes(string name, void* ptr, int numBytes)
+        {
+            TrecsDebugAssert.That(_hasStarted);
+            if (numBytes == 0)
+            {
+                return;
+            }
+
+            int offset = _dataBuffer.WrittenCount;
+            _dataBuffer.GetSpan(numBytes);
+            _dataBuffer.Advance(numBytes);
+            _deferredRanges.Add(
+                new DeferredRange
+                {
+                    Source = (byte*)ptr,
+                    Offset = offset,
+                    Length = numBytes,
+                }
+            );
+        }
+
+        // Main thread: the stream path is for files and checksums, not the per-frame capture.
+        unsafe void FillDeferredRanges()
+        {
+            if (_deferredRanges.Count == 0)
+            {
+                return;
+            }
+
+            fixed (byte* data = _dataBuffer.Buffer)
+            {
+                foreach (var range in _deferredRanges)
+                {
+                    UnsafeUtility.MemCpy(data + range.Offset, range.Source, range.Length);
+                }
+            }
+
+            _deferredRanges.Clear();
+        }
+
+        // Copies the data section into dest at dataOffset: the writer's own bytes around the deferred
+        // ranges, and each deferred range from its source, in parallel chunks.
+        JobHandle ScheduleCopyData(NativeArray<byte> dest, int dataOffset)
+        {
+            int written = _dataBuffer.WrittenCount;
+            var chunks = new NativeList<CopyChunk>(
+                written / CopyChunkBytes + 2 * _deferredRanges.Count + 1,
+                Allocator.TempJob
+            );
+
+            unsafe
+            {
+                int cursor = 0;
+                foreach (var range in _deferredRanges)
+                {
+                    AddCopyChunks(chunks, null, cursor, dataOffset + cursor, range.Offset - cursor);
+                    AddCopyChunks(chunks, range.Source, 0, dataOffset + range.Offset, range.Length);
+                    cursor = range.Offset + range.Length;
+                }
+                AddCopyChunks(chunks, null, cursor, dataOffset + cursor, written - cursor);
+            }
+            _deferredRanges.Clear();
+
+            _pendingData = new PinnedBytes(_dataBuffer.Buffer, written);
+            _pendingCopy = new CopyChunksJob
+            {
+                Chunks = chunks.AsArray(),
+                Data = _pendingData.Array,
+                Dest = dest,
+            }.Schedule(chunks.Length, 1);
+            chunks.Dispose(_pendingCopy);
+            _hasPendingCopy = true;
+            return _pendingCopy;
+        }
+
+        // external null: the source is the writer's own data at sourceOffset.
+        static unsafe void AddCopyChunks(
+            NativeList<CopyChunk> chunks,
+            byte* external,
+            int sourceOffset,
+            int destOffset,
+            int length
+        )
+        {
+            for (int start = 0; start < length; start += CopyChunkBytes)
+            {
+                chunks.Add(
+                    new CopyChunk
+                    {
+                        External = external,
+                        SourceOffset = sourceOffset + start,
+                        DestOffset = destOffset + start,
+                        Length = Math.Min(CopyChunkBytes, length - start),
+                    }
+                );
+            }
+        }
+
+        // What Write<T> checks about T, resolved once per T instead of by reflection on every call.
+        static class WriteTypeInfo<T>
+        {
+            public static readonly bool IsAbstract =
+                typeof(T).IsAbstract && typeof(T) != typeof(Type);
+            public static readonly bool IsValueType = typeof(T).IsValueType;
+        }
+
+        // The id TypeIdSerializer.Write writes for T. Apart from WriteTypeInfo: only a write with
+        // type checks may resolve an id.
+        static class CheckedTypeId<T>
+        {
+            public static readonly int Value = TypeId
+                .FromType(typeof(T).DerivesFrom<Type>() ? typeof(Type) : typeof(T))
+                .Value;
+        }
+
+        // Large enough that a job pays for its scheduling, small enough to spread a page over workers.
+        const int CopyChunkBytes = 64 * 1024;
+
+        unsafe struct DeferredRange
+        {
+            public byte* Source;
+            public int Offset;
+            public int Length;
+        }
+
+        // A pointer only for a deferred source: live world memory, handed over as void*.
+        unsafe struct CopyChunk
+        {
+            public byte* External;
+            public int SourceOffset;
+            public int DestOffset;
+            public int Length;
+        }
+
+        [BurstCompile]
+        unsafe struct CopyChunksJob : IJobParallelFor
+        {
+            [ReadOnly]
+            public NativeArray<CopyChunk> Chunks;
+
+            [ReadOnly]
+            public NativeArray<byte> Data;
+
+            // Chunks cover disjoint ranges.
+            [NativeDisableParallelForRestriction]
+            public NativeArray<byte> Dest;
+
+            public void Execute(int index)
+            {
+                var chunk = Chunks[index];
+                TrecsAssert.That(
+                    chunk.DestOffset >= 0 && chunk.DestOffset + chunk.Length <= Dest.Length,
+                    "CopyChunksJob: chunk outside the destination"
+                );
+                byte* source;
+                if (chunk.External != null)
+                {
+                    source = chunk.External + chunk.SourceOffset;
+                }
+                else
+                {
+                    TrecsAssert.That(
+                        chunk.SourceOffset >= 0 && chunk.SourceOffset + chunk.Length <= Data.Length,
+                        "CopyChunksJob: chunk outside the writer data"
+                    );
+                    source = (byte*)Data.GetUnsafeReadOnlyPtr() + chunk.SourceOffset;
+                }
+                UnsafeUtility.MemCpy(
+                    (byte*)Dest.GetUnsafePtr() + chunk.DestOffset,
+                    source,
+                    chunk.Length
+                );
+            }
         }
 
         public void WriteBytes(string name, byte[] buffer, int offset, int count)

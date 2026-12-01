@@ -253,6 +253,9 @@ namespace Trecs
             EmitLeaf(name, FormatBytesSummary(ptr, numBytes));
         }
 
+        public unsafe void DeferBlitWriteRawBytes(string name, void* ptr, int numBytes) =>
+            BlitWriteRawBytes(name, ptr, numBytes);
+
         public void WriteBytes(string name, byte[] buffer, int offset, int count)
         {
             TrecsDebugAssert.That(_hasStarted);

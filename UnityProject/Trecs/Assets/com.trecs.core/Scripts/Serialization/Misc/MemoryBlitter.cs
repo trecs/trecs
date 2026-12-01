@@ -7,7 +7,7 @@ namespace Trecs.Internal
     // Main-thread only — every public method asserts
     // UnityThreadHelper.IsMainThread. The class itself holds no shared
     // mutable state (everything flows through the caller-supplied
-    // ArrayBufferWriter / ReadOnlySpan), so the contract is enforced at
+    // ByteBufferWriter / ReadOnlySpan), so the contract is enforced at
     // call boundaries rather than by locking.
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static class MemoryBlitter
@@ -90,10 +90,10 @@ namespace Trecs.Internal
         }
 
         // Direct-to-buffer writes used by BinarySerializationWriter's blit path.
-        // Takes the concrete ArrayBufferWriter<byte> so GetSpan/Advance are
+        // Takes the concrete ByteBufferWriter so GetSpan/Advance are
         // direct (non-virtual) calls — important on IL2CPP for the blit hot
         // path (~tens of thousands of calls per Save at 10k entities).
-        public static unsafe void Write<T>(in T value, ArrayBufferWriter<byte> bufferWriter)
+        public static unsafe void Write<T>(in T value, ByteBufferWriter bufferWriter)
             where T : unmanaged
         {
             TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
@@ -107,7 +107,7 @@ namespace Trecs.Internal
         public static unsafe void WriteRaw(
             void* valuePtr,
             int numBytes,
-            ArrayBufferWriter<byte> bufferWriter
+            ByteBufferWriter bufferWriter
         )
         {
             TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
@@ -119,11 +119,7 @@ namespace Trecs.Internal
             bufferWriter.Advance(numBytes);
         }
 
-        public static unsafe void WriteArray<T>(
-            T[] value,
-            int count,
-            ArrayBufferWriter<byte> bufferWriter
-        )
+        public static unsafe void WriteArray<T>(T[] value, int count, ByteBufferWriter bufferWriter)
             where T : unmanaged
         {
             TrecsDebugAssert.That(value.Length >= count);
@@ -138,7 +134,7 @@ namespace Trecs.Internal
         public static unsafe void WriteArrayPtr<T>(
             T* valuePtr,
             int length,
-            ArrayBufferWriter<byte> bufferWriter
+            ByteBufferWriter bufferWriter
         )
             where T : unmanaged
         {

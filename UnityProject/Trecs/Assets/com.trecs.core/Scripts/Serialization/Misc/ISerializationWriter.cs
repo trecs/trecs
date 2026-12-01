@@ -99,5 +99,12 @@ namespace Trecs
         /// Non-generic version for type-erased blitting scenarios.
         /// </summary>
         unsafe void BlitWriteRawBytes(string name, void* ptr, int numBytes);
+
+        /// <summary>
+        /// Same bytes as <see cref="BlitWriteRawBytes"/>, but the writer may copy them later, in
+        /// parallel with its other deferred ranges, when it completes. The memory must stay
+        /// valid and unchanged until then.
+        /// </summary>
+        unsafe void DeferBlitWriteRawBytes(string name, void* ptr, int numBytes);
     }
 }

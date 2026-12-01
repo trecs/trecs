@@ -35,6 +35,11 @@ namespace Trecs.Internal
 
         IDisposable _frameSubscription;
 
+        // The latest capture, while its copy and checksum jobs may still run. Resolved at the end
+        // of the frame, and before anything reads a payload or a checksum.
+        PendingSnapshot _pendingCapture;
+        IDisposable _frameEndSubscription;
+
         // Applies _pendingLoopTarget at the head of the next variable update.
         // Subscribed on the first loop, kept until Dispose.
         IDisposable _loopRewindSubscription;
@@ -117,6 +122,9 @@ namespace Trecs.Internal
                 accessorLabel: nameof(TrecsRewindBuffer)
             );
             _store = new SnapshotStore(pool);
+            _frameEndSubscription = _core.Accessor.Events.OnVariableUpdateCompleted(
+                ResolvePendingCapture
+            );
             _bundleSerializer = new RecordingBundleSerializer(serializerRegistry);
             _stateSerializer = stateSerializer;
             _serializerRegistry = serializerRegistry;
@@ -143,7 +151,14 @@ namespace Trecs.Internal
         /// </summary>
         public int LatestCapturedFrame => _store.LatestCapturedFrame ?? _startFrame;
 
-        public IReadOnlyList<WorldSnapshot> Anchors => _store.Anchors;
+        public IReadOnlyList<WorldSnapshot> Anchors
+        {
+            get
+            {
+                ResolvePendingCapture();
+                return _store.Anchors;
+            }
+        }
 
         /// <summary>
         /// User-placed labelled bookmarks. Independent of auto-captured
@@ -158,7 +173,14 @@ namespace Trecs.Internal
         /// truth for anchor and bookmark capture frames — verify-on-replay and
         /// desync detection key on this dict.
         /// </summary>
-        public IterableDictionary<int, ulong> Checksums => _store.Checksums;
+        public IterableDictionary<int, ulong> Checksums
+        {
+            get
+            {
+                ResolvePendingCapture();
+                return _store.Checksums;
+            }
+        }
 
         public long TotalBytes => _store.TotalAnchorBytes;
 
@@ -358,6 +380,8 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
+            ResolvePendingCapture();
+            _frameEndSubscription.Dispose();
             _loopRewindSubscription?.Dispose();
             _loopRewindSubscription = null;
             Stop();
@@ -406,6 +430,7 @@ namespace Trecs.Internal
 
         public void Stop()
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 return;
@@ -438,6 +463,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool JumpToFrame(int targetFrame)
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 _log.Warning("JumpToFrame called while not recording");
@@ -581,6 +607,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool SaveRecordingToFile(string filePath)
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 _log.Warning("SaveRecordingToFile called while not recording");
@@ -668,6 +695,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool LoadRecordingFromFile(string filePath)
         {
+            ResolvePendingCapture();
             if (!File.Exists(filePath))
             {
                 _log.Warning("Recording file does not exist: {0}", filePath);
@@ -840,6 +868,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool ForkAtCurrentFrame()
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle || _core.World.IsDisposed)
             {
                 return false;
@@ -892,6 +921,7 @@ namespace Trecs.Internal
         /// </summary>
         public int TrimRecordingBefore(int frame)
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 return 0;
@@ -928,6 +958,7 @@ namespace Trecs.Internal
         /// </summary>
         public int TrimRecordingAfter(int frame)
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 return 0;
@@ -975,6 +1006,7 @@ namespace Trecs.Internal
         /// </summary>
         public void Reset()
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 _log.Warning("Reset called while not recording");
@@ -1006,6 +1038,7 @@ namespace Trecs.Internal
         /// <returns>True if the bookmark was captured.</returns>
         public bool CaptureBookmarkAtCurrentFrame(string label)
         {
+            ResolvePendingCapture();
             if (label == null)
             {
                 throw new ArgumentNullException(nameof(label));
@@ -1054,6 +1087,7 @@ namespace Trecs.Internal
         /// <returns>True iff the anchor was captured.</returns>
         public bool CaptureAnchorAtCurrentFrame()
         {
+            ResolvePendingCapture();
             if (_state == BufferState.Idle)
             {
                 _log.Warning("CaptureAnchorAtCurrentFrame called while not recording");
@@ -1217,6 +1251,7 @@ namespace Trecs.Internal
         // checksum mismatch on the very first verified snapshot.
         void OnFixedFrameChange()
         {
+            ResolvePendingCapture();
             using var _profile = TrecsProfiling.Start("AutoRecorder OnFixedFrameChange");
             var frame = _core.Accessor.FixedFrame;
 
@@ -1393,33 +1428,42 @@ namespace Trecs.Internal
 
             using var _profile = TrecsProfiling.Start("AutoRecorder CaptureSnapshot");
 
-            var metadata = _core.SnapshotSerializer.SaveSnapshot(
+            _pendingCapture = _core.SnapshotSerializer.BeginSaveSnapshot(
                 _settings.Version,
-                out var payload,
-                out var checksum,
                 includeTypeChecks: true
             );
-            _store.SetChecksum(metadata.FixedFrame, checksum);
             var anchor = new WorldSnapshot
             {
-                FixedFrame = metadata.FixedFrame,
+                FixedFrame = _pendingCapture.FixedFrame,
                 Kind = SnapshotKind.Anchor,
                 Label = "",
-                Payload = payload,
+                Payload = _pendingCapture.Payload,
             };
 
             if (anchorDue)
             {
                 _store.AppendAnchor(anchor);
-                _lastAnchorFrame = metadata.FixedFrame;
-                _lastScrubCacheFrame = metadata.FixedFrame;
+                _lastAnchorFrame = anchor.FixedFrame;
+                _lastScrubCacheFrame = anchor.FixedFrame;
             }
             else
             {
                 _store.AppendScrubCacheEntry(anchor);
-                _lastScrubCacheFrame = metadata.FixedFrame;
+                _lastScrubCacheFrame = anchor.FixedFrame;
+            }
+        }
+
+        // Eviction waits for the jobs too: an evicted payload goes back to the pool.
+        void ResolvePendingCapture()
+        {
+            if (_pendingCapture == null)
+            {
+                return;
             }
 
+            var pending = _pendingCapture;
+            _pendingCapture = null;
+            _store.SetChecksum(pending.FixedFrame, pending.Complete());
             EnforceCapacityLimits();
         }
 
@@ -1493,6 +1537,7 @@ namespace Trecs.Internal
         /// </summary>
         public (string recordedPath, string livePath)? DumpDesyncDiff()
         {
+            ResolvePendingCapture();
             if (!_desyncedFrame.HasValue)
                 return null;
 

@@ -994,7 +994,7 @@ namespace Trecs.Internal
 
                     var pageBytes =
                         page.BucketIdx >= 0 ? page.SlotSize * page.SlotCount : page.SlotSize;
-                    writer.BlitWriteRawBytes("Data", page.Address.ToPointer(), pageBytes);
+                    writer.DeferBlitWriteRawBytes("Data", page.Address.ToPointer(), pageBytes);
                 }
             }
 
@@ -1011,15 +1011,27 @@ namespace Trecs.Internal
             );
         }
 
-        unsafe void ZeroFreeSlots()
+        void ZeroFreeSlots()
         {
-            for (int b = 0; b < BucketCount; b++)
+            new ZeroFreeSlotsJob { Store = _store }.Run();
+        }
+
+        // Burst: a snapshot clears every free slot.
+        [BurstCompile]
+        unsafe struct ZeroFreeSlotsJob : IJob
+        {
+            public PageStore Store;
+
+            public void Execute()
             {
-                foreach (var free in _store.Buckets[b].FreeSlots)
+                for (int b = 0; b < BucketCount; b++)
                 {
-                    var page = _store.Pages[free.x];
-                    var addr = (byte*)page.Address.ToPointer() + free.y * page.SlotSize;
-                    UnsafeUtility.MemClear(addr, page.SlotSize);
+                    foreach (var free in Store.Buckets[b].FreeSlots)
+                    {
+                        var page = Store.Pages[free.x];
+                        var addr = (byte*)page.Address.ToPointer() + free.y * page.SlotSize;
+                        UnsafeUtility.MemClear(addr, page.SlotSize);
+                    }
                 }
             }
         }
@@ -1519,20 +1531,21 @@ namespace Trecs.Internal
             );
             var typeHashes = new NativeArray<int>(
                 _liveCount,
-                Allocator.Temp,
+                Allocator.TempJob,
                 NativeArrayOptions.UninitializedMemory
             );
             var generations = new NativeArray<byte>(
                 _liveCount,
-                Allocator.Temp,
+                Allocator.TempJob,
                 NativeArrayOptions.UninitializedMemory
             );
-            for (int n = 0; n < _liveCount; n++)
+            new GatherSideTableJob
             {
-                var entry = GetEntryPtr(_denseSlotIndices[n]);
-                typeHashes[n] = entry->TypeHash;
-                generations[n] = entry->Generation;
-            }
+                DenseSlotIndices = _denseSlotIndices.AsArray(),
+                ChunkDirectory = _chunkDirectory,
+                TypeHashes = typeHashes,
+                Generations = generations,
+            }.Run();
             writer.BlitWriteRawBytes(
                 "TypeHashes",
                 typeHashes.GetUnsafeReadOnlyPtr(),
@@ -2193,6 +2206,37 @@ namespace Trecs.Internal
                     page.Alignment,
                     items: 1
                 );
+            }
+        }
+
+        // Burst: a snapshot gathers one entry per live allocation.
+        [BurstCompile]
+        unsafe struct GatherSideTableJob : IJob
+        {
+            [ReadOnly]
+            public NativeArray<int> DenseSlotIndices;
+
+            [ReadOnly]
+            public NativeArray<IntPtr> ChunkDirectory;
+
+            [WriteOnly]
+            public NativeArray<int> TypeHashes;
+
+            [WriteOnly]
+            public NativeArray<byte> Generations;
+
+            public void Execute()
+            {
+                for (int n = 0; n < DenseSlotIndices.Length; n++)
+                {
+                    int idx = DenseSlotIndices[n];
+                    var entry =
+                        (NativeHeapEntry*)
+                            ChunkDirectory[idx >> NativeHeapResolver.ChunkSizeBits].ToPointer()
+                        + (idx & NativeHeapResolver.ChunkIndexMask);
+                    TypeHashes[n] = entry->TypeHash;
+                    Generations[n] = entry->Generation;
+                }
             }
         }
 

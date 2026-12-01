@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 
 namespace Trecs.Internal
 {
@@ -100,6 +104,68 @@ namespace Trecs.Internal
             checksum = checksumValue;
 
             return _metadata;
+        }
+
+        /// <summary>
+        /// Capture as <see cref="SaveSnapshot(int, out ReadOnlyMemory{byte}, out ulong, bool)"/>,
+        /// but the copy of the live state and the checksum run in jobs, overlapping the rest of
+        /// the frame. The jobs are a global reader: every writer waits for them, and the next
+        /// phase boundary completes them. The payload bytes and checksum are valid once
+        /// <see cref="PendingSnapshot.Complete"/> returns. Requires a <see cref="SnapshotPayloadPool"/>.
+        /// </summary>
+        public PendingSnapshot BeginSaveSnapshot(int version, bool includeTypeChecks = false)
+        {
+            ThrowIfDisposed();
+            TrecsAssert.That(_pool != null, "BeginSaveSnapshot requires a SnapshotPayloadPool");
+
+            using var _profile = TrecsProfiling.Start("SnapshotSerializer.BeginSaveSnapshot");
+
+            PrepareMetadata(version);
+            try
+            {
+                _writer.Start(version: version, includeTypeChecks: includeTypeChecks);
+                _writer.Write("Metadata", _metadata);
+                _worldStateSerializer.SerializeFullState(_writer);
+
+                int totalSize = _writer.ComputeOutputSize();
+                var buffer = _pool.Rent(totalSize);
+                var payload = new PinnedBytes(buffer, totalSize);
+                var copy = _writer.ScheduleCompleteTo(payload.Array);
+                var checksum = new NativeReference<ulong>(Allocator.TempJob);
+                var handle = new HashJob { Payload = payload.Array, Checksum = checksum }.Schedule(
+                    copy
+                );
+                _world.GetJobSchedulerForJob().TrackGlobalRead(handle, "SnapshotCopy");
+                JobHandle.ScheduleBatchedJobs();
+
+                return new PendingSnapshot(
+                    _metadata.FixedFrame,
+                    new ReadOnlyMemory<byte>(buffer, 0, totalSize),
+                    payload,
+                    handle,
+                    checksum
+                );
+            }
+            catch
+            {
+                _writer.ResetForErrorRecovery();
+                throw;
+            }
+        }
+
+        [BurstCompile]
+        unsafe struct HashJob : IJob
+        {
+            [ReadOnly]
+            public NativeArray<byte> Payload;
+            public NativeReference<ulong> Checksum;
+
+            public void Execute() =>
+                Checksum.Value = XxHash64.HashInternal(
+                    (byte*)Payload.GetUnsafeReadOnlyPtr(),
+                    Payload.Length,
+                    0
+                );
         }
 
         /// <summary>
@@ -332,6 +398,8 @@ namespace Trecs.Internal
 
         SnapshotMetadata LoadFromMemory(ReadOnlyMemory<byte> data)
         {
+            // A deferred capture may still copy the live state the load overwrites.
+            _writer.CompletePendingCopy();
             try
             {
                 _reader.Start(data);
@@ -378,6 +446,7 @@ namespace Trecs.Internal
                 return;
             }
             _disposed = true;
+            _writer.CompletePendingCopy();
             _memoryStream.Dispose();
         }
     }

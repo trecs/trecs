@@ -121,6 +121,10 @@ namespace Trecs.Internal
         readonly List<JobHandle> _combinedHandles = new();
         JobHandle _combinedResult;
 
+        // A job that reads every component, so every writer waits for it. See TrackGlobalRead.
+        JobEntry _globalReader;
+        bool _hasGlobalReader;
+
         int _outstandingJobCount;
         bool _isSubmitting;
 
@@ -199,6 +203,11 @@ namespace Trecs.Internal
         )
         {
             var key = MakeKey(resourceType, group);
+
+            if (_hasGlobalReader)
+            {
+                baseDeps = CombineOnce(baseDeps, _globalReader.Handle);
+            }
 
             if (_writers.TryGetValue(key, out var writer))
             {
@@ -338,7 +347,7 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             var key = MakeKey(resourceType, group);
-            bool synced = false;
+            bool synced = CompleteGlobalReader();
 
             if (_writers.TryGetValue(key, out var writer))
             {
@@ -378,6 +387,35 @@ namespace Trecs.Internal
             AssertNotSubmitting();
             _untrackedJobs.Add(new JobEntry(handle, name));
             _outstandingJobCount++;
+        }
+
+        /// <summary>
+        /// Track a job that reads any component of any group, such as a copy of the whole
+        /// world: every later writer depends on it, and every main-thread write completes it.
+        /// One registration, where per-pair tracking would cost one per component array.
+        /// Main thread only. A second one completes the first.
+        /// </summary>
+        public void TrackGlobalRead(JobHandle handle, string name = null)
+        {
+            AssertMainThread();
+            AssertNotSubmitting();
+            CompleteGlobalReader();
+            _globalReader = new JobEntry(handle, name);
+            _hasGlobalReader = true;
+            _outstandingJobCount++;
+        }
+
+        bool CompleteGlobalReader()
+        {
+            if (!_hasGlobalReader)
+            {
+                return false;
+            }
+
+            CompleteWithSpan(_globalReader);
+            _hasGlobalReader = false;
+            _outstandingJobCount--;
+            return true;
         }
 
 #if TRECS_IS_PROFILING
@@ -514,6 +552,12 @@ namespace Trecs.Internal
                 }
 
                 _untrackedJobs.Clear();
+
+                if (_hasGlobalReader)
+                {
+                    CompleteOnceWithSpan(_globalReader);
+                    _hasGlobalReader = false;
+                }
             }
 
 #if TRECS_IS_PROFILING
