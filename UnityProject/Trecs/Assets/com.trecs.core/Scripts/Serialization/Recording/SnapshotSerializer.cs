@@ -109,9 +109,10 @@ namespace Trecs.Internal
         /// <summary>
         /// Capture as <see cref="SaveSnapshot(int, out ReadOnlyMemory{byte}, out ulong, bool)"/>,
         /// but the copy of the live state and the checksum run in jobs, overlapping the rest of
-        /// the frame. The jobs are a global reader: every writer waits for them, and the next
-        /// phase boundary completes them. The payload bytes and checksum are valid once
-        /// <see cref="PendingSnapshot.Complete"/> returns. Requires a <see cref="SnapshotPayloadPool"/>.
+        /// the frame. The copy is a global reader: every writer waits for it, and the next phase
+        /// boundary completes it. The checksum job reads only the payload. The payload bytes and
+        /// checksum are valid once <see cref="PendingSnapshot.Complete"/> returns. Requires a
+        /// <see cref="SnapshotPayloadPool"/>.
         /// </summary>
         public PendingSnapshot BeginSaveSnapshot(int version, bool includeTypeChecks = false)
         {
@@ -126,31 +127,31 @@ namespace Trecs.Internal
                 _writer.Start(version: version, includeTypeChecks: includeTypeChecks);
                 _writer.Write("Metadata", _metadata);
                 _worldStateSerializer.SerializeFullState(_writer);
-
-                int totalSize = _writer.ComputeOutputSize();
-                var buffer = _pool.Rent(totalSize);
-                var payload = new PinnedBytes(buffer, totalSize);
-                var copy = _writer.ScheduleCompleteTo(payload.Array);
-                var checksum = new NativeReference<ulong>(Allocator.TempJob);
-                var handle = new HashJob { Payload = payload.Array, Checksum = checksum }.Schedule(
-                    copy
-                );
-                _world.GetJobSchedulerForJob().TrackGlobalRead(handle, "SnapshotCopy");
-                JobHandle.ScheduleBatchedJobs();
-
-                return new PendingSnapshot(
-                    _metadata.FixedFrame,
-                    new ReadOnlyMemory<byte>(buffer, 0, totalSize),
-                    payload,
-                    handle,
-                    checksum
-                );
             }
             catch
             {
                 _writer.ResetForErrorRecovery();
                 throw;
             }
+
+            int totalSize = _writer.ComputeOutputSize();
+            var buffer = _pool.Rent(totalSize);
+            var payload = new PinnedBytes(buffer, totalSize);
+            var copy = _writer.ScheduleCompleteTo(payload.Array);
+            _world.GetJobSchedulerForJob().TrackGlobalRead(copy, "SnapshotCopy");
+            var checksum = new NativeReference<ulong>(Allocator.TempJob);
+            var handle = new HashJob { Payload = payload.Array, Checksum = checksum }.Schedule(
+                copy
+            );
+            JobHandle.ScheduleBatchedJobs();
+
+            return new PendingSnapshot(
+                _metadata.FixedFrame,
+                new ReadOnlyMemory<byte>(buffer, 0, totalSize),
+                payload,
+                handle,
+                checksum
+            );
         }
 
         [BurstCompile]

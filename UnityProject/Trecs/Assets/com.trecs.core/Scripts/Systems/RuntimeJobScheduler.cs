@@ -134,6 +134,8 @@ namespace Trecs.Internal
             get => _outstandingJobCount > 0;
         }
 
+        public bool HasGlobalReader => _hasGlobalReader;
+
         internal bool IsSubmitting
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

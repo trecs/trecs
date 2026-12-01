@@ -1660,6 +1660,11 @@ namespace Trecs
         internal void AssertCanMutateHeap()
         {
             AssertHeapMainThread();
+            TrecsDebugAssert.That(
+                !JobScheduler.HasGlobalReader,
+                "Cannot mutate the heap from accessor {0} while a snapshot copy reads its pages: from Presentation, or from a FixedUpdateCompleted handler after the capture.",
+                _debugName
+            );
 
             if (IsUnrestricted || IsFixed)
             {

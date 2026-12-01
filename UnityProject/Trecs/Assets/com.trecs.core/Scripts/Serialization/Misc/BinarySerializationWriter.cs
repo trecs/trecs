@@ -351,9 +351,15 @@ namespace Trecs
         public void CompleteTo(byte[] buffer)
         {
             var dest = new PinnedBytes(buffer, buffer.Length);
-            ScheduleCompleteTo(dest.Array);
-            CompletePendingCopy();
-            dest.Dispose();
+            try
+            {
+                ScheduleCompleteTo(dest.Array);
+            }
+            finally
+            {
+                CompletePendingCopy();
+                dest.Dispose();
+            }
         }
 
         /// <summary>
@@ -655,17 +661,11 @@ namespace Trecs
         // Main thread: the stream path is for files and checksums, not the per-frame capture.
         unsafe void FillDeferredRanges()
         {
-            if (_deferredRanges.Count == 0)
+            foreach (var range in _deferredRanges)
             {
-                return;
-            }
-
-            fixed (byte* data = _dataBuffer.Buffer)
-            {
-                foreach (var range in _deferredRanges)
-                {
-                    UnsafeUtility.MemCpy(data + range.Offset, range.Source, range.Length);
-                }
+                new ReadOnlySpan<byte>(range.Source, range.Length).CopyTo(
+                    _dataBuffer.Buffer.AsSpan(range.Offset, range.Length)
+                );
             }
 
             _deferredRanges.Clear();
