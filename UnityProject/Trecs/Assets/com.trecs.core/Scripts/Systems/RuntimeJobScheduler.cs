@@ -121,9 +121,11 @@ namespace Trecs.Internal
         readonly List<JobHandle> _combinedHandles = new();
         JobHandle _combinedResult;
 
-        // A job that reads every component, so every writer waits for it. See TrackGlobalRead.
+        // A job that reads every (resource, group) pair but the exempt ones, so every other
+        // writer waits for it. See TrackGlobalRead.
         JobEntry _globalReader;
         bool _hasGlobalReader;
+        readonly HashSet<long> _globalReadExemptKeys = new();
 
         int _outstandingJobCount;
         bool _isSubmitting;
@@ -206,7 +208,7 @@ namespace Trecs.Internal
         {
             var key = MakeKey(resourceType, group);
 
-            if (_hasGlobalReader)
+            if (_hasGlobalReader && !_globalReadExemptKeys.Contains(key))
             {
                 baseDeps = CombineOnce(baseDeps, _globalReader.Handle);
             }
@@ -349,7 +351,8 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             var key = MakeKey(resourceType, group);
-            bool synced = CompleteGlobalReader();
+            bool synced =
+                _hasGlobalReader && !_globalReadExemptKeys.Contains(key) && CompleteGlobalReader();
 
             if (_writers.TryGetValue(key, out var writer))
             {
@@ -393,7 +396,8 @@ namespace Trecs.Internal
 
         /// <summary>
         /// Track a job that reads any component of any group, such as a copy of the whole
-        /// world: every later writer depends on it, and every main-thread write completes it.
+        /// world: every later writer depends on it, and every main-thread write completes it,
+        /// except for the pairs named to <see cref="ExemptFromGlobalRead"/>.
         /// One registration, where per-pair tracking would cost one per component array.
         /// Main thread only. A second one completes the first.
         /// </summary>
@@ -405,6 +409,16 @@ namespace Trecs.Internal
             _globalReader = new JobEntry(handle, name);
             _hasGlobalReader = true;
             _outstandingJobCount++;
+        }
+
+        /// <summary>
+        /// A (resource, group) pair no global reader of this world reads: its writers run
+        /// beside one. For the lifetime of the scheduler. Main thread only.
+        /// </summary>
+        public void ExemptFromGlobalRead(ResourceId resourceType, GroupIndex group)
+        {
+            AssertMainThread();
+            _globalReadExemptKeys.Add(MakeKey(resourceType, group));
         }
 
         bool CompleteGlobalReader()

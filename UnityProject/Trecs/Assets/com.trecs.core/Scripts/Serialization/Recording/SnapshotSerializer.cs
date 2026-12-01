@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Unity.Burst;
 using Unity.Collections;
@@ -29,6 +30,7 @@ namespace Trecs.Internal
         readonly SnapshotMetadata _metadata = new();
 
         bool _disposed;
+        bool _hasExemptedUncopiedArrays;
 
         public SnapshotSerializer(
             IWorldStateSerializer worldStateSerializer,
@@ -109,10 +111,10 @@ namespace Trecs.Internal
         /// <summary>
         /// Capture as <see cref="SaveSnapshot(int, out ReadOnlyMemory{byte}, out ulong, bool)"/>,
         /// but the copy of the live state and the checksum run in jobs, overlapping the rest of
-        /// the frame. The copy is a global reader: every writer waits for it, and the next phase
-        /// boundary completes it. The checksum job reads only the payload. The payload bytes and
-        /// checksum are valid once <see cref="PendingSnapshot.Complete"/> returns. Requires a
-        /// <see cref="SnapshotPayloadPool"/>.
+        /// the frame. The copy is a global reader: every writer of an array it copies waits for
+        /// it, and the next phase boundary completes it. The checksum job reads only the payload.
+        /// The payload bytes and checksum are valid once <see cref="PendingSnapshot.Complete"/>
+        /// returns. Requires a <see cref="SnapshotPayloadPool"/>.
         /// </summary>
         public PendingSnapshot BeginSaveSnapshot(int version, bool includeTypeChecks = false)
         {
@@ -138,7 +140,13 @@ namespace Trecs.Internal
             var buffer = _pool.Rent(totalSize);
             var payload = new PinnedBytes(buffer, totalSize);
             var copy = _writer.ScheduleCompleteTo(payload.Array);
-            _world.GetJobSchedulerForJob().TrackGlobalRead(copy, "SnapshotCopy");
+            var scheduler = _world.GetJobSchedulerForJob();
+            if (!_hasExemptedUncopiedArrays)
+            {
+                ExemptUncopiedArrays(scheduler);
+                _hasExemptedUncopiedArrays = true;
+            }
+            scheduler.TrackGlobalRead(copy, "SnapshotCopy");
             var checksum = new NativeReference<ulong>(Allocator.TempJob);
             var handle = new HashJob { Payload = payload.Array, Checksum = checksum }.Schedule(
                 copy
@@ -152,6 +160,39 @@ namespace Trecs.Internal
                 handle,
                 checksum
             );
+        }
+
+        // A snapshot holds the count of a variable-update-only array, not its values, so the copy
+        // never reads one. Their writers, all of Presentation, then run beside the copy.
+        void ExemptUncopiedArrays(RuntimeJobScheduler scheduler)
+        {
+            var worldInfo = _world.WorldInfo;
+            var copied = new HashSet<ResourceId>();
+            foreach (var group in worldInfo.AllGroups)
+            {
+                var template = worldInfo.GetResolvedTemplateForGroup(group);
+
+                // Two component types can share a ResourceId: exempt it only when the copy reads neither.
+                copied.Clear();
+                foreach (var declaration in template.ComponentDeclarations)
+                {
+                    if (!template.IsVariableUpdateOnly(declaration))
+                    {
+                        copied.Add(Resource(declaration));
+                    }
+                }
+
+                foreach (var declaration in template.ComponentDeclarations)
+                {
+                    if (!copied.Contains(Resource(declaration)))
+                    {
+                        scheduler.ExemptFromGlobalRead(Resource(declaration), group);
+                    }
+                }
+            }
+
+            static ResourceId Resource(IResolvedComponentDeclaration declaration) =>
+                ResourceId.Component(TypeId.FromType(declaration.ComponentType));
         }
 
         [BurstCompile]
