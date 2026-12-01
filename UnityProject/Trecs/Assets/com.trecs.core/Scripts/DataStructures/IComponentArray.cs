@@ -24,6 +24,11 @@ namespace Trecs.Internal
         /// </summary>
         Type ComponentType { get; }
 
+        /// <summary>
+        /// Changes whenever the buffer moves or the count changes: what a lookup entry holds.
+        /// </summary>
+        int Version { get; }
+
         IComponentArray Create();
 
         void AddEntitiesToDictionary(IComponentArray toDictionary, GroupIndex groupId);

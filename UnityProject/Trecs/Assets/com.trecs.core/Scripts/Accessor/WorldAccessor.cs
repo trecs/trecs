@@ -1016,14 +1016,14 @@ namespace Trecs
         internal NativeComponentBufferRead<T> GetBufferRead<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(group);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(group);
+            AssertCanReadComponent<T>(slot);
             SyncAndRecordRead<T>(group);
-            AssertGroupHasComponent<T>(group);
-            var nb = _entitiesDb.QuerySingleBuffer<T>(group);
+            AssertGroupHasComponent<T>(slot, group);
+            var (nb, _) = GetValues<T>(slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetReadHandle(ResourceId.Component(TypeId<T>.Value), group);
-            return new NativeComponentBufferRead<T>(nb, safety);
+            return new NativeComponentBufferRead<T>(nb, slot.Safety);
 #else
             return new NativeComponentBufferRead<T>(nb);
 #endif
@@ -1032,25 +1032,47 @@ namespace Trecs
         internal NativeComponentBufferWrite<T> GetBufferWrite<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(group);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(group);
+            AssertCanWriteComponent<T>(slot);
             SyncAndRecord<T>(group);
-            AssertGroupHasComponent<T>(group);
-            var nb = _entitiesDb.QuerySingleBuffer<T>(group);
+            AssertGroupHasComponent<T>(slot, group);
+            var (nb, _) = GetValues<T>(slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetWriteHandle(ResourceId.Component(TypeId<T>.Value), group);
-            return new NativeComponentBufferWrite<T>(nb, safety);
+            return new NativeComponentBufferWrite<T>(nb, slot.Safety);
 #else
             return new NativeComponentBufferWrite<T>(nb);
 #endif
+        }
+
+        // The group's array of T, or nothing while the group has not materialized its arrays.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static (NativeBuffer<T> buffer, int count) GetValues<T>(ComponentSlot slot)
+            where T : unmanaged, IEntityComponent
+        {
+            var array = slot.Array;
+            if (array == null)
+            {
+                return (default, 0);
+            }
+
+            var buffer = ((IComponentArray<T>)array).GetValues(out var count);
+            return (buffer, count);
         }
 
         [Conditional("DEBUG")]
         void AssertGroupHasComponent<T1>(GroupIndex group)
             where T1 : unmanaged, IEntityComponent
         {
+            AssertGroupHasComponent<T1>(_world.ComponentSlots.Get<T1>(group), group);
+        }
+
+        [Conditional("DEBUG")]
+        void AssertGroupHasComponent<T1>(ComponentSlot slot, GroupIndex group)
+            where T1 : unmanaged, IEntityComponent
+        {
             TrecsDebugAssert.That(
-                _worldInfo.GroupHasComponent<T1>(group),
+                slot.Declaration != null,
                 "GroupIndex {0} does not contain component {1} (system {2}). The query that resolved this group is missing a constraint that ensures every matched group contains {3}. Add .WithComponents<{4}>() to the query, narrow it via tags/sets, or set MatchByComponents = true on the iteration attribute.",
                 group,
                 typeof(T1),
@@ -1077,8 +1099,15 @@ namespace Trecs
         void AssertCanWriteComponent<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
-            var template = _worldInfo.GetResolvedTemplateForGroup(group);
-            var dec = template.TryGetComponentDeclaration(typeof(T));
+            AssertCanWriteComponent<T>(_world.ComponentSlots.Get<T>(group));
+        }
+
+        [Conditional("DEBUG")]
+        void AssertCanWriteComponent<T>(ComponentSlot slot)
+            where T : unmanaged, IEntityComponent
+        {
+            var template = slot.Template;
+            var dec = slot.Declaration;
 
             // AssertGroupHasComponent reports the missing-component case with a
             // better message; skip rather than asserting twice.
@@ -1110,7 +1139,7 @@ namespace Trecs
             if (IsFixed)
             {
                 TrecsDebugAssert.That(
-                    !template.IsVariableUpdateOnly(dec),
+                    !slot.IsVariableUpdateOnly,
                     "Cannot write [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components are render-rate state and can only be touched by Variable-role / Input-system / Unrestricted-role accessors.",
                     typeof(T),
                     DebugName,
@@ -1121,7 +1150,7 @@ namespace Trecs
             else
             {
                 TrecsDebugAssert.That(
-                    template.IsVariableUpdateOnly(dec),
+                    slot.IsVariableUpdateOnly,
                     "Cannot write component {0} from {1}-role accessor {2}. Components written outside the Fixed role must be declared [VariableUpdateOnly] on the field or template — they are otherwise treated as simulation state and writing them at render cadence breaks determinism for snapshots and replay.",
                     typeof(T),
                     _role,
@@ -1166,16 +1195,21 @@ namespace Trecs
                 return;
             }
 
-            var template = _worldInfo.GetResolvedTemplateForGroup(group);
-            var dec = template.TryGetComponentDeclaration(typeof(T));
+            AssertCanReadComponent<T>(_world.ComponentSlots.Get<T>(group));
+        }
 
-            if (dec == null)
+        [Conditional("DEBUG")]
+        void AssertCanReadComponent<T>(ComponentSlot slot)
+            where T : unmanaged, IEntityComponent
+        {
+            if (!IsFixed || slot.Declaration == null)
             {
                 return;
             }
 
+            var template = slot.Template;
             TrecsDebugAssert.That(
-                !template.IsVariableUpdateOnly(dec),
+                !slot.IsVariableUpdateOnly,
                 "Cannot read [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components carry non-deterministic render-rate state, so reading them from Fixed would let that non-determinism leak into the simulation.",
                 typeof(T),
                 DebugName,
@@ -1194,13 +1228,13 @@ namespace Trecs
         )
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(group);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(group);
-            AssertGroupHasComponent<T>(group);
-            var (nb, count) = _entitiesDb.QuerySingleBufferWithCount<T>(group);
+            AssertCanReadComponent<T>(slot);
+            AssertGroupHasComponent<T>(slot, group);
+            var (nb, count) = GetValues<T>(slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetReadHandle(ResourceId.Component(TypeId<T>.Value), group);
-            return (new NativeComponentBufferRead<T>(nb, safety), count);
+            return (new NativeComponentBufferRead<T>(nb, slot.Safety), count);
 #else
             return (new NativeComponentBufferRead<T>(nb), count);
 #endif
@@ -1212,13 +1246,13 @@ namespace Trecs
         ) GetBufferWriteForJobScheduling<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(group);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(group);
-            AssertGroupHasComponent<T>(group);
-            var (nb, count) = _entitiesDb.QuerySingleBufferWithCount<T>(group);
+            AssertCanWriteComponent<T>(slot);
+            AssertGroupHasComponent<T>(slot, group);
+            var (nb, count) = GetValues<T>(slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetWriteHandle(ResourceId.Component(TypeId<T>.Value), group);
-            return (new NativeComponentBufferWrite<T>(nb, safety), count);
+            return (new NativeComponentBufferWrite<T>(nb, slot.Safety), count);
 #else
             return (new NativeComponentBufferWrite<T>(nb), count);
 #endif
@@ -1227,15 +1261,12 @@ namespace Trecs
         internal NativeComponentRead<T> GetComponentReadForJobScheduling<T>(EntityIndex entityIndex)
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(entityIndex.GroupIndex);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(entityIndex.GroupIndex);
+            AssertCanReadComponent<T>(slot);
             var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetReadHandle(
-                ResourceId.Component(TypeId<T>.Value),
-                entityIndex.GroupIndex
-            );
-            return new(new NativeComponentBufferRead<T>(buf, safety), (int)index);
+            return new(new NativeComponentBufferRead<T>(buf, slot.Safety), (int)index);
 #else
             return new(new NativeComponentBufferRead<T>(buf), (int)index);
 #endif
@@ -1246,15 +1277,12 @@ namespace Trecs
         )
             where T : unmanaged, IEntityComponent
         {
+            var slot = _world.ComponentSlots.Get<T>(entityIndex.GroupIndex);
             AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(entityIndex.GroupIndex);
+            AssertCanWriteComponent<T>(slot);
             var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetWriteHandle(
-                ResourceId.Component(TypeId<T>.Value),
-                entityIndex.GroupIndex
-            );
-            return new(new NativeComponentBufferWrite<T>(buf, safety), (int)index);
+            return new(new NativeComponentBufferWrite<T>(buf, slot.Safety), (int)index);
 #else
             return new(new NativeComponentBufferWrite<T>(buf), (int)index);
 #endif
@@ -1498,7 +1526,7 @@ namespace Trecs
         internal LookupEntries GetLookupEntriesForJobScheduling<T>(ReadOnlyList<GroupIndex> groups)
             where T : unmanaged, IEntityComponent
         {
-            return _entitiesDb.GetLookupEntries<T>(groups);
+            return _world.ComponentSlots.GetLookupEntries<T>(groups);
         }
 
         /// <summary>

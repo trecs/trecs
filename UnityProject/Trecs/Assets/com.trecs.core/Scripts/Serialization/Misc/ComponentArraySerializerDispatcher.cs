@@ -70,7 +70,7 @@ namespace Trecs.Internal
                 list.Length,
                 requiredCount
             );
-            typed.SetCount(list.Length);
+            typed.AdoptRawValues();
         }
     }
 }

@@ -11,12 +11,16 @@ namespace Trecs.Internal
         where TValue : unmanaged, IEntityComponent
     {
         NativeList<TValue> _values;
+
+        // _values as pointer and length, past the list's safety checks: refreshed on every resize.
+        NativeBuffer<TValue> _buffer;
         int _count;
+        int _version;
 
         public ComponentArray(int size)
         {
             _values = new NativeList<TValue>(size, Allocator.Persistent);
-            _values.Resize(size, NativeArrayOptions.ClearMemory);
+            Resize(size, NativeArrayOptions.ClearMemory);
             _count = 0;
         }
 
@@ -28,11 +32,17 @@ namespace Trecs.Internal
 
         public Type ComponentType => typeof(TValue);
 
+        public int Version
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _version;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public NativeBuffer<TValue> GetValues(out int count)
         {
             count = _count;
-            return NativeBuffer<TValue>.FromNativeList(_values);
+            return _buffer;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -51,7 +61,7 @@ namespace Trecs.Internal
 
             if (_count >= _values.Length)
             {
-                _values.Resize((int)((_count + 1) * 1.5f), NativeArrayOptions.UninitializedMemory);
+                Resize((int)((_count + 1) * 1.5f), NativeArrayOptions.UninitializedMemory);
             }
 
             unsafe
@@ -60,6 +70,7 @@ namespace Trecs.Internal
                     entityComponent;
             }
             _count++;
+            Changed();
 
             return index;
         }
@@ -74,9 +85,19 @@ namespace Trecs.Internal
         public void Clear()
         {
             _count = 0;
+            Changed();
         }
 
+        // Shares the list: a resize through it leaves the cached buffer stale until AdoptRawValues.
         internal NativeList<TValue> RawValues => _values;
+
+        // After a resize through RawValues: the list's Length is the count, and the list may have moved.
+        internal void AdoptRawValues()
+        {
+            _buffer = NativeBuffer<TValue>.FromNativeList(_values);
+            _count = _values.Length;
+            Changed();
+        }
 
         public int ElementSize
         {
@@ -94,6 +115,7 @@ namespace Trecs.Internal
         public void SetCount(int count)
         {
             _count = count;
+            Changed();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -101,14 +123,16 @@ namespace Trecs.Internal
         {
             if (size > _values.Length)
             {
-                _values.Resize(size, NativeArrayOptions.UninitializedMemory);
+                Resize(size, NativeArrayOptions.UninitializedMemory);
+                Changed();
             }
         }
 
         public void ResetToDefaultValuesWithCount(int count)
         {
-            _values.Resize(count, NativeArrayOptions.UninitializedMemory);
+            Resize(count, NativeArrayOptions.UninitializedMemory);
             _count = count;
+            Changed();
             if (count > 0)
             {
                 unsafe
@@ -121,10 +145,24 @@ namespace Trecs.Internal
             }
         }
 
+        void Resize(int size, NativeArrayOptions options)
+        {
+            _values.Resize(size, options);
+            _buffer = NativeBuffer<TValue>.FromNativeList(_values);
+        }
+
+        void Changed()
+        {
+            _version++;
+            ComponentArrayChanges.Count++;
+        }
+
         public void Dispose()
         {
             _values.Dispose();
+            _buffer = default;
             _count = 0;
+            Changed();
 
             GC.SuppressFinalize(this);
         }
@@ -152,6 +190,16 @@ namespace Trecs.Internal
             }
 
             toDic._count = newCount;
+            toDic.Changed();
         }
+    }
+
+    /// <summary>
+    /// Counts changes to any component array of any world, so a cache over many arrays can tell
+    /// in one compare that none of them changed. Main thread only, like the changes.
+    /// </summary>
+    internal static class ComponentArrayChanges
+    {
+        internal static int Count;
     }
 }

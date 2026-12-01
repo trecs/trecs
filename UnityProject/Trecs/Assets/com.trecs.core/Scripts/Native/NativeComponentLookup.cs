@@ -23,15 +23,27 @@ namespace Trecs
 
     /// <summary>
     /// One (component, groups) pair's entries, owned by the world and shared by every lookup
-    /// over them until the next structural change. Held across one schedule only.
+    /// over them. Held across one schedule only. See <see cref="ComponentSlots.GetLookupEntries"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public sealed unsafe class LookupEntries
     {
+        // Capacity: one per candidate.
         internal NativeComponentLookupEntry* Entries;
         internal int Count;
-        internal int Version;
         internal readonly List<GroupIndex> GroupList = new();
+
+        // The candidate group list these entries are for.
+        internal object GroupsIdentity;
+
+        // ComponentArrayChanges.Count when the candidates were last checked.
+        internal int CheckedChangeCount;
+
+        // Per candidate group: its slot, and the array and version the entries were filled from.
+        internal GroupIndex[] Candidates;
+        internal ComponentSlot[] CandidateSlots;
+        internal IComponentArray[] SeenArrays;
+        internal int[] SeenVersions;
 
         /// <summary>Groups with an entry: they hold the component and are not empty.</summary>
         public ReadOnlyList<GroupIndex> Groups => new(GroupList);

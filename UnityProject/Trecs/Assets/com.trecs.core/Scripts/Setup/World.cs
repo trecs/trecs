@@ -49,6 +49,7 @@ namespace Trecs
         readonly NativeBlobBoxPool _nativeBlobBoxPool;
         readonly InterpolatedPreviousSaverManager _interpolatedPreviousSaverManager;
         readonly ComponentStore _componentStore;
+        readonly ComponentSlots _componentSlots;
         readonly SystemLoader _systemLoader;
         readonly SystemEnableState _systemEnableState = new();
         readonly List<ISystem> _systems;
@@ -103,6 +104,11 @@ namespace Trecs
             _entitySubmitter = entitySubmitter;
             _querier = entitiesDb;
             _componentStore = componentStore;
+            _componentSlots = new ComponentSlots(
+                componentStore,
+                worldInfo,
+                systemRunner.SafetyManager
+            );
             _eventsManager = eventsManager;
             TrecsDebugAssert.IsNotNull(nativeBlobBoxPool);
             _settings = settings ?? new WorldSettings();
@@ -211,6 +217,8 @@ namespace Trecs
         {
             get { return _componentStore; }
         }
+
+        internal ComponentSlots ComponentSlots => _componentSlots;
 
         internal SetStore SetStore
         {
@@ -559,7 +567,7 @@ namespace Trecs
             _systemEnableState.Dispose();
             _heapAllocator.Dispose();
 
-            _querier.FreeLookupEntries();
+            _componentSlots.Dispose();
             _entitySubmitter.Dispose();
 
             _structuralOps.MarkDisposed();
