@@ -21,6 +21,14 @@ namespace Trecs
         /// </summary>
         string Name { get; }
 
+        /// <summary>
+        /// Called once before each <see cref="Serialize"/>, ahead of the whole write, so a job
+        /// started here runs on a worker while the rest is written. <see cref="Serialize"/>
+        /// completes it. <paramref name="flags"/>: <see cref="ISerializationWriter.Flags"/> of
+        /// the writer.
+        /// </summary>
+        void PrepareSerialize(long flags) { }
+
         void Serialize(ISerializationWriter writer);
 
         void Deserialize(ISerializationReader reader);

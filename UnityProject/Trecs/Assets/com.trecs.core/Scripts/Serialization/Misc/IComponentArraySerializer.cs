@@ -41,6 +41,16 @@ namespace Trecs
     public interface IComponentArraySerializer<T>
         where T : unmanaged, IEntityComponent
     {
+        /// <summary>
+        /// Called once before each <see cref="Serialize"/> of the same array, ahead of the
+        /// whole write, so a job started here runs on a worker while the rest is written.
+        /// <see cref="Serialize"/> completes it. One write prepares every array, in the order
+        /// it then serializes them. <paramref name="values"/> stays valid and unchanged until
+        /// that <see cref="Serialize"/>. <paramref name="flags"/>:
+        /// <see cref="ISerializationWriter.Flags"/> of the writer.
+        /// </summary>
+        void PrepareSerialize(NativeList<T> values, long flags) { }
+
         void Serialize(NativeList<T> values, ISerializationWriter writer);
         void Deserialize(NativeList<T> values, int requiredCount, ISerializationReader reader);
     }

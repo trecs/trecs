@@ -1,6 +1,8 @@
+using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 
 namespace Trecs
 {
@@ -262,33 +264,7 @@ namespace Trecs
 
                 var subMap = groupEntityComponentsDB[i];
 
-                var numComponents = subMap.Count;
-
-                // Component-array slots are materialized lazily on first
-                // entity. A group can end up with populated slots but zero
-                // entities (e.g. after deserialization preallocates the
-                // schema). This materialization state is a non-observable
-                // implementation detail — treat an all-empty group
-                // identically to a never-materialized one so serialized
-                // bytes stay stable across recording/playback.
-                if (numComponents > 0)
-                {
-                    var allEmpty = true;
-                    for (int k = 0; k < numComponents; k++)
-                    {
-                        if (subMap.UnsafeValues[k].Count > 0)
-                        {
-                            allEmpty = false;
-                            break;
-                        }
-                    }
-
-                    if (allEmpty)
-                    {
-                        numComponents = 0;
-                    }
-                }
-
+                var numComponents = CountWrittenComponents(subMap);
                 writer.Write("NumComponents", numComponents);
 
                 var slots = numComponents > 0 ? _world.ComponentSlots.GetGroupSlots(group) : null;
@@ -322,8 +298,66 @@ namespace Trecs
             }
         }
 
+        // Component-array slots are materialized lazily on first entity. A group can end up
+        // with populated slots but zero entities (e.g. after deserialization preallocates the
+        // schema). This materialization state is a non-observable implementation detail —
+        // treat an all-empty group identically to a never-materialized one so serialized
+        // bytes stay stable across recording/playback.
+        static int CountWrittenComponents(IterableDictionary<TypeId, IComponentArray> subMap)
+        {
+            for (int k = 0; k < subMap.Count; k++)
+            {
+                if (subMap.UnsafeValues[k].Count > 0)
+                {
+                    return subMap.Count;
+                }
+            }
+
+            return 0;
+        }
+
+        // Every Serialize below that has a PrepareSerialize, in the order of the write. Their
+        // jobs then run on the workers while the main thread writes.
+        void PrepareSerialize(long flags)
+        {
+            var groupEntityComponentsDB = _world.ComponentStore.GroupEntityComponentsDB;
+            for (int i = 0; i < groupEntityComponentsDB.Length; i++)
+            {
+                var subMap = groupEntityComponentsDB[i];
+                if (CountWrittenComponents(subMap) == 0)
+                {
+                    continue;
+                }
+
+                var slots = _world.ComponentSlots.GetGroupSlots(GroupIndex.FromIndex(i));
+                for (int k = 0; k < slots.Length; k++)
+                {
+                    var slot = slots[k];
+                    if (!slot.IsVariableUpdateOnly)
+                    {
+                        slot.Dispatcher?.PrepareSerialize(subMap.UnsafeValues[k], flags);
+                    }
+                }
+            }
+
+            _world.GetNativeUniqueChunkStore().PrepareSerialize(flags);
+
+            var sections = _world.StateSections;
+            for (int i = 0; i < sections.Count; i++)
+            {
+                sections[i].PrepareSerialize(flags);
+            }
+
+            JobHandle.ScheduleBatchedJobs();
+        }
+
         void SerializeImpl(ISerializationWriter writer)
         {
+            using (TrecsProfiling.Start("Preparing"))
+            {
+                PrepareSerialize(writer.Flags);
+            }
+
             writer.PushScope("World");
 
             writer.Write("RngSeed", _world.FixedRng);

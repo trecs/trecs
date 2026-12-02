@@ -129,12 +129,15 @@ The interface hands you a `NativeList<T>` view of the component values for the p
 ```csharp
 public interface IComponentArraySerializer<T> where T : unmanaged, IEntityComponent
 {
+    void PrepareSerialize(NativeList<T> values, long flags) { }
     void Serialize(NativeList<T> values, ISerializationWriter writer);
     void Deserialize(NativeList<T> values, int requiredCount, ISerializationReader reader);
 }
 ```
 
 On `Serialize`, `values.Length` equals the current entity count. On `Deserialize`, `values.Length` is the **live world's** current count and `requiredCount` is the count the array must have on return — you decide how to reconcile (preserve in place when counts match, resize-and-default-init, dispose-and-rebuild, etc.). The dispatcher asserts `values.Length == requiredCount` after you return.
+
+`PrepareSerialize` is optional. A write calls it for every array first, in the order it then serializes them, and only then starts to write. Schedule a job there and complete it in `Serialize`: the job runs on a worker while the main thread writes the rest. `values` does not change between the two calls, and `flags` are the writer's `Flags`.
 
 ### Skipping a component entirely
 
@@ -308,6 +311,8 @@ var world = builder.Build();
 world.AddStateSection(new PendingSpawnsSection(spawnQueue));
 world.Initialize();
 ```
+
+A section has the same optional `PrepareSerialize(long flags)` as a component array serializer: called before the write starts, for a job that `Serialize` completes.
 
 Sections are written after the heaps, in registration order, and read back in that order before `OnDeserializeCompleted` fires. Every snapshot, recording, checksum and desync dump includes them, the same as component arrays — so state in a section also takes part in desync detection.
 

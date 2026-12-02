@@ -840,6 +840,7 @@ namespace Trecs.Internal
             _callerInfoByHandle.Clear();
 #endif
 
+            _zeroFreeSlots.Complete();
             _store.Dispose();
             _freeSideTableSlots.Clear();
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
@@ -957,7 +958,13 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("ZeroFreeSlots"))
             {
-                ZeroFreeSlots();
+                if (!_isZeroingFreeSlots)
+                {
+                    PrepareSerialize(writer.Flags);
+                }
+
+                _zeroFreeSlots.Complete();
+                _isZeroingFreeSlots = false;
             }
 
             using (TrecsProfiling.Start("Writing pages"))
@@ -1011,24 +1018,52 @@ namespace Trecs.Internal
             );
         }
 
-        void ZeroFreeSlots()
+        JobHandle _zeroFreeSlots;
+        bool _isZeroingFreeSlots;
+
+        /// <summary>
+        /// Starts what <see cref="Serialize"/> needs done before it writes, as a job that it
+        /// completes. Nothing may allocate or free in the heap between the two calls.
+        /// </summary>
+        internal unsafe void PrepareSerialize(long flags)
         {
-            new ZeroFreeSlotsJob { Store = _store }.Run();
+            TrecsDebugAssert.That(!_isDisposed);
+            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            if ((flags & SerializationFlags.DesyncFriendlyHeaps) != 0)
+            {
+                return;
+            }
+
+            // Left by a write that threw before its Serialize: the free slots changed since.
+            _zeroFreeSlots.Complete();
+
+            // Adopting allocates, which changes the free slots.
+            AdoptDetached();
+            _zeroFreeSlots = new ZeroFreeSlotsJob
+            {
+                Pages = _store.Pages.AsArray(),
+                Buckets = _store.Buckets,
+            }.Schedule();
+            _isZeroingFreeSlots = true;
         }
 
         // Burst: a snapshot clears every free slot.
         [BurstCompile]
         unsafe struct ZeroFreeSlotsJob : IJob
         {
-            public PageStore Store;
+            [ReadOnly]
+            public NativeArray<Page> Pages;
+
+            [NativeDisableUnsafePtrRestriction]
+            public Bucket* Buckets;
 
             public void Execute()
             {
                 for (int b = 0; b < BucketCount; b++)
                 {
-                    foreach (var free in Store.Buckets[b].FreeSlots)
+                    foreach (var free in Buckets[b].FreeSlots)
                     {
-                        var page = Store.Pages[free.x];
+                        var page = Pages[free.x];
                         var addr = (byte*)page.Address.ToPointer() + free.y * page.SlotSize;
                         UnsafeUtility.MemClear(addr, page.SlotSize);
                     }

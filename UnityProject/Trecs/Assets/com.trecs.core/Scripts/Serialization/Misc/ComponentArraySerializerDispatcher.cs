@@ -10,6 +10,7 @@ namespace Trecs.Internal
     /// </summary>
     internal interface IComponentArraySerializerDispatcher
     {
+        void PrepareSerialize(IComponentArray array, long flags);
         void Serialize(IComponentArray array, ISerializationWriter writer);
         void Deserialize(IComponentArray array, int requiredCount, ISerializationReader reader);
     }
@@ -26,6 +27,23 @@ namespace Trecs.Internal
         }
 
         public IComponentArraySerializer<T> UserSerializer => _user;
+
+        public void PrepareSerialize(IComponentArray array, long flags)
+        {
+            // Length as for Serialize. The restore does not move the buffer.
+            var typed = (ComponentArray<T>)array;
+            var list = typed.RawValues;
+            var origLength = list.Length;
+            list.Resize(typed.Count, NativeArrayOptions.UninitializedMemory);
+            try
+            {
+                _user.PrepareSerialize(list, flags);
+            }
+            finally
+            {
+                list.Resize(origLength, NativeArrayOptions.UninitializedMemory);
+            }
+        }
 
         public void Serialize(IComponentArray array, ISerializationWriter writer)
         {
