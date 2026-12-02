@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -11,6 +12,7 @@ namespace Trecs.Internal
     /// Backs both <see cref="ComponentTypeIdSet"/> and <see cref="TagSet"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     internal static class TypeIdSetRegistry
     {
         struct SetEntry

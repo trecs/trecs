@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -26,6 +27,7 @@ namespace Trecs
     ///
     /// Replaces <c>TrecsEntitiesWindow</c> and <c>TrecsSystemsWindow</c>.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class TrecsHierarchyWindow : EditorWindow, IHasCustomMenu
     {
         [InitializeOnLoadMethod]

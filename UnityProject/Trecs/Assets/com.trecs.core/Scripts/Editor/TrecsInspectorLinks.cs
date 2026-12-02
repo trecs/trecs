@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -18,6 +19,7 @@ namespace Trecs
     /// click on the corresponding hierarchy row.</item>
     /// </list>
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class TrecsInspectorLinks
     {
         static readonly Color _hoverColor = new(0.4f, 0.7f, 1.0f);

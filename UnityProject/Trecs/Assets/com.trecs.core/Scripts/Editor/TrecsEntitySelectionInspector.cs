@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -12,6 +13,7 @@ using UnityEngine.UIElements;
 namespace Trecs
 {
     [CustomEditor(typeof(TrecsEntitySelection))]
+    [NoAutoStaticsCleanup]
     public sealed class TrecsEntitySelectionInspector : Editor
     {
         [InitializeOnLoadMethod]

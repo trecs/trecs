@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using Trecs.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
+using Unity.Scripting.LifecycleManagement;
 #if TRECS_IS_PROFILING
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Profiling.LowLevel.Unsafe;
@@ -26,6 +27,7 @@ namespace Trecs.Internal
     /// Every mutating method asserts it's running on the main thread in debug builds.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     public sealed class RuntimeJobScheduler
     {
         // Bundle of (handle, name) stored everywhere we used to store just JobHandle.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -16,6 +17,7 @@ namespace Trecs
     /// names live here as a small starter set so stale on-disk snapshots
     /// don't leak old debug accessors into the user-facing list.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class TrecsEditorAccessorNames
     {
         static readonly HashSet<string> _all = new()

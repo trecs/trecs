@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -20,6 +21,7 @@ namespace Trecs.Internal
     /// per-fixed-frame subscriptions, no scratch buffers, no accessor
     /// allocation.
     /// </summary>
+    [NoAutoStaticsCleanup]
     static class TrecsEditorRecordingAutoAttach
     {
         static readonly TrecsLog _log = TrecsLog.Default;

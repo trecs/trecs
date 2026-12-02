@@ -4,11 +4,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 using Trecs.Collections;
+using Unity.Scripting.LifecycleManagement;
 using Debug = UnityEngine.Debug;
 
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     internal static class TypeIdReverseLookup
     {
         static readonly IterableDictionary<TypeId, Type> _idToType = new();

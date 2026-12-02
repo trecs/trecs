@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trecs.Collections;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Trecs.Internal
@@ -13,6 +14,7 @@ namespace Trecs.Internal
     /// through a <see cref="TrecsRecordingSession"/>, by editor tooling (see
     /// <c>TrecsPlayerWindow</c>) or by game code such as an in-game rewind.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public class TrecsRewindBuffer : IDisposable, IInputHistoryLocker
     {
         static readonly TrecsLog _log = TrecsLog.Default;

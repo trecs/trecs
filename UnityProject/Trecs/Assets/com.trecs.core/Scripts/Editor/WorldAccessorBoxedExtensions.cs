@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Reflection;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -11,6 +12,7 @@ namespace Trecs
     /// runtime API doesn't carry reflection-based boxing helpers that only
     /// editor windows need.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class WorldAccessorBoxedExtensions
     {
         // Cached generic-method lookups for the type-erased component API,

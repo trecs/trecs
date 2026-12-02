@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -198,6 +199,7 @@ namespace Trecs.Internal
     /// Counts changes to any component array of any world, so a cache over many arrays can tell
     /// in one compare that none of them changed. Main thread only, like the changes.
     /// </summary>
+    [NoAutoStaticsCleanup]
     internal static class ComponentArrayChanges
     {
         internal static int Count;

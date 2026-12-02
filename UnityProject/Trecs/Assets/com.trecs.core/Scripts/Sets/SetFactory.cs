@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
+    [NoAutoStaticsCleanup]
     public static class SetFactory
     {
         // Track all created set IDs to detect hash collisions

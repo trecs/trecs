@@ -1,6 +1,7 @@
 using System;
 using Trecs.Collections;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -12,6 +13,7 @@ namespace Trecs
     /// or other pinning handle). Active blobs are always retained — eviction can never
     /// pull bytes out from under a live pointer.
     /// </remarks>
+    [NoAutoStaticsCleanup]
     public sealed class BlobStoreInMemorySettings
     {
         /// <summary>

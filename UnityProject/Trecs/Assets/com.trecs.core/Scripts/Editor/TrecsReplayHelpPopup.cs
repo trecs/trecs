@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -16,6 +17,7 @@ namespace Trecs.Internal
     /// in-window manual tooltip at the editor window's bounds — a 70-line
     /// help body just doesn't fit there.
     /// </summary>
+    [NoAutoStaticsCleanup]
     internal class TrecsReplayHelpPopup : EditorWindow
     {
         const float Width = 480f;

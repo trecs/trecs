@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ namespace Trecs
         menuName = "Trecs/Debug Window Settings",
         fileName = "TrecsDebugWindowSettings"
     )]
+    [NoAutoStaticsCleanup]
     public sealed class TrecsDebugWindowSettings : ScriptableObject
     {
         [SerializeField, Min(50)]

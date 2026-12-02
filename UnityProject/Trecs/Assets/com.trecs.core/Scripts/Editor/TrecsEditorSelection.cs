@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -9,8 +10,9 @@ namespace Trecs
     /// the others to match. Mirrors the role <c>UnityEditor.Selection</c>
     /// plays for GameObjects.
     /// </summary>
-    public static class TrecsEditorSelection
+    public static partial class TrecsEditorSelection
     {
+        [AutoStaticsCleanup]
         static World _activeWorld;
 
         public static World ActiveWorld
@@ -27,6 +29,8 @@ namespace Trecs
             }
         }
 
+        // Subscribers are windows, which stay open across Play mode.
+        [NoAutoStaticsCleanup]
         public static event Action<World> ActiveWorldChanged;
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Serialization
 {
@@ -13,6 +14,7 @@ namespace Trecs.Serialization
     /// values). Register via
     /// <c>SerializerRegistry.RegisterSerializer&lt;EnumSerializer&lt;T&gt;&gt;()</c>.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class EnumSerializer<T> : ISerializer<T>, ISerializerDelta<T>
         where T : unmanaged
     {

@@ -63,6 +63,18 @@ namespace Trecs.SourceGen.Template
             return sb.ToString();
         }
 
+        // On the member, not the type: the user's own partial may carry the attribute already.
+        // The #if is compiled with the user assembly's symbols; the attribute starts in Unity 6000.5.
+        private static void AppendNoAutoStaticsCleanup(OptimizedStringBuilder sb, int indentLevel)
+        {
+            sb.AppendLine(0, "#if UNITY_6000_5_OR_NEWER");
+            sb.AppendLine(
+                indentLevel,
+                "[global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]"
+            );
+            sb.AppendLine(0, "#endif");
+        }
+
         private static void GenerateTemplateField(
             OptimizedStringBuilder sb,
             int indentLevel,
@@ -81,6 +93,7 @@ namespace Trecs.SourceGen.Template
                         indentLevel,
                         $"private sealed class _DefaultsHolder : {data.TypeName} {{ }}"
                     );
+                    AppendNoAutoStaticsCleanup(sb, indentLevel);
                     sb.AppendLine(
                         indentLevel,
                         $"private static readonly {data.TypeName} _templateDefaults = new _DefaultsHolder();"
@@ -88,6 +101,7 @@ namespace Trecs.SourceGen.Template
                 }
                 else
                 {
+                    AppendNoAutoStaticsCleanup(sb, indentLevel);
                     sb.AppendLine(
                         indentLevel,
                         $"private static readonly {data.TypeName} _templateDefaults = new();"
@@ -97,6 +111,7 @@ namespace Trecs.SourceGen.Template
             }
 
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
+            AppendNoAutoStaticsCleanup(sb, indentLevel);
             sb.AppendLine(indentLevel, "public static readonly Template Template = new Template(");
 
             int argIndent = indentLevel + 1;

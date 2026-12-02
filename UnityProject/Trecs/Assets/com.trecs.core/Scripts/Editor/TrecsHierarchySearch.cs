@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -54,6 +55,7 @@ namespace Trecs
     // predicate evaluation. Refs carry pre-projected name lists (tag
     // names, component names, etc.) populated by the source, so the
     // matchers don't have to branch on live-vs-cache.
+    [NoAutoStaticsCleanup]
     struct PredicateData
     {
         public static readonly PredicateData Empty = default;

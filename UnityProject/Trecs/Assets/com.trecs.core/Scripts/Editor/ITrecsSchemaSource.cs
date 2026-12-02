@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -63,6 +64,7 @@ namespace Trecs
     /// source walks <c>ResolvedTemplate</c> + <c>WorldInfo</c> once at
     /// construction. Empty list (never null) when the underlying data has none.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class TemplateRef
     {
         static readonly IReadOnlyList<string> EmptyNames = Array.Empty<string>();
@@ -171,6 +173,7 @@ namespace Trecs
         }
     }
 
+    [NoAutoStaticsCleanup]
     public sealed class SetRef
     {
         static readonly IReadOnlyList<string> EmptyNames = Array.Empty<string>();

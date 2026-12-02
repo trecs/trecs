@@ -4,6 +4,7 @@ using System.Text;
 using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -17,6 +18,7 @@ namespace Trecs
     /// a clean pass runs immediately and drains back down to the configured cap.
     /// There is no periodic tick — see <see cref="BlobCache"/>.
     /// </remarks>
+    [NoAutoStaticsCleanup]
     public sealed class BlobCacheSettings
     {
         /// <summary>

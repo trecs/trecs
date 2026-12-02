@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 
@@ -75,6 +76,7 @@ namespace Trecs
     /// selection identity worth preserving, and history tools don't navigate
     /// to it.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class TrecsSelectionProxies
     {
         const int PoolSize = 16;

@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
@@ -12,7 +13,7 @@ namespace Trecs.Internal
     [EditorBrowsable(EditorBrowsableState.Never)]
     public struct PinnedBytes : IDisposable
     {
-        readonly ulong _gcHandle;
+        GCHandle _gcHandle;
         NativeArray<byte> _array;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         readonly AtomicSafetyHandle _safety;
@@ -25,7 +26,8 @@ namespace Trecs.Internal
                 "PinnedBytes: length {0} outside the array",
                 length
             );
-            var ptr = UnsafeUtility.PinGCArrayAndGetDataAddress(bytes, out _gcHandle);
+            _gcHandle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            var ptr = (void*)_gcHandle.AddrOfPinnedObject();
             _array = NativeArrayUnsafeUtility.ConvertExistingDataToNativeArray<byte>(
                 ptr,
                 length,
@@ -45,7 +47,7 @@ namespace Trecs.Internal
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             AtomicSafetyHandle.Release(_safety);
 #endif
-            UnsafeUtility.ReleaseGCObject(_gcHandle);
+            _gcHandle.Free();
         }
     }
 }

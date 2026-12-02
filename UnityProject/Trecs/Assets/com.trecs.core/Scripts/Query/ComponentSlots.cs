@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Trecs.Collections;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -349,6 +350,7 @@ namespace Trecs.Internal
     /// <summary>
     /// A dense index per component type, the same in every world, for tables indexed by type.
     /// </summary>
+    [NoAutoStaticsCleanup]
     internal static class ComponentTypeIndex
     {
         static readonly Dictionary<TypeId, int> _indices = new();

@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Collections
 {
     // Does not implement IEnumerable<T> or IReadOnlyList<T> by design: foreach
     // over an interface-typed variable boxes the struct enumerator, causing a
     // GC allocation per iteration. Use this wrapper for zero-alloc readonly access.
+    [NoAutoStaticsCleanup]
     public readonly struct ReadOnlyList<T>
     {
         public static readonly ReadOnlyList<T> Empty = new(new List<T>(0));

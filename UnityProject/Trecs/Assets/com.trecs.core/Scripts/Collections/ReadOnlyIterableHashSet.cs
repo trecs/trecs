@@ -1,10 +1,12 @@
 using System;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Collections
 {
     // Does not implement IEnumerable by design: foreach over an interface-typed
     // variable boxes the struct enumerator, causing a GC allocation per iteration.
+    [NoAutoStaticsCleanup]
     public readonly struct ReadOnlyIterableHashSet<T>
         where T : struct, IEquatable<T>
     {

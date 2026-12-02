@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -11,6 +12,7 @@ namespace Trecs
     /// Main-thread-only, like <see cref="World"/> itself.
     /// </para>
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class WorldRegistry
     {
         static readonly List<World> _activeWorlds = new();

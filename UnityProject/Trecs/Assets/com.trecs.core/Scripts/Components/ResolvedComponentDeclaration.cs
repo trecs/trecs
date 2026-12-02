@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -24,6 +25,7 @@ namespace Trecs
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     internal sealed class ResolvedComponentDeclaration<T> : IResolvedComponentDeclaration
         where T : unmanaged, IEntityComponent
     {

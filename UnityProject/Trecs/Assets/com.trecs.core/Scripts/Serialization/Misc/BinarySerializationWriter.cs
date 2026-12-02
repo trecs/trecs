@@ -9,9 +9,11 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
+    [NoAutoStaticsCleanup]
     public sealed class BinarySerializationWriter : ISerializationWriter
     {
         static readonly TrecsLog _log = TrecsLog.Default;

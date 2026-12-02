@@ -1,4 +1,5 @@
 using Trecs.Collections;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -31,6 +32,7 @@ namespace Trecs.Internal
         }
     }
 
+    [NoAutoStaticsCleanup]
     static class EntityComponentIdMap
     {
         static readonly IterableDictionary<TypeId, IFiller> _map;

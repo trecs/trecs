@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -19,6 +20,7 @@ namespace Trecs.Internal
     ///   * Run: <see cref="IsPaused"/> — straight pass-through of the
     ///     SystemRunner's FixedIsPaused flag.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public class TrecsRecordingSession
     {
         static readonly TrecsLog _log = TrecsLog.Default;

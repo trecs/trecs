@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Trecs.Collections;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
+    [NoAutoStaticsCleanup]
     public sealed class BlobStoreCommon
     {
         TrecsLog _log;

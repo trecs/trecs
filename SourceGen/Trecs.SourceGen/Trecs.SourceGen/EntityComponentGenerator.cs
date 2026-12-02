@@ -204,6 +204,12 @@ namespace Trecs.SourceGen
             if (!model.IsSerializable)
             {
                 sb.AppendLine($"{structIndent}[global::System.Serializable]");
+                // Unity skips fields its serializer cannot read (EntityHandle, heap handles).
+                // Expected here: this [Serializable] serves the inspector. A user's own one
+                // means authored data, where a skipped field is a bug: keep the warning.
+                sb.AppendLine(
+                    $"{structIndent}[global::System.Diagnostics.CodeAnalysis.SuppressMessage(\"Serialization\", \"UAC1001\")]"
+                );
             }
             sb.AppendLine(
                 $"{structIndent}{model.Accessibility} partial struct {model.TypeName}{model.TypeParameterList}"

@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Trecs.Internal;
 using Trecs.Serialization;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -29,6 +30,7 @@ namespace Trecs
     /// </code>
     /// </para>
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class FlatPathSerializationWriter : ISerializationWriter
     {
         const int HashBytes = 8;

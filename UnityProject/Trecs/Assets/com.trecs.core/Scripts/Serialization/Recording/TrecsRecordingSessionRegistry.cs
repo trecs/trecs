@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -13,6 +14,7 @@ namespace Trecs.Internal
     /// <see cref="TrecsRecordingSessionLease"/> from <see cref="Acquire"/>.
     /// The first lease builds the session, the last one disposed tears it down.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public static class TrecsRecordingSessionRegistry
     {
         static readonly List<TrecsRecordingSession> _all = new();

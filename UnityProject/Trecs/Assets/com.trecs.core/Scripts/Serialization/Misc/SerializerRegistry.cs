@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -37,6 +38,7 @@ namespace Trecs
     ///   </list>
     ///
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class SerializerRegistry
     {
         static readonly TrecsLog _log = TrecsLog.Default;

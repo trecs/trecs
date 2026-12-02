@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 
 namespace Trecs
@@ -209,6 +210,7 @@ namespace Trecs
     /// moment a world starts running, even before any debug window opens.
     /// </summary>
     [InitializeOnLoad]
+    [NoAutoStaticsCleanup]
     public static class TrecsAccessRegistry
     {
         static readonly Dictionary<World, TrecsAccessTracker> _trackers = new();

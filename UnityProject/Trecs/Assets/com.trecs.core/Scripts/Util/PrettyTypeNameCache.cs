@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -8,6 +9,7 @@ namespace Trecs.Internal
     /// Provides functionality to generate human-readable type names with proper generic
     /// and nested type formatting.
     /// </summary>
+    [NoAutoStaticsCleanup]
     internal static class PrettyTypeNameCache
     {
         // Cache to avoid redundant formatting operations

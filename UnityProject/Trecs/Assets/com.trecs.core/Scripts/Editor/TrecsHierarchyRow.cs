@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 
@@ -70,6 +71,7 @@ namespace Trecs
 
     // Icons for hierarchy tree rows. Lazy-cached on first access; not
     // invalidated on theme switch (icons stay until domain reload).
+    [NoAutoStaticsCleanup]
     static class TrecsRowIcons
     {
         static Texture _template;

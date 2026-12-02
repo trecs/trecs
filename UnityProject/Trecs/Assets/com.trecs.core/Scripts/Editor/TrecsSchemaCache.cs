@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 
@@ -212,6 +213,7 @@ namespace Trecs
     /// <c>Library/</c> tree, gitignored by default).
     /// </summary>
     [InitializeOnLoad]
+    [NoAutoStaticsCleanup]
     public static class TrecsSchemaCache
     {
         public static event Action SchemaSaved;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -25,6 +26,7 @@ namespace Trecs.Internal
     ///
     /// Main-thread only.
     /// </summary>
+    [NoAutoStaticsCleanup]
     internal sealed class TrecsSnapshotLibrary
     {
         /// <summary>File extension for standalone <c>.snap</c> snapshot files.</summary>

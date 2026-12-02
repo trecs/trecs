@@ -1,9 +1,11 @@
 using System;
 using System.Text;
 using Trecs.Internal;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
+    [NoAutoStaticsCleanup]
     public sealed class BinarySerializationReader : ISerializationReader
     {
         static readonly TrecsLog _log = TrecsLog.Default;

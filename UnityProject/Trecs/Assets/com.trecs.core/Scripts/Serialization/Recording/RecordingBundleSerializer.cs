@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Trecs.Collections;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -14,6 +15,7 @@ namespace Trecs.Internal
     ///
     /// Main-thread only.
     /// </summary>
+    [NoAutoStaticsCleanup]
     public sealed class RecordingBundleSerializer : IDisposable
     {
         static readonly TrecsLog _log = TrecsLog.Default;

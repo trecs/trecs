@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -15,6 +16,7 @@ namespace Trecs.Internal
     /// rather than <c>123-456 (id)</c>). Both are cached.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     internal static class TagSetCache
     {
         static readonly Dictionary<int, Tag[]> _tagsBySetId = new(

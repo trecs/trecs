@@ -7,10 +7,12 @@ using Trecs.Collections;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     public sealed class EntitySubmitter : IDisposable
     {
         readonly TrecsLog _log;

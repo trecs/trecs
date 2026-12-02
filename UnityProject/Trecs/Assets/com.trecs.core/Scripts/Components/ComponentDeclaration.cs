@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -24,6 +25,7 @@ namespace Trecs
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [NoAutoStaticsCleanup]
     public sealed class ComponentDeclaration<T> : IComponentDeclaration
         where T : unmanaged, IEntityComponent
     {

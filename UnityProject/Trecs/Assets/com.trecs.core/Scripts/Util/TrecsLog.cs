@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
@@ -43,6 +44,7 @@ namespace Trecs.Internal
     /// <see cref="WorldSettings.MinLogLevel"/>. Error ignores this and always emits.
     /// </para>
     /// </remarks>
+    [NoAutoStaticsCleanup]
     public sealed class TrecsLog
     {
         const string EditorDefine = "UNITY_EDITOR";
