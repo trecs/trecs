@@ -72,4 +72,4 @@ removal.
    Drag ReactiveEventsCompositionRoot into Bootstrap's `CompositionRoot`.
 3. Press Play. Bubbles spawn and pop; the Console logs each event.
 
-Documentation: https://svermeulen.github.io/trecs/samples/15-reactive-events/
+Documentation: https://trecs.github.io/trecs/samples/15-reactive-events/

@@ -1,4 +1,4 @@
-// Companion docs: https://svermeulen.github.io/trecs/samples/11-snake/
+// Companion docs: https://trecs.github.io/trecs/samples/11-snake/
 
 using System;
 using System.Collections.Generic;

@@ -118,4 +118,4 @@ handle as in [Sample 10](../10_DynamicCollections/README.md).
 4. Press Play. The surface mesh appears under the spheres; the spheres
    wander across it, hugging the height.
 
-Documentation: https://svermeulen.github.io/trecs/samples/17-heightmap-blobs/
+Documentation: https://trecs.github.io/trecs/samples/17-heightmap-blobs/

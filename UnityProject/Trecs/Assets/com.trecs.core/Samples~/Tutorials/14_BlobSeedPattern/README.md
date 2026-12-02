@@ -106,4 +106,4 @@ template documented in
 3. Press Play. You should see two interleaved groups of cubes slowly shifting
    through warm and cool palettes on independent cycles.
 
-Documentation: https://svermeulen.github.io/trecs/samples/14-blob-seed-pattern/
+Documentation: https://trecs.github.io/trecs/samples/14-blob-seed-pattern/

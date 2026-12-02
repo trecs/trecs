@@ -1,4 +1,4 @@
-// Companion docs: https://svermeulen.github.io/trecs/samples/10-dynamic-collections/
+// Companion docs: https://trecs.github.io/trecs/samples/10-dynamic-collections/
 
 using System;
 using System.Collections.Generic;

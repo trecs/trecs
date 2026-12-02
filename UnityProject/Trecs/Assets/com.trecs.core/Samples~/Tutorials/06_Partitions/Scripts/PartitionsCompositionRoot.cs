@@ -1,4 +1,4 @@
-// Companion docs: https://svermeulen.github.io/trecs/samples/06-partitions/
+// Companion docs: https://trecs.github.io/trecs/samples/06-partitions/
 
 using System;
 using System.Collections.Generic;

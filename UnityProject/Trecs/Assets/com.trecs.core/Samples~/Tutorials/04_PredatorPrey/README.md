@@ -2,4 +2,4 @@
 
 Cross-entity references (one entity pointing at another by EntityHandle) and template inheritance via `IExtends`.
 
-Documentation: https://svermeulen.github.io/trecs/samples/04-predator-prey/
+Documentation: https://trecs.github.io/trecs/samples/04-predator-prey/

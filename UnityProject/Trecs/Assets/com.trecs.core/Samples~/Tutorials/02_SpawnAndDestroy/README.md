@@ -2,4 +2,4 @@
 
 Dynamic entity lifecycle — spawning and destroying entities at runtime through deferred submission.
 
-Documentation: https://svermeulen.github.io/trecs/samples/02-spawn-and-destroy/
+Documentation: https://trecs.github.io/trecs/samples/02-spawn-and-destroy/
