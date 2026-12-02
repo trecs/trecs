@@ -1900,6 +1900,7 @@ namespace Trecs.SourceGen
             if (fwEmits.Count > 0)
                 FromWorldEmitter.EmitFromWorldHoistedSetup(sb, body, fwEmits);
             FromSingleEntityEmitter.EmitHoistedSetup(sb, body, seTargets);
+            FromWorldEmitter.EmitLookupDepRegistration(sb, body, fwEmits);
 
             sb.AppendLine(
                 $"{body}foreach (var {GenPrefix}slice in {GenPrefix}builder.GroupSlices())"
@@ -1912,7 +1913,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{innerBody}if ({GenPrefix}count == 0) continue;");
             sb.AppendLine();
 
-            sb.AppendLine($"{innerBody}var {GenPrefix}deps = {GenPrefix}extraDeps;");
+            sb.AppendLine($"{innerBody}var {GenPrefix}deps = {GenPrefix}lookupDeps;");
 
             var buffers = model.IterationBuffers;
             IterationBufferEmitter.EmitDepRegistration(sb, innerBody, buffers);
@@ -1930,7 +1931,12 @@ namespace Trecs.SourceGen
             }
 
             if (fwEmits.Count > 0)
-                FromWorldEmitter.EmitFromWorldDepRegistration(sb, innerBody, fwEmits);
+                FromWorldEmitter.EmitFromWorldDepRegistration(
+                    sb,
+                    innerBody,
+                    fwEmits,
+                    lookups: false
+                );
             FromSingleEntityEmitter.EmitDepRegistration(sb, innerBody, seTargets);
 
             IterationBufferEmitter.EmitMaterialization(sb, innerBody, buffers);
@@ -2003,7 +2009,7 @@ namespace Trecs.SourceGen
             }
 
             if (fwEmits.Count > 0)
-                FromWorldEmitter.EmitFromWorldTracking(sb, innerBody, fwEmits);
+                FromWorldEmitter.EmitFromWorldTracking(sb, innerBody, fwEmits, lookups: false);
             FromSingleEntityEmitter.EmitTracking(sb, innerBody, seTargets);
 
             if (model.HasNativeWorldAccessor)
@@ -2025,6 +2031,7 @@ namespace Trecs.SourceGen
                 sb.AppendLine($"{innerBody}{GenPrefix}queryIndexOffset += {GenPrefix}count;");
 
             sb.AppendLine($"{body}}}");
+            FromWorldEmitter.EmitLookupTracking(sb, body, fwEmits);
             sb.AppendLine($"{body}return {GenPrefix}allJobs;");
             sb.AppendLine($"{ind}}}");
         }
@@ -2068,6 +2075,7 @@ namespace Trecs.SourceGen
             if (fwEmits.Count > 0)
                 FromWorldEmitter.EmitFromWorldHoistedSetup(sb, body, fwEmits);
             FromSingleEntityEmitter.EmitHoistedSetup(sb, body, seTargets);
+            FromWorldEmitter.EmitLookupDepRegistration(sb, body, fwEmits);
 
             sb.AppendLine(
                 $"{body}foreach (var {GenPrefix}slice in {GenPrefix}builder.GroupSlices())"
@@ -2088,7 +2096,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{innerBody}}}");
             sb.AppendLine();
 
-            sb.AppendLine($"{innerBody}var {GenPrefix}deps = {GenPrefix}extraDeps;");
+            sb.AppendLine($"{innerBody}var {GenPrefix}deps = {GenPrefix}lookupDeps;");
 
             var buffers = model.IterationBuffers;
             IterationBufferEmitter.EmitDepRegistration(sb, innerBody, buffers);
@@ -2106,7 +2114,12 @@ namespace Trecs.SourceGen
             }
 
             if (fwEmits.Count > 0)
-                FromWorldEmitter.EmitFromWorldDepRegistration(sb, innerBody, fwEmits);
+                FromWorldEmitter.EmitFromWorldDepRegistration(
+                    sb,
+                    innerBody,
+                    fwEmits,
+                    lookups: false
+                );
             FromSingleEntityEmitter.EmitDepRegistration(sb, innerBody, seTargets);
 
             IterationBufferEmitter.EmitMaterialization(sb, innerBody, buffers);
@@ -2184,7 +2197,7 @@ namespace Trecs.SourceGen
             }
 
             if (fwEmits.Count > 0)
-                FromWorldEmitter.EmitFromWorldTracking(sb, innerBody, fwEmits);
+                FromWorldEmitter.EmitFromWorldTracking(sb, innerBody, fwEmits, lookups: false);
             FromSingleEntityEmitter.EmitTracking(sb, innerBody, seTargets);
 
             if (model.HasNativeWorldAccessor)
@@ -2215,6 +2228,7 @@ namespace Trecs.SourceGen
                 sb.AppendLine($"{innerBody}{GenPrefix}queryIndexOffset += {GenPrefix}count;");
 
             sb.AppendLine($"{body}}}");
+            FromWorldEmitter.EmitLookupTracking(sb, body, fwEmits);
             sb.AppendLine($"{body}return {GenPrefix}allJobs;");
             sb.AppendLine($"{ind}}}");
         }

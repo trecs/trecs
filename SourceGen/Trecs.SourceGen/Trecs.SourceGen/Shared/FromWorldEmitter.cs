@@ -87,10 +87,86 @@ namespace Trecs.SourceGen.Shared
         static string EntriesLocal(in FromWorldFieldEmitModel e) =>
             e.HoistedGroupsLocal + "_entries";
 
-        internal static void EmitFromWorldDepRegistration(
+        /// <summary>
+        /// The group jobs of one schedule are one job split by group, and a lookup reaches every
+        /// group: its dependencies go once into <c>lookupDeps</c>, which each group job starts
+        /// from, and <see cref="EmitLookupTracking"/> tracks it once after the group loop. The
+        /// group jobs then do not wait for each other.
+        /// </summary>
+        internal static void EmitLookupDepRegistration(
             StringBuilder sb,
             string body,
             List<FromWorldFieldEmitModel> emits
+        )
+        {
+            sb.AppendLine($"{body}var {GenPrefix}lookupDeps = {GenPrefix}extraDeps;");
+            foreach (var e in emits)
+            {
+                if (IsLookup(e))
+                    EmitLookupDeps(sb, body, e, $"{GenPrefix}lookupDeps", isTracking: false);
+            }
+        }
+
+        /// <summary>After the group loop: tracks each lookup under all group jobs at once.</summary>
+        internal static void EmitLookupTracking(
+            StringBuilder sb,
+            string body,
+            List<FromWorldFieldEmitModel> emits
+        )
+        {
+            if (!emits.Any(e => IsLookup(e)))
+                return;
+
+            // allJobs moves off extraDeps only once a group job was scheduled.
+            sb.AppendLine($"{body}if (!{GenPrefix}allJobs.Equals({GenPrefix}extraDeps))");
+            sb.AppendLine($"{body}{{");
+            sb.AppendLine($"{body}    var {GenPrefix}handle = {GenPrefix}allJobs;");
+            foreach (var e in emits)
+            {
+                if (IsLookup(e))
+                    EmitLookupDeps(sb, body + "    ", e, $"{GenPrefix}handle", isTracking: true);
+            }
+            sb.AppendLine($"{body}}}");
+        }
+
+        static void EmitLookupDeps(
+            StringBuilder sb,
+            string body,
+            in FromWorldFieldEmitModel e,
+            string depsOrHandle,
+            bool isTracking
+        )
+        {
+            var rid = $"ResourceId.Component<{e.GenericArgDisplay}>()";
+            bool isRead = e.Kind == FromWorldFieldKind.NativeComponentLookupRead;
+            sb.AppendLine($"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)");
+            if (isTracking)
+            {
+                var method = isRead ? "TrackJobRead" : "TrackJobWrite";
+                sb.AppendLine(
+                    $"{body}    {GenPrefix}scheduler.{method}({depsOrHandle}, {rid}, {GenPrefix}lg, {GenPrefix}jobName);"
+                );
+                // No group to track it under, and it still has to finish by the phase boundary.
+                sb.AppendLine($"{body}if ({EntriesLocal(e)}.Groups.Count == 0)");
+                sb.AppendLine(
+                    $"{body}    {GenPrefix}scheduler.TrackJob({depsOrHandle}, {GenPrefix}jobName);"
+                );
+            }
+            else
+            {
+                var method = isRead ? "IncludeReadDep" : "IncludeWriteDep";
+                sb.AppendLine(
+                    $"{body}    {depsOrHandle} = {GenPrefix}scheduler.{method}({depsOrHandle}, {rid}, {GenPrefix}lg);"
+                );
+            }
+        }
+
+        /// <param name="lookups">False inside a group loop: see <see cref="EmitLookupDepRegistration"/>.</param>
+        internal static void EmitFromWorldDepRegistration(
+            StringBuilder sb,
+            string body,
+            List<FromWorldFieldEmitModel> emits,
+            bool lookups
         )
         {
             foreach (var e in emits)
@@ -127,17 +203,8 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentLookupRead:
                     case FromWorldFieldKind.NativeComponentLookupWrite:
                     {
-                        var rid = $"ResourceId.Component<{t}>()";
-                        var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentLookupRead
-                                ? "IncludeReadDep"
-                                : "IncludeWriteDep";
-                        sb.AppendLine(
-                            $"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)"
-                        );
-                        sb.AppendLine(
-                            $"{body}    {GenPrefix}deps = {GenPrefix}scheduler.{method}({GenPrefix}deps, {rid}, {GenPrefix}lg);"
-                        );
+                        if (lookups)
+                            EmitLookupDeps(sb, body, e, $"{GenPrefix}deps", isTracking: false);
                         break;
                     }
                     case FromWorldFieldKind.NativeFactory:
@@ -352,10 +419,12 @@ namespace Trecs.SourceGen.Shared
             }
         }
 
+        /// <param name="lookups">False inside a group loop: see <see cref="EmitLookupDepRegistration"/>.</param>
         internal static void EmitFromWorldTracking(
             StringBuilder sb,
             string body,
-            List<FromWorldFieldEmitModel> emits
+            List<FromWorldFieldEmitModel> emits,
+            bool lookups
         )
         {
             foreach (var e in emits)
@@ -392,22 +461,8 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentLookupRead:
                     case FromWorldFieldKind.NativeComponentLookupWrite:
                     {
-                        var rid = $"ResourceId.Component<{t}>()";
-                        var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentLookupRead
-                                ? "TrackJobRead"
-                                : "TrackJobWrite";
-                        sb.AppendLine(
-                            $"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)"
-                        );
-                        sb.AppendLine(
-                            $"{body}    {GenPrefix}scheduler.{method}({GenPrefix}handle, {rid}, {GenPrefix}lg, {GenPrefix}jobName);"
-                        );
-                        // No group to track it under, and it still has to finish by the phase boundary.
-                        sb.AppendLine($"{body}if ({EntriesLocal(e)}.Groups.Count == 0)");
-                        sb.AppendLine(
-                            $"{body}    {GenPrefix}scheduler.TrackJob({GenPrefix}handle, {GenPrefix}jobName);"
-                        );
+                        if (lookups)
+                            EmitLookupDeps(sb, body, e, $"{GenPrefix}handle", isTracking: true);
                         break;
                     }
                     case FromWorldFieldKind.NativeFactory:

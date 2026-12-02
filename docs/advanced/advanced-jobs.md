@@ -113,6 +113,8 @@ if (posLookup.Exists(entityIndex)) { /* ... */ }
 velLookup[entityIndex] = new Velocity { Value = float3.zero };
 ```
 
+A `[ForEachEntity]` job runs one Unity job per group, and lookups do not order these jobs. The rules span the whole schedule: two entities must not write the same target through a lookup, and an entity must not read through a lookup a component that another entity of the same schedule writes, by lookup or by iteration. Trecs and Unity's safety checks do not detect a violation.
+
 ## Native set operations
 
 Sets can be read and modified from jobs:

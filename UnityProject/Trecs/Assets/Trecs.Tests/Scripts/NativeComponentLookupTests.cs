@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Trecs.Internal;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -289,5 +290,54 @@ namespace Trecs.Tests
         }
 
         #endregion
+    }
+
+    partial struct LookupWriteAcrossGroupsJob
+    {
+        [NativeDisableParallelForRestriction]
+        [FromWorld(Tag = typeof(TestGamma))]
+        NativeComponentLookupWrite<TestInt> _values;
+
+        [ForEachEntity(Tag = typeof(TestGamma))]
+        void Execute(EntityIndex self, ref TestVec vec)
+        {
+            _values[self] = new TestInt { Value = self.Index + 1 };
+        }
+    }
+
+    [TestFixture]
+    public class LookupScheduleTests
+    {
+        [Test]
+        public void WriteLookup_GroupJobsOfOneSchedule_DoNotWaitForEachOther()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
+            var a = env.Accessor;
+
+            var partitionA = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionA);
+            var partitionB = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionB);
+            for (int i = 0; i < 2; i++)
+            {
+                a.AddEntity(partitionA).Set(new TestInt()).Set(new TestVec()).AssertComplete();
+                a.AddEntity(partitionB).Set(new TestInt()).Set(new TestVec()).AssertComplete();
+            }
+            a.Submit();
+
+            var all = new LookupWriteAcrossGroupsJob().ScheduleParallel(a);
+
+            // Each group job is the writer of its own group's iterated component.
+            var scheduler = a.GetJobSchedulerForJob();
+            var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
+            var groupB = a.WorldInfo.GetSingleGroupWithTags(partitionB);
+            var jobA = scheduler.IncludeReadDep(default, ResourceId.Component<TestVec>(), groupA);
+            var jobB = scheduler.IncludeReadDep(default, ResourceId.Component<TestVec>(), groupB);
+            NAssert.IsFalse(JobHandle.CheckFenceIsDependencyOrDidSyncFence(jobB, jobA));
+            NAssert.IsFalse(JobHandle.CheckFenceIsDependencyOrDidSyncFence(jobA, jobB));
+
+            all.Complete();
+            var values = a.ComponentBuffer<TestInt>(groupB).Read;
+            NAssert.AreEqual(1, values[0].Value);
+            NAssert.AreEqual(2, values[1].Value);
+        }
     }
 }
