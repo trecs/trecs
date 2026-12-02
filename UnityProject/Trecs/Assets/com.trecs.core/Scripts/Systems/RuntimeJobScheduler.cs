@@ -21,8 +21,8 @@ namespace Trecs.Internal
     /// Resources can be component types or sets.
     /// A job writing CPosition for Fish entities does not block reading CPosition for Meal entities.
     ///
-    /// <b>Thread safety:</b> this type is main-thread only. All dictionaries and lists
-    /// are unsynchronized; concurrent access from a job thread or worker will corrupt state.
+    /// <b>Thread safety:</b> this type is main-thread only. Its state
+    /// is unsynchronized; concurrent access from a job thread or worker will corrupt state.
     /// Every mutating method asserts it's running on the main thread in debug builds.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -71,11 +71,30 @@ namespace Trecs.Internal
         readonly IterableDictionary<JobHandle, JobTimingEntry> _jobTimingsByHandle = new();
 #endif
 
-        // Key: composite of (ResourceId, GroupIndex) packed into a long.
-        // Writer: the last outstanding job that writes this (resource, group) pair.
-        // Readers: outstanding jobs that read (but don't write) this (resource, group) pair.
-        readonly IterableDictionary<long, JobEntry> _writers = new();
-        readonly IterableDictionary<long, List<JobEntry>> _readers = new();
+        // The scheduling state of one (resource, group) pair. Created on first use and kept:
+        // a phase boundary resets the touched ones.
+        sealed class Pair
+        {
+            // The last outstanding job that writes the pair.
+            public JobEntry Writer;
+            public bool HasWriter;
+
+            // Outstanding jobs that read the pair and do not write it. Null until the first.
+            public List<JobEntry> Readers;
+
+            public bool IsExemptFromGlobalPresentationRead;
+            public bool IsTouched;
+        }
+
+        // Component pairs by ResourceId value, which is dense, then by raw group index.
+        Pair[][] _componentPairs = new Pair[64][];
+        int _groupRowLength = 16;
+
+        // Key: (ResourceId, GroupIndex) packed into a long.
+        readonly Dictionary<long, Pair> _setPairs = new();
+
+        // The pairs that got a writer or a reader since the last phase boundary.
+        readonly List<Pair> _touched = new();
 
         // Jobs without specific component access (e.g. NativeWorldAccessor spawn jobs).
         // Just need to complete at phase boundary.
@@ -95,9 +114,6 @@ namespace Trecs.Internal
         readonly List<AtomicSafetyHandle> _pendingSafetyReleases = new();
 #endif
 
-        // Pool of reader lists to avoid allocation
-        readonly Stack<List<JobEntry>> _listPool = new();
-
 #if TRECS_IS_PROFILING
         // Pool of per-job timing buffers. Each buffer is a NativeArray<long> sized
         // JobsUtility.MaxJobThreadCount * 3 (see JobTimingEntry doc for layout).
@@ -111,9 +127,9 @@ namespace Trecs.Internal
         // appearing under multiple (resource, group) keys, so each unique job's wait
         // is profiled and Complete()-d exactly once. A single scheduled job is
         // tracked once per (resource, group) pair its aspect touches — e.g. a job
-        // that reads CPosition and writes CVelocity lands in both _readers and
-        // _writers; one writing CPosition across Fish and Meal groups lands under
-        // two writer keys — so the same handle naturally shows up in multiple
+        // that reads CPosition and writes CVelocity is a reader of one pair and the
+        // writer of another; one writing CPosition across Fish and Meal groups is the
+        // writer of two pairs — so the same handle naturally shows up in multiple
         // buckets here.
         readonly HashSet<JobHandle> _completedThisCall = new();
 
@@ -125,7 +141,10 @@ namespace Trecs.Internal
         // writer waits for it. See TrackGlobalRead.
         JobEntry _globalReader;
         bool _hasGlobalReader;
-        readonly HashSet<long> _globalReadExemptKeys = new();
+
+        // The last handle CompleteOnceWithSpan completed: one job is tracked under many pairs in
+        // a row, so this skips most lookups in _completedThisCall.
+        JobHandle _lastCompleted;
 
         int _outstandingJobCount;
         bool _isSubmitting;
@@ -147,9 +166,73 @@ namespace Trecs.Internal
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static long MakeKey(ResourceId resourceType, GroupIndex group)
+        Pair GetPair(ResourceId resource, GroupIndex group)
         {
-            return ((long)resourceType.Value << 32) | (uint)group.GetHashCode();
+            int value = resource.Value;
+            if (value >= 0 && value < _componentPairs.Length)
+            {
+                var row = _componentPairs[value];
+
+                // GetHashCode: the raw index, 0 for the null group.
+                int rawGroup = group.GetHashCode();
+                if (row != null && rawGroup < row.Length)
+                {
+                    var pair = row[rawGroup];
+                    if (pair != null)
+                    {
+                        return pair;
+                    }
+                }
+            }
+
+            return GetOrCreatePair(resource, group);
+        }
+
+        Pair GetOrCreatePair(ResourceId resource, GroupIndex group)
+        {
+            int value = resource.Value;
+            int rawGroup = group.GetHashCode();
+
+            // A set: its id is a hash.
+            if (value < 0)
+            {
+                long key = ((long)value << 32) | (uint)rawGroup;
+                if (!_setPairs.TryGetValue(key, out var setPair))
+                {
+                    setPair = new Pair();
+                    _setPairs.Add(key, setPair);
+                }
+
+                return setPair;
+            }
+
+            if (value >= _componentPairs.Length)
+            {
+                Array.Resize(ref _componentPairs, Math.Max(value + 1, _componentPairs.Length * 2));
+            }
+
+            if (rawGroup >= _groupRowLength)
+            {
+                _groupRowLength = Math.Max(rawGroup + 1, _groupRowLength * 2);
+            }
+
+            ref var row = ref _componentPairs[value];
+            if (row == null || rawGroup >= row.Length)
+            {
+                Array.Resize(ref row, _groupRowLength);
+            }
+
+            return row[rawGroup] ??= new Pair();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void Touch(Pair pair)
+        {
+            if (!pair.IsTouched)
+            {
+                pair.IsTouched = true;
+                _touched.Add(pair);
+            }
         }
 
         [Conditional("DEBUG")]
@@ -186,14 +269,8 @@ namespace Trecs.Internal
             GroupIndex group
         )
         {
-            var key = MakeKey(resourceType, group);
-
-            if (_writers.TryGetValue(key, out var writer))
-            {
-                return CombineOnce(baseDeps, writer.Handle);
-            }
-
-            return baseDeps;
+            var pair = GetPair(resourceType, group);
+            return pair.HasWriter ? CombineOnce(baseDeps, pair.Writer.Handle) : baseDeps;
         }
 
         /// <summary>
@@ -206,23 +283,24 @@ namespace Trecs.Internal
             GroupIndex group
         )
         {
-            var key = MakeKey(resourceType, group);
+            var pair = GetPair(resourceType, group);
 
-            if (_hasGlobalReader && !_globalReadExemptKeys.Contains(key))
+            if (_hasGlobalReader && !pair.IsExemptFromGlobalPresentationRead)
             {
                 baseDeps = CombineOnce(baseDeps, _globalReader.Handle);
             }
 
-            if (_writers.TryGetValue(key, out var writer))
+            if (pair.HasWriter)
             {
-                baseDeps = CombineOnce(baseDeps, writer.Handle);
+                baseDeps = CombineOnce(baseDeps, pair.Writer.Handle);
             }
 
-            if (_readers.TryGetValue(key, out var readerList))
+            var readers = pair.Readers;
+            if (readers != null)
             {
-                for (int i = 0; i < readerList.Count; i++)
+                for (int i = 0; i < readers.Count; i++)
                 {
-                    baseDeps = CombineOnce(baseDeps, readerList[i].Handle);
+                    baseDeps = CombineOnce(baseDeps, readers[i].Handle);
                 }
             }
 
@@ -277,15 +355,9 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             AssertNotSubmitting();
-            var key = MakeKey(resourceType, group);
-
-            if (!_readers.TryGetValue(key, out var readerList))
-            {
-                readerList = RentList();
-                _readers[key] = readerList;
-            }
-
-            readerList.Add(new JobEntry(handle, name));
+            var pair = GetPair(resourceType, group);
+            Touch(pair);
+            (pair.Readers ??= new List<JobEntry>(4)).Add(new JobEntry(handle, name));
             _outstandingJobCount++;
         }
 
@@ -303,22 +375,23 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             AssertNotSubmitting();
-            var key = MakeKey(resourceType, group);
+            var pair = GetPair(resourceType, group);
+            Touch(pair);
 
-            if (_readers.TryGetValue(key, out var readerList))
+            var readers = pair.Readers;
+            if (readers != null)
             {
-                _outstandingJobCount -= readerList.Count;
-                readerList.Clear();
-                ReturnList(readerList);
-                _readers.TryRemove(key);
+                _outstandingJobCount -= readers.Count;
+                readers.Clear();
             }
 
-            if (!_writers.ContainsKey(key))
+            if (!pair.HasWriter)
             {
                 _outstandingJobCount++;
             }
 
-            _writers[key] = new JobEntry(handle, name);
+            pair.Writer = new JobEntry(handle, name);
+            pair.HasWriter = true;
         }
 
         /// <summary>
@@ -329,17 +402,7 @@ namespace Trecs.Internal
         public bool SyncMainThreadForRead(ResourceId resourceType, GroupIndex group)
         {
             AssertMainThread();
-            var key = MakeKey(resourceType, group);
-
-            if (_writers.TryGetValue(key, out var writer))
-            {
-                CompleteWithSpan(writer);
-                _writers.TryRemove(key);
-                _outstandingJobCount--;
-                return true;
-            }
-
-            return false;
+            return CompleteWriter(GetPair(resourceType, group));
         }
 
         /// <summary>
@@ -350,33 +413,41 @@ namespace Trecs.Internal
         public bool SyncMainThread(ResourceId resourceType, GroupIndex group)
         {
             AssertMainThread();
-            var key = MakeKey(resourceType, group);
+            var pair = GetPair(resourceType, group);
             bool synced =
-                _hasGlobalReader && !_globalReadExemptKeys.Contains(key) && CompleteGlobalReader();
+                _hasGlobalReader
+                && !pair.IsExemptFromGlobalPresentationRead
+                && CompleteGlobalReader();
 
-            if (_writers.TryGetValue(key, out var writer))
-            {
-                CompleteWithSpan(writer);
-                _writers.TryRemove(key);
-                _outstandingJobCount--;
-                synced = true;
-            }
+            synced |= CompleteWriter(pair);
 
-            if (_readers.TryGetValue(key, out var readerList))
+            var readers = pair.Readers;
+            if (readers != null && readers.Count > 0)
             {
-                for (int i = 0; i < readerList.Count; i++)
+                for (int i = 0; i < readers.Count; i++)
                 {
-                    CompleteWithSpan(readerList[i]);
+                    CompleteWithSpan(readers[i]);
                 }
 
-                _outstandingJobCount -= readerList.Count;
-                readerList.Clear();
-                ReturnList(readerList);
-                _readers.TryRemove(key);
+                _outstandingJobCount -= readers.Count;
+                readers.Clear();
                 synced = true;
             }
 
             return synced;
+        }
+
+        bool CompleteWriter(Pair pair)
+        {
+            if (!pair.HasWriter)
+            {
+                return false;
+            }
+
+            CompleteWithSpan(pair.Writer);
+            pair.HasWriter = false;
+            _outstandingJobCount--;
+            return true;
         }
 
         /// <summary>
@@ -397,7 +468,7 @@ namespace Trecs.Internal
         /// <summary>
         /// Track a job that reads any component of any group, such as a copy of the whole
         /// world: every later writer depends on it, and every main-thread write completes it,
-        /// except for the pairs named to <see cref="ExemptFromGlobalRead"/>.
+        /// except for the pairs named to <see cref="ExemptFromGlobalPresentationRead"/>.
         /// One registration, where per-pair tracking would cost one per component array.
         /// Main thread only. A second one completes the first.
         /// </summary>
@@ -412,13 +483,16 @@ namespace Trecs.Internal
         }
 
         /// <summary>
-        /// A (resource, group) pair no global reader of this world reads: its writers run
-        /// beside one. For the lifetime of the scheduler. Main thread only.
+        /// A (resource, group) pair that the job of a global reader does not read, such as a
+        /// variable-update-only array for a snapshot copy. Its writers, all of Presentation, do
+        /// not wait for that job, and a main-thread write does not complete it. The main-thread
+        /// code that schedules the job may still read the pair. For the lifetime of the
+        /// scheduler. Main thread only.
         /// </summary>
-        public void ExemptFromGlobalRead(ResourceId resourceType, GroupIndex group)
+        public void ExemptFromGlobalPresentationRead(ResourceId resourceType, GroupIndex group)
         {
             AssertMainThread();
-            _globalReadExemptKeys.Add(MakeKey(resourceType, group));
+            GetPair(resourceType, group).IsExemptFromGlobalPresentationRead = true;
         }
 
         bool CompleteGlobalReader()
@@ -533,31 +607,43 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             _completedThisCall.Clear();
+            _lastCompleted = default;
 
             using (TrecsProfiling.Start("Complete Writers"))
             {
-                foreach (var kvp in _writers)
+                for (int p = 0; p < _touched.Count; p++)
                 {
-                    CompleteOnceWithSpan(kvp.Value);
+                    var pair = _touched[p];
+                    if (pair.HasWriter)
+                    {
+                        CompleteOnceWithSpan(pair.Writer);
+                        pair.HasWriter = false;
+                    }
                 }
-
-                _writers.Clear();
             }
 
             using (TrecsProfiling.Start("Complete Readers"))
             {
-                foreach (var kvp in _readers)
+                for (int p = 0; p < _touched.Count; p++)
                 {
-                    for (int i = 0; i < kvp.Value.Count; i++)
+                    var pair = _touched[p];
+                    pair.IsTouched = false;
+
+                    var readers = pair.Readers;
+                    if (readers == null)
                     {
-                        CompleteOnceWithSpan(kvp.Value[i]);
+                        continue;
                     }
 
-                    kvp.Value.Clear();
-                    ReturnList(kvp.Value);
+                    for (int i = 0; i < readers.Count; i++)
+                    {
+                        CompleteOnceWithSpan(readers[i]);
+                    }
+
+                    readers.Clear();
                 }
 
-                _readers.Clear();
+                _touched.Clear();
             }
 
             using (TrecsProfiling.Start("Complete Untracked"))
@@ -707,27 +793,13 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void CompleteOnceWithSpan(JobEntry entry)
         {
-            if (!_completedThisCall.Add(entry.Handle))
+            if (entry.Handle.Equals(_lastCompleted) || !_completedThisCall.Add(entry.Handle))
             {
                 return;
             }
 
+            _lastCompleted = entry.Handle;
             CompleteWithSpan(entry);
-        }
-
-        List<JobEntry> RentList()
-        {
-            if (_listPool.Count > 0)
-            {
-                return _listPool.Pop();
-            }
-
-            return new List<JobEntry>(4);
-        }
-
-        void ReturnList(List<JobEntry> list)
-        {
-            _listPool.Push(list);
         }
 
 #if TRECS_IS_PROFILING

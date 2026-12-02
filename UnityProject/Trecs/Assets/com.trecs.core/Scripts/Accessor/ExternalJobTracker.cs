@@ -33,7 +33,7 @@ namespace Trecs
         public ExternalJobTracker Writes<TComponent>(TagSet tags)
             where TComponent : unmanaged, IEntityComponent
         {
-            var resourceId = ResourceId.Component(TypeId<TComponent>.Value);
+            var resourceId = ResourceId.Component<TComponent>();
             foreach (var group in _worldInfo.GetGroupsWithTags(tags))
             {
                 _scheduler.TrackJobWrite(_handle, resourceId, group, _name);
@@ -47,12 +47,7 @@ namespace Trecs
         public ExternalJobTracker Writes<TComponent>(GroupIndex group)
             where TComponent : unmanaged, IEntityComponent
         {
-            _scheduler.TrackJobWrite(
-                _handle,
-                ResourceId.Component(TypeId<TComponent>.Value),
-                group,
-                _name
-            );
+            _scheduler.TrackJobWrite(_handle, ResourceId.Component<TComponent>(), group, _name);
             return this;
         }
 
@@ -64,7 +59,7 @@ namespace Trecs
         {
             _scheduler.TrackJobWrite(
                 _handle,
-                ResourceId.Component(TypeId<TComponent>.Value),
+                ResourceId.Component<TComponent>(),
                 _worldInfo.GlobalGroup,
                 _name
             );
@@ -77,7 +72,7 @@ namespace Trecs
         public ExternalJobTracker Reads<TComponent>(TagSet tags)
             where TComponent : unmanaged, IEntityComponent
         {
-            var resourceId = ResourceId.Component(TypeId<TComponent>.Value);
+            var resourceId = ResourceId.Component<TComponent>();
             foreach (var group in _worldInfo.GetGroupsWithTags(tags))
             {
                 _scheduler.TrackJobRead(_handle, resourceId, group, _name);
@@ -91,12 +86,7 @@ namespace Trecs
         public ExternalJobTracker Reads<TComponent>(GroupIndex group)
             where TComponent : unmanaged, IEntityComponent
         {
-            _scheduler.TrackJobRead(
-                _handle,
-                ResourceId.Component(TypeId<TComponent>.Value),
-                group,
-                _name
-            );
+            _scheduler.TrackJobRead(_handle, ResourceId.Component<TComponent>(), group, _name);
             return this;
         }
 
@@ -108,7 +98,7 @@ namespace Trecs
         {
             _scheduler.TrackJobRead(
                 _handle,
-                ResourceId.Component(TypeId<TComponent>.Value),
+                ResourceId.Component<TComponent>(),
                 _worldInfo.GlobalGroup,
                 _name
             );

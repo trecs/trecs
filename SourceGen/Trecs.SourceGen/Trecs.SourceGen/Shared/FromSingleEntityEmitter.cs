@@ -61,13 +61,13 @@ namespace Trecs.SourceGen.Shared
                     foreach (var n in aspectData.ReadTypeDisplays)
                     {
                         sb.AppendLine(
-                            $"{body}{GenPrefix}deps = {GenPrefix}scheduler.IncludeReadDep({GenPrefix}deps, ResourceId.Component(TypeId<{n}>.Value), {ei}.GroupIndex);"
+                            $"{body}{GenPrefix}deps = {GenPrefix}scheduler.IncludeReadDep({GenPrefix}deps, ResourceId.Component<{n}>(), {ei}.GroupIndex);"
                         );
                     }
                     foreach (var n in aspectData.WriteTypeDisplays)
                     {
                         sb.AppendLine(
-                            $"{body}{GenPrefix}deps = {GenPrefix}scheduler.IncludeWriteDep({GenPrefix}deps, ResourceId.Component(TypeId<{n}>.Value), {ei}.GroupIndex);"
+                            $"{body}{GenPrefix}deps = {GenPrefix}scheduler.IncludeWriteDep({GenPrefix}deps, ResourceId.Component<{n}>(), {ei}.GroupIndex);"
                         );
                     }
                 }
@@ -75,7 +75,7 @@ namespace Trecs.SourceGen.Shared
                 {
                     var method = e.IsComponentWrite ? "IncludeWriteDep" : "IncludeReadDep";
                     sb.AppendLine(
-                        $"{body}{GenPrefix}deps = {GenPrefix}scheduler.{method}({GenPrefix}deps, ResourceId.Component(TypeId<{e.ComponentTypeDisplay}>.Value), {ei}.GroupIndex);"
+                        $"{body}{GenPrefix}deps = {GenPrefix}scheduler.{method}({GenPrefix}deps, ResourceId.Component<{e.ComponentTypeDisplay}>(), {ei}.GroupIndex);"
                     );
                 }
             }
@@ -137,13 +137,13 @@ namespace Trecs.SourceGen.Shared
                     foreach (var n in aspectData.ReadTypeDisplays)
                     {
                         sb.AppendLine(
-                            $"{body}{GenPrefix}scheduler.TrackJobRead({GenPrefix}handle, ResourceId.Component(TypeId<{n}>.Value), {ei}.GroupIndex, {GenPrefix}jobName);"
+                            $"{body}{GenPrefix}scheduler.TrackJobRead({GenPrefix}handle, ResourceId.Component<{n}>(), {ei}.GroupIndex, {GenPrefix}jobName);"
                         );
                     }
                     foreach (var n in aspectData.WriteTypeDisplays)
                     {
                         sb.AppendLine(
-                            $"{body}{GenPrefix}scheduler.TrackJobWrite({GenPrefix}handle, ResourceId.Component(TypeId<{n}>.Value), {ei}.GroupIndex, {GenPrefix}jobName);"
+                            $"{body}{GenPrefix}scheduler.TrackJobWrite({GenPrefix}handle, ResourceId.Component<{n}>(), {ei}.GroupIndex, {GenPrefix}jobName);"
                         );
                     }
                 }
@@ -151,7 +151,7 @@ namespace Trecs.SourceGen.Shared
                 {
                     var method = e.IsComponentWrite ? "TrackJobWrite" : "TrackJobRead";
                     sb.AppendLine(
-                        $"{body}{GenPrefix}scheduler.{method}({GenPrefix}handle, ResourceId.Component(TypeId<{e.ComponentTypeDisplay}>.Value), {ei}.GroupIndex, {GenPrefix}jobName);"
+                        $"{body}{GenPrefix}scheduler.{method}({GenPrefix}handle, ResourceId.Component<{e.ComponentTypeDisplay}>(), {ei}.GroupIndex, {GenPrefix}jobName);"
                     );
                 }
             }

@@ -96,11 +96,7 @@ namespace Trecs.Tests
                 .OnAdded(
                     (GroupIndex group, EntityRange indices) =>
                     {
-                        scheduler.TrackJobRead(
-                            default,
-                            ResourceId.Component(TypeId<TestInt>.Value),
-                            group
-                        );
+                        scheduler.TrackJobRead(default, ResourceId.Component<TestInt>(), group);
                     }
                 );
 
@@ -122,11 +118,7 @@ namespace Trecs.Tests
                 .OnAdded(
                     (GroupIndex group, EntityRange indices) =>
                     {
-                        scheduler.TrackJobWrite(
-                            default,
-                            ResourceId.Component(TypeId<TestInt>.Value),
-                            group
-                        );
+                        scheduler.TrackJobWrite(default, ResourceId.Component<TestInt>(), group);
                     }
                 );
 

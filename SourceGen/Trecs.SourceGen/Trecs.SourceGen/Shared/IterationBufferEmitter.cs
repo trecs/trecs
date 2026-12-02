@@ -32,7 +32,7 @@ namespace Trecs.SourceGen.Shared
             for (int i = 0; i < buffers.Count; i++)
             {
                 var (typeName, readOnly) = buffers[i];
-                var rid = $"ResourceId.Component(TypeId<{typeName}>.Value)";
+                var rid = $"ResourceId.Component<{typeName}>()";
                 var method = readOnly ? "IncludeReadDep" : "IncludeWriteDep";
                 sb.AppendLine(
                     $"{indent}{p}deps = {p}scheduler.{method}({p}deps, {rid}, {p}group);"
@@ -75,7 +75,7 @@ namespace Trecs.SourceGen.Shared
             for (int i = 0; i < buffers.Count; i++)
             {
                 var (typeName, readOnly) = buffers[i];
-                var rid = $"ResourceId.Component(TypeId<{typeName}>.Value)";
+                var rid = $"ResourceId.Component<{typeName}>()";
                 var method = readOnly ? "TrackJobRead" : "TrackJobWrite";
                 sb.AppendLine(
                     $"{indent}{p}scheduler.{method}({p}handle, {rid}, {p}group, {p}jobName);"

@@ -17,13 +17,19 @@ namespace Trecs.Internal
         }
 
         /// <summary>
-        /// Create a ResourceId for a component type.
-        /// Bit 31 is masked off to ensure components occupy the non-negative half of the key space.
-        /// Two component types that differ only in bit 31 will share a scheduler slot (slightly
-        /// conservative, but harmless — the scheduler just syncs them together).
+        /// Create a ResourceId for a component type. The value is the dense index of the type in
+        /// this process, non-negative: the scheduler indexes its state with it. It differs
+        /// between runs.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ResourceId Component(TypeId id) => new(id.Value & 0x7FFFFFFF);
+        public static ResourceId Component<T>()
+            where T : unmanaged, IEntityComponent => new(ComponentTypeIndex<T>.Value);
+
+        /// <summary>
+        /// As <see cref="Component{T}"/>, for a type known only at runtime. Takes a lock and a
+        /// dictionary lookup.
+        /// </summary>
+        public static ResourceId Component(TypeId id) => new(ComponentTypeIndex.Of(id));
 
         /// <summary>
         /// Create a ResourceId for a set.

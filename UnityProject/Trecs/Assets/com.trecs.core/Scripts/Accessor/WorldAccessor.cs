@@ -530,7 +530,7 @@ namespace Trecs
         public bool SyncMainThread<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
-            return JobScheduler.SyncMainThread(ResourceId.Component(TypeId<T>.Value), group);
+            return JobScheduler.SyncMainThread(ResourceId.Component<T>(), group);
         }
 
         /// <summary>
@@ -1295,7 +1295,7 @@ namespace Trecs
             if (_systemRunner.JobScheduler.HasOutstandingJobs)
             {
                 var synced = _systemRunner.JobScheduler.SyncMainThread(
-                    ResourceId.Component(TypeId<T>.Value),
+                    ResourceId.Component<T>(),
                     group
                 );
 #if DEBUG && !TRECS_IS_PROFILING
@@ -1326,7 +1326,7 @@ namespace Trecs
             if (_systemRunner.JobScheduler.HasOutstandingJobs)
             {
                 var synced = _systemRunner.JobScheduler.SyncMainThreadForRead(
-                    ResourceId.Component(TypeId<T>.Value),
+                    ResourceId.Component<T>(),
                     group
                 );
 #if DEBUG && !TRECS_IS_PROFILING
@@ -1354,7 +1354,7 @@ namespace Trecs
             var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             var safety = SafetyManager.GetReadHandle(
-                ResourceId.Component(TypeId<T>.Value),
+                ResourceId.Component<T>(),
                 entityIndex.GroupIndex
             );
             return new(new NativeComponentBufferRead<T>(buf, safety), (int)index);
@@ -1372,7 +1372,7 @@ namespace Trecs
             var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             var safety = SafetyManager.GetWriteHandle(
-                ResourceId.Component(TypeId<T>.Value),
+                ResourceId.Component<T>(),
                 entityIndex.GroupIndex
             );
             return new(new NativeComponentBufferWrite<T>(buf, safety), (int)index);

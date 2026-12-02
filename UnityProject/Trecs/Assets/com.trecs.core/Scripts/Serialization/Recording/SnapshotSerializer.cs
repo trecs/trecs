@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using Unity.Burst;
 using Unity.Collections;
@@ -167,32 +166,20 @@ namespace Trecs.Internal
         void ExemptUncopiedArrays(RuntimeJobScheduler scheduler)
         {
             var worldInfo = _world.WorldInfo;
-            var copied = new HashSet<ResourceId>();
             foreach (var group in worldInfo.AllGroups)
             {
                 var template = worldInfo.GetResolvedTemplateForGroup(group);
-
-                // Two component types can share a ResourceId: exempt it only when the copy reads neither.
-                copied.Clear();
                 foreach (var declaration in template.ComponentDeclarations)
                 {
-                    if (!template.IsVariableUpdateOnly(declaration))
+                    if (template.IsVariableUpdateOnly(declaration))
                     {
-                        copied.Add(Resource(declaration));
-                    }
-                }
-
-                foreach (var declaration in template.ComponentDeclarations)
-                {
-                    if (!copied.Contains(Resource(declaration)))
-                    {
-                        scheduler.ExemptFromGlobalRead(Resource(declaration), group);
+                        scheduler.ExemptFromGlobalPresentationRead(
+                            ResourceId.Component(TypeId.FromType(declaration.ComponentType)),
+                            group
+                        );
                     }
                 }
             }
-
-            static ResourceId Resource(IResolvedComponentDeclaration declaration) =>
-                ResourceId.Component(TypeId.FromType(declaration.ComponentType));
         }
 
         [BurstCompile]

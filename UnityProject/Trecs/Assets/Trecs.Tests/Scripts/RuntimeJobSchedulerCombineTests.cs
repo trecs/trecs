@@ -17,7 +17,7 @@ namespace Trecs.Tests
         public void Include_RepeatedHandle_CombinesOnce_DependsOnEveryHandle()
         {
             var scheduler = new RuntimeJobScheduler();
-            var resource = ResourceId.Component(TypeId<TestInt>.Value);
+            var resource = ResourceId.Component<TestInt>();
             var first = new SlowJob().Schedule();
             var second = new SlowJob().Schedule();
             scheduler.TrackJobWrite(first, resource, GroupIndex.FromIndex(0));

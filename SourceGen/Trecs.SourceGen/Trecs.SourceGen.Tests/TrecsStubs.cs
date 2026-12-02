@@ -1146,6 +1146,7 @@ internal static class TrecsStubs
 
             public readonly struct ResourceId
             {
+                public static ResourceId Component<T>() => default;
                 public static ResourceId Component(TypeId id) => default;
                 public static ResourceId Set(SetId id) => default;
             }

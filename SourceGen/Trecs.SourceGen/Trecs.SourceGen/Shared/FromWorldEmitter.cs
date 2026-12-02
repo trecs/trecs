@@ -101,7 +101,7 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentBufferRead:
                     case FromWorldFieldKind.NativeComponentBufferWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentBufferRead
                                 ? "IncludeReadDep"
@@ -114,7 +114,7 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentRead:
                     case FromWorldFieldKind.NativeComponentWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentRead
                                 ? "IncludeReadDep"
@@ -127,12 +127,14 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentLookupRead:
                     case FromWorldFieldKind.NativeComponentLookupWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentLookupRead
                                 ? "IncludeReadDep"
                                 : "IncludeWriteDep";
-                        sb.AppendLine($"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)");
+                        sb.AppendLine(
+                            $"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)"
+                        );
                         sb.AppendLine(
                             $"{body}    {GenPrefix}deps = {GenPrefix}scheduler.{method}({GenPrefix}deps, {rid}, {GenPrefix}lg);"
                         );
@@ -189,7 +191,7 @@ namespace Trecs.SourceGen.Shared
             string innerBody = body + "    ";
             foreach (var compName in aspectData.ReadTypeDisplays)
             {
-                var rid = $"ResourceId.Component(TypeId<{compName}>.Value)";
+                var rid = $"ResourceId.Component<{compName}>()";
                 var method = isTracking ? "TrackJobRead" : "IncludeReadDep";
                 if (isTracking)
                     sb.AppendLine(
@@ -202,7 +204,7 @@ namespace Trecs.SourceGen.Shared
             }
             foreach (var compName in aspectData.WriteTypeDisplays)
             {
-                var rid = $"ResourceId.Component(TypeId<{compName}>.Value)";
+                var rid = $"ResourceId.Component<{compName}>()";
                 var method = isTracking ? "TrackJobWrite" : "IncludeWriteDep";
                 if (isTracking)
                     sb.AppendLine(
@@ -364,7 +366,7 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentBufferRead:
                     case FromWorldFieldKind.NativeComponentBufferWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentBufferRead
                                 ? "TrackJobRead"
@@ -377,7 +379,7 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentRead:
                     case FromWorldFieldKind.NativeComponentWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentRead
                                 ? "TrackJobRead"
@@ -390,12 +392,14 @@ namespace Trecs.SourceGen.Shared
                     case FromWorldFieldKind.NativeComponentLookupRead:
                     case FromWorldFieldKind.NativeComponentLookupWrite:
                     {
-                        var rid = $"ResourceId.Component(TypeId<{t}>.Value)";
+                        var rid = $"ResourceId.Component<{t}>()";
                         var method =
                             e.Kind == FromWorldFieldKind.NativeComponentLookupRead
                                 ? "TrackJobRead"
                                 : "TrackJobWrite";
-                        sb.AppendLine($"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)");
+                        sb.AppendLine(
+                            $"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)"
+                        );
                         sb.AppendLine(
                             $"{body}    {GenPrefix}scheduler.{method}({GenPrefix}handle, {rid}, {GenPrefix}lg, {GenPrefix}jobName);"
                         );

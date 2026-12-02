@@ -17,10 +17,10 @@ namespace Trecs.Tests
         public void GlobalReader_GatesWriters_ExceptExemptPairs()
         {
             var scheduler = new RuntimeJobScheduler();
-            var resource = ResourceId.Component(TypeId<TestInt>.Value);
+            var resource = ResourceId.Component<TestInt>();
             var copied = GroupIndex.FromIndex(0);
             var exempt = GroupIndex.FromIndex(1);
-            scheduler.ExemptFromGlobalRead(resource, exempt);
+            scheduler.ExemptFromGlobalPresentationRead(resource, exempt);
 
             var reader = new SlowJob().Schedule();
             scheduler.TrackGlobalRead(reader);

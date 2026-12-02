@@ -165,9 +165,9 @@ namespace {nameSpace}
             // code compiles in user assemblies that aren't friend-accessed by Trecs.
             var __trecs_scheduler = __world.GetJobSchedulerForJob();
             const string __trecs_jobName = ""InterpolateJob<{componentName}>"";
-            var __trecs_currentRid = ResourceId.Component(TypeId<{componentName}>.Value);
-            var __trecs_previousRid = ResourceId.Component(TypeId<InterpolatedPrevious<{componentName}>>.Value);
-            var __trecs_interpRid = ResourceId.Component(TypeId<Interpolated<{componentName}>>.Value);
+            var __trecs_currentRid = ResourceId.Component<{componentName}>();
+            var __trecs_previousRid = ResourceId.Component<InterpolatedPrevious<{componentName}>>();
+            var __trecs_interpRid = ResourceId.Component<Interpolated<{componentName}>>();
 
             foreach (var group in __world.WorldInfo.GetGroupsWithComponents<{componentName}, InterpolatedPrevious<{componentName}>, Interpolated<{componentName}>>())
             {{

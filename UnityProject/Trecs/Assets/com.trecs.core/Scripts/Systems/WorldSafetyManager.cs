@@ -97,7 +97,6 @@ namespace Trecs.Internal
 #endif
         }
 
-        // Same packing scheme as RuntimeJobScheduler.MakeKey so that the two stay in lockstep.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static long MakeKey(ResourceId resource, GroupIndex group)
         {
