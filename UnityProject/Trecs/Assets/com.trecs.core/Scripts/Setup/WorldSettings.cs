@@ -8,6 +8,7 @@ namespace Trecs
     {
         public const float DefaultFixedTimeStep = 1.0f / 60.0f;
         public const float DefaultMaxSecondsForFixedUpdatePerFrame = 1.0f / 3.0f;
+        public const float DefaultJobKickInterval = 0.0005f;
 
         /// <summary>
         /// Duration of each fixed update tick in seconds.

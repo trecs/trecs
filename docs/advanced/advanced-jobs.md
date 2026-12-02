@@ -201,6 +201,24 @@ accessor.SyncMainThread<Position>(group);
 
 Note that this is a very low-level operation that shouldn't be necessary in most cases.
 
+## When scheduled jobs start
+
+Unity batches scheduled jobs. The workers start them at a kick (`JobHandle.ScheduleBatchedJobs`), or when the main thread waits on a job. Trecs kicks at the end of each system group, and after the first system that ends 0.5 ms or more after the last kick. A kick after every system is slower: most systems schedule one short job, and each kick costs main-thread time.
+
+A system that schedules heavy jobs can start them at once:
+
+```csharp
+public void Execute()
+{
+    new HeavyJob().ScheduleParallel(World);
+    World.KickJobs();
+}
+```
+
+Place a kick from a measurement, not by default. It pays when the workers would otherwise sit idle while later systems use the main thread.
+
+`World.SetJobKickInterval(seconds)` changes the interval. Zero kicks after every system. A negative value turns the interval kick off, and jobs then start only at `KickJobs` calls, main-thread waits and group ends.
+
 ## Thread-safety cheat sheet
 
 | Operation | Main thread | Jobs |

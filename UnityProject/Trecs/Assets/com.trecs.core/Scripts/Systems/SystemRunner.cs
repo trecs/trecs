@@ -49,7 +49,7 @@ namespace Trecs.Internal
         // once per this much main-thread time instead of after each. Workers wait at most this
         // long for scheduled work. Measured in the 1,200-unit benchmark, Debug editor: 0.5 ms
         // took the fixed step about 8% below a kick per system; 2 ms starved the workers.
-        static readonly long KickIntervalTicks = Stopwatch.Frequency / 2000;
+        long _kickIntervalTicks = SecondsToKickIntervalTicks(WorldSettings.DefaultJobKickInterval);
         long _lastKickTimestamp;
 
         internal int _currentFixedFrameCount;
@@ -760,7 +760,7 @@ namespace Trecs.Internal
                 }
 
                 long now = Stopwatch.GetTimestamp();
-                if (now - _lastKickTimestamp >= KickIntervalTicks)
+                if (now - _lastKickTimestamp >= _kickIntervalTicks)
                 {
                     KickJobs(now);
                 }
@@ -782,6 +782,21 @@ namespace Trecs.Internal
                 ExecuteSystem(sortedSystems[localIndex]);
             }
 
+            KickJobs(Stopwatch.GetTimestamp());
+        }
+
+        static long SecondsToKickIntervalTicks(float seconds)
+        {
+            return seconds < 0 ? long.MaxValue : (long)((double)seconds * Stopwatch.Frequency);
+        }
+
+        internal void SetJobKickInterval(float seconds)
+        {
+            _kickIntervalTicks = SecondsToKickIntervalTicks(seconds);
+        }
+
+        internal void KickJobs()
+        {
             KickJobs(Stopwatch.GetTimestamp());
         }
 

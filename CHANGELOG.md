@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Added
 
 - **`InterpolatedFixedElapsedTime`.** The point on the fixed timeline that the current frame shows, the time at which `Interpolated<T>` values are blended. For presentation timed from fixed-step events. `InterpolationUtil.CalculatePercentThroughFixedFrame` now reads its offset from the newest fixed state, so it stays exact in long sessions.
+- **Job kicks.** `WorldAccessor.KickJobs()` starts the jobs scheduled so far on the workers at once. `World.SetJobKickInterval(seconds)` sets the main-thread time between the runner's own kicks (0.5 ms by default), and a negative value turns them off.
 - **Lookups scoped by component.** `[FromWorld(MatchByComponents = true)]` on a `NativeComponentLookupRead/Write` reaches every group that holds the component, with no tags and no schedule-time `TagSet`. It resolves groups through the same cached path as a tagged lookup. TRECS085 rejects it on other field kinds and together with `Tag`/`Tags`.
 
 ### Changed

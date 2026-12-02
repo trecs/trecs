@@ -879,6 +879,21 @@ namespace Trecs
         }
 
         /// <summary>
+        /// Sets how much main-thread time systems may take before the runner starts the jobs
+        /// they scheduled, in seconds. Scheduled jobs wait for a kick, for a main-thread wait
+        /// on a job, or for the end of the system group. The runner kicks after the first
+        /// system that ends this long after the last kick. Zero kicks after every system. A
+        /// negative value turns the interval off: jobs then start at
+        /// <see cref="WorldAccessor.KickJobs"/> calls only, besides the waits and the group
+        /// ends. Defaults to <see cref="WorldSettings.DefaultJobKickInterval"/>.
+        /// </summary>
+        public void SetJobKickInterval(float seconds)
+        {
+            TrecsDebugAssert.That(!_isDisposed);
+            _systemRunner.SetJobKickInterval(seconds);
+        }
+
+        /// <summary>
         /// Runs late-variable-update systems. Call after <see cref="Tick"/> each rendered frame.
         /// </summary>
         public void LateTick()

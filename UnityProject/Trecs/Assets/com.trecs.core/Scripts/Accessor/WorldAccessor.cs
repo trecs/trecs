@@ -524,6 +524,18 @@ namespace Trecs
         }
 
         /// <summary>
+        /// Starts every job scheduled so far on the workers now, instead of at the next
+        /// interval kick (<see cref="World.SetJobKickInterval"/>). For the end of a system
+        /// that schedules heavy jobs, when the systems after it keep the main thread busy.
+        /// A kick costs main-thread time, so one after every system is slower than the interval.
+        /// Restarts the interval.
+        /// </summary>
+        public void KickJobs()
+        {
+            _systemRunner.KickJobs();
+        }
+
+        /// <summary>
         /// Ensure it is safe to access a component on the main thread by completing outstanding
         /// jobs that read or write the given component in the given group.
         /// </summary>
