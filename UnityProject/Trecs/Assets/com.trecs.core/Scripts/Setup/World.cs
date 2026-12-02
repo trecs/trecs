@@ -107,6 +107,7 @@ namespace Trecs
             _componentSlots = new ComponentSlots(
                 componentStore,
                 worldInfo,
+                componentArraySerializerRegistry,
                 systemRunner.SafetyManager
             );
             _eventsManager = eventsManager;
