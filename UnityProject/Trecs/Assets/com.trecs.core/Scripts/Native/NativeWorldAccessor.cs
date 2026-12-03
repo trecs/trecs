@@ -21,10 +21,8 @@ namespace Trecs
         AllowSimulationMutation = 1 << 0,
     }
 
-    // Bundles the four world-init-built handles the AddEntity fast path needs.
-    // Constructor-only passthrough — NativeWorldAccessor splits these back into
-    // individual fields so Unity's job-safety attributes ([ReadOnly] /
-    // [NativeDisableUnsafePtrRestriction]) attach where they need to.
+    // What the AddEntity fast path needs. Built at world init. Constructor-only passthrough —
+    // NativeWorldAccessor splits it into fields, so that Unity's job-safety attributes attach.
     internal readonly unsafe struct FastAddNativeInfo
     {
         public readonly PerGroupAddBags Bags;
@@ -126,13 +124,19 @@ namespace Trecs
         [ReadOnly]
         readonly UnsafeHashMap<long, int> _typeIdToCi;
 
+        // [group]: the first row of a removed entity, which still has a handle. Only in an entity
+        // callback. Not a native container: the safety system would walk it in every scheduled job.
+        UnsafeList<int> _removedStarts;
+
+        NativeWorldTickInfo _tick;
+
         /// <summary>
         /// The time step for the current phase (fixed or variable), in seconds.
         /// Populated by <see cref="WorldAccessor.ToNative"/>.
         /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
         /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
         /// </summary>
-        public readonly float DeltaTime;
+        public readonly float DeltaTime => _tick.DeltaTime;
 
         /// <summary>
         /// The total elapsed simulation time for the current phase, in seconds.
@@ -140,7 +144,7 @@ namespace Trecs
         /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
         /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
         /// </summary>
-        public readonly float ElapsedTime;
+        public readonly float ElapsedTime => _tick.ElapsedTime;
 
         /// <summary>
         /// The frame count for the phase this accessor was created in —
@@ -150,7 +154,7 @@ namespace Trecs
         /// For accessors created outside system execution (no phase context) this
         /// falls back to <see cref="FixedFrame"/>.
         /// </summary>
-        public readonly int Frame;
+        public readonly int Frame => _tick.Frame;
 
         /// <summary>
         /// Number of fixed-update frames the simulation has executed. Deterministic
@@ -158,7 +162,7 @@ namespace Trecs
         /// use this as a stable time axis inside jobs. Mirrors
         /// <see cref="WorldAccessor.FixedFrame"/>.
         /// </summary>
-        public readonly int FixedFrame;
+        public readonly int FixedFrame => _tick.FixedFrame;
 
 #pragma warning disable 649
         [NativeSetThreadIndex]
@@ -210,10 +214,18 @@ namespace Trecs
             _layoutEntriesPtr = fastAdd.LayoutEntriesPtr;
             _typeIdToCi = fastAdd.TypeIdToCi;
             _threadIndex = 0;
-            DeltaTime = tickInfo.DeltaTime;
-            ElapsedTime = tickInfo.ElapsedTime;
-            Frame = tickInfo.Frame;
-            FixedFrame = tickInfo.FixedFrame;
+            _removedStarts = default;
+            _tick = tickInfo;
+        }
+
+        internal void SetRemovedStarts(UnsafeList<int> removedStarts)
+        {
+            _removedStarts = removedStarts;
+        }
+
+        internal void SetTick(in NativeWorldTickInfo tick)
+        {
+            _tick = tick;
         }
 
         // ── Entity Add ──────────────────────────────────────────────
@@ -485,7 +497,22 @@ namespace Trecs
         internal readonly bool TryGetEntityIndex(
             EntityHandle entityHandle,
             out EntityIndex entityIndex
-        ) => _entityIds.TryGetEntityIndex(entityHandle, out entityIndex);
+        )
+        {
+            if (
+                _entityIds.TryGetEntityIndex(entityHandle, out entityIndex)
+                && (
+                    !_removedStarts.IsCreated
+                    || entityIndex.Index < _removedStarts[entityIndex.GroupIndex.Index]
+                )
+            )
+            {
+                return true;
+            }
+
+            entityIndex = default;
+            return false;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly EntityIndex GetEntityIndex(EntityHandle entityHandle) =>
@@ -497,7 +524,7 @@ namespace Trecs
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly bool EntityExists(EntityHandle entityHandle) =>
-            _entityIds.TryGetEntityIndex(entityHandle, out _);
+            TryGetEntityIndex(entityHandle, out _);
 
         // ── Deferred Set Operations ─────────────────────────────────
 

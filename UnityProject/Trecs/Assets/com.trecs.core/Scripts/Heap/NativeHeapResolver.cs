@@ -148,6 +148,20 @@ namespace Trecs.Internal
 
         internal unsafe NativeHeapDetachLog* DetachLog => _detachLog;
 
+        /// <summary>To allocate and free: outside jobs only, from a role that may mutate.</summary>
+        internal unsafe ref NativeHeap.State MutableHeap
+        {
+            get
+            {
+                AssertCanMutateHeap();
+                TrecsAssert.That(
+                    !JobsUtility.IsExecutingJob,
+                    "A job cannot allocate or free heap containers: allocate on the main thread or in an entity callback"
+                );
+                return ref _detachLog->Heap;
+            }
+        }
+
         /// <summary>
         /// Asserts the allocation <paramref name="handle"/> named is still live in
         /// <paramref name="slot"/>: catches a view used after its container was disposed,
@@ -359,6 +373,8 @@ namespace Trecs.Internal
     {
         internal const int ChunkWordCount = NativeHeapResolver.MaxChunkCount / 64;
 
+        // To allocate and free. Here because every resolver points to this log.
+        internal NativeHeap.State Heap;
         internal int HasDetached;
         internal int ArenaCount;
 
@@ -488,16 +504,23 @@ namespace Trecs.Internal
         /// Moves the allocation behind <paramref name="handle"/> to a new detached block of
         /// <paramref name="newSize"/> bytes, copying its first <paramref name="copyBytes"/>
         /// bytes and zeroing the rest. Any thread; the caller holds write access to the
-        /// allocation. Returns the new block.
+        /// allocation. Outside jobs the new block is a slot of the heap's pages at once.
+        /// Returns the new block.
         /// </summary>
         internal static void* Reallocate(
             NativeHeapEntry* slot,
             PtrHandle handle,
             NativeHeapDetachLog* log,
             int newSize,
+            int alignment,
             int copyBytes
         )
         {
+            if (!JobsUtility.IsExecutingJob)
+            {
+                return log->Heap.Reallocate(handle, newSize, alignment, copyBytes);
+            }
+
             TrecsDebugAssert.That(
                 copyBytes >= 0 && copyBytes <= newSize,
                 "DetachedBlock.Reallocate: copyBytes {0} outside [0, {1}]",

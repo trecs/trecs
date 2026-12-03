@@ -76,8 +76,9 @@ namespace Trecs.SourceGen
         // ─── Predicate (syntax-level) ──────────────────────────────────────────
 
         /// <summary>
-        /// Syntax-level predicate: the method must have both <c>[WrapAsJob]</c> and
-        /// <c>[ForEachEntity]</c> attributes and be inside a class (not struct).
+        /// Syntax-level predicate: the method must have <c>[ForEachEntity]</c> and either
+        /// <c>[WrapAsJob]</c>, <c>[OnAdded]</c> or <c>[OnRemoved]</c>, and be inside a class (not
+        /// struct).
         /// </summary>
         static bool IsCandidateMethod(SyntaxNode node)
         {
@@ -90,7 +91,7 @@ namespace Trecs.SourceGen
             if (method.Parent is not ClassDeclarationSyntax)
                 return false;
 
-            bool hasWrapAsJob = false;
+            bool hasMarker = false;
             bool hasEntityFilter = false;
 
             foreach (var attrList in method.AttributeLists)
@@ -98,14 +99,19 @@ namespace Trecs.SourceGen
                 foreach (var attr in attrList.Attributes)
                 {
                     var name = IterationCriteriaParser.ExtractAttributeName(attr.Name.ToString());
-                    if (name == TrecsAttributeNames.WrapAsJob)
-                        hasWrapAsJob = true;
+                    if (
+                        name
+                        is TrecsAttributeNames.WrapAsJob
+                            or TrecsAttributeNames.OnAdded
+                            or TrecsAttributeNames.OnRemoved
+                    )
+                        hasMarker = true;
                     else if (name == TrecsAttributeNames.ForEachEntity)
                         hasEntityFilter = true;
                 }
             }
 
-            return hasWrapAsJob && hasEntityFilter;
+            return hasMarker && hasEntityFilter;
         }
 
         // ─── Transform (syntax → data → model) ────────────────────────────────
@@ -128,7 +134,7 @@ namespace Trecs.SourceGen
                 return null;
 
             // Double-check at the semantic level that both attributes are present.
-            if (!IterationAttributeRouting.HasWrapAsJobAttribute(methodSymbol))
+            if (!IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol))
                 return null;
             if (!IterationAttributeRouting.HasEntityFilter(methodSymbol))
                 return null;
@@ -1046,8 +1052,10 @@ namespace Trecs.SourceGen
             }
 
             // Must have at least one iteration target (aspect or component).
+            var callback = EntityCallbackModel.Find(methodSymbol);
             bool hasComponents = paramSlots.Any(p => p.Role == AutoJobParamRole.Component);
-            if (!hasAspect && !hasComponents)
+            bool isEntityOnlyCallback = callback != null && (hasEntityIndex || hasEntityHandle);
+            if (!hasAspect && !hasComponents && !isEntityOnlyCallback)
             {
                 diagnostics(
                     DiagnosticInfo.Create(
@@ -1084,6 +1092,23 @@ namespace Trecs.SourceGen
             );
             if (criteria == null)
                 return null;
+
+            if (
+                callback != null
+                && FindCallbackError(callback.Value, methodSymbol, paramSlots, criteria)
+                    is { } error
+            )
+            {
+                diagnostics(
+                    DiagnosticInfo.Create(
+                        DiagnosticDescriptors.InvalidEntityCallback,
+                        methodDecl.Identifier.GetLocation(),
+                        methodName,
+                        error
+                    )
+                );
+                return null;
+            }
 
             // [WrapAsJob] requires at least one criterion (Tags, MatchByComponents, or Set)
             // so the generated ScheduleParallel has a concrete query to run.
@@ -1141,6 +1166,34 @@ namespace Trecs.SourceGen
             );
         }
 
+        static string? FindCallbackError(
+            EntityCallbackModel callback,
+            IMethodSymbol method,
+            List<AutoJobParam> parameters,
+            IterationCriteria criteria
+        )
+        {
+            var unsupported = parameters.FirstOrDefault(p =>
+                p.Role switch
+                {
+                    AutoJobParamRole.GlobalIndex
+                    or AutoJobParamRole.NativeSetRead
+                    or AutoJobParamRole.NativeSetCommandBuffer
+                    or AutoJobParamRole.FromSingleEntityAspect => true,
+                    AutoJobParamRole.FromWorld => !JobPlanEmitter.CanPlan(p.FromWorldInfo!.Kind),
+                    _ => false,
+                }
+            );
+            return unsupported != null
+                ? $"has the parameter '{unsupported.Name}', of a kind that only a job supports"
+                : callback.FindError(
+                    method,
+                    hasCriteria: criteria.TagTypes.Count > 0 || criteria.MatchByComponents,
+                    hasSets: criteria.SetTypes.Count > 0,
+                    hasPassThrough: parameters.Any(p => p.Role == AutoJobParamRole.PassThrough)
+                );
+        }
+
         // ─── Transform → Model projection ──────────────────────────────────────
 
         /// <summary>
@@ -1175,6 +1228,7 @@ namespace Trecs.SourceGen
                     HintFileName: hintFileName,
                     MethodName: methodName,
                     IsOnSystemClass: false,
+                    Callback: null,
                     IterKind: AutoJobIterationKindModel.Components,
                     Params: EquatableArray<AutoJobParamModel>.Empty,
                     AspectData: AutoJobAspectModel.Empty,
@@ -1324,6 +1378,7 @@ namespace Trecs.SourceGen
                 HintFileName: hintFileName,
                 MethodName: methodName,
                 IsOnSystemClass: isOnSystemClass,
+                Callback: EntityCallbackModel.Find(methodSymbol),
                 IterKind: info.IterKind == AutoJobIterationKind.Aspect
                     ? AutoJobIterationKindModel.Aspect
                     : AutoJobIterationKindModel.Components,
@@ -1459,9 +1514,16 @@ namespace Trecs.SourceGen
                 EmitSparseShim(sb, model, ind);
                 sb.AppendLine();
             }
-            EmitScheduleOverloads(sb, model, ind);
-            sb.AppendLine();
-            EmitWrapperMethod(sb, model, ind);
+            if (model.Callback != null)
+            {
+                EmitRegister(sb, model, ind);
+            }
+            else
+            {
+                EmitScheduleOverloads(sb, model, ind);
+                sb.AppendLine();
+                EmitWrapperMethod(sb, model, ind);
+            }
 
             indent--;
             ind = new string(' ', indent * 4);
@@ -1484,10 +1546,11 @@ namespace Trecs.SourceGen
         static void EmitJobStruct(StringBuilder sb, in AutoJobModel model, string ind)
         {
             var jobStructName = $"_{model.MethodName}_AutoJob";
+            var jobInterface = model.Callback == null ? " : IJobParallelForBatch" : "";
 
             sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine($"{ind}private partial struct {jobStructName} : IJobParallelForBatch");
+            sb.AppendLine($"{ind}private partial struct {jobStructName}{jobInterface}");
             sb.AppendLine($"{ind}{{");
 
             string fieldInd = ind + "    ";
@@ -1592,6 +1655,20 @@ namespace Trecs.SourceGen
                 }
             }
 
+            if (model.Callback == null)
+                EmitTimingFields(sb, fieldInd);
+
+            sb.AppendLine();
+
+            EmitExecuteShim(sb, model, fieldInd);
+            if (model.Callback != null)
+                EmitCallbackMembers(sb, model, jobStructName, fieldInd);
+
+            sb.AppendLine($"{ind}}}");
+        }
+
+        static void EmitTimingFields(StringBuilder sb, string fieldInd)
+        {
             // Per-worker timing buffer + thread index. See RuntimeJobScheduler's
             // RegisterJobTimings doc for the buffer layout. Both fields are
             // populated by the generated ScheduleParallel_ method; the Execute
@@ -1604,12 +1681,74 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{fieldInd}[Unity.Collections.LowLevel.Unsafe.NativeSetThreadIndex]");
             sb.AppendLine($"{fieldInd}internal int {FromWorldEmitter.JobFieldPrefix}threadIndex;");
             sb.AppendLine($"{fieldInd}#endif");
+        }
 
+        // ─── Entity callback emission ──────────────────────────────────────────
+
+        static void EmitCallbackMembers(
+            StringBuilder sb,
+            in AutoJobModel model,
+            string structName,
+            string ind
+        )
+        {
+            sb.AppendLine();
+            sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
+            sb.AppendLine(
+                $"{ind}public static void Run(in JobData data, int start, int end) => data.As<{structName}>().Execute(start, end - start);"
+            );
             sb.AppendLine();
 
-            EmitExecuteShim(sb, model, fieldInd);
+            var fills = JobPlanEmitter.GetIterationFills(
+                model.IterationBuffers,
+                model.NeedsGroupField,
+                needsGlobalIndexOffset: false,
+                model.NeedsEntityHandleBuffer
+            );
+            if (model.HasNativeWorldAccessor)
+                fills.Add(JobPlanEmitter.GetFill("World", $"{FromWorldEmitter.JobFieldPrefix}nwa"));
 
-            sb.AppendLine($"{ind}}}");
+            JobPlanEmitter.EmitCreatePlan(
+                sb,
+                ind,
+                structName,
+                isIteration: true,
+                tagParams: Enumerable.Empty<FromWorldFieldEmitModel>(),
+                fills,
+                model.FromWorldFields,
+                model.FromSingleEntityFields.Select(f =>
+                    JobPlanEmitter.GetSingleFill(
+                        f.JobFieldAssignmentLhs,
+                        f.IsComponentWrite,
+                        f.TagTypeDisplays
+                    )
+                ),
+                "BuildCallback"
+            );
+        }
+
+        static void EmitRegister(StringBuilder sb, in AutoJobModel model, string ind)
+        {
+            string structName = $"_{model.MethodName}_AutoJob";
+            var passThrough = model
+                .Params.Where(p => p.Role == AutoJobParamRoleKind.PassThrough)
+                .ToList();
+            var fields = passThrough.Select(p =>
+                $"{FromWorldEmitter.JobFieldPrefix}pt_{p.Name} = {p.Name}"
+            );
+            var arguments =
+                $"new {structName} {{ {string.Join(", ", fields)} }}, "
+                + $"{structName}.{FromWorldEmitter.JobFieldPrefix}CreatePlan(world, {GenPrefix}groups), "
+                + $"static (in JobData data, int start, int end) => {structName}.Run(data, start, end)";
+            var lines = model.Callback!.Value.GetRegisterLines(
+                model.MethodName,
+                "static ",
+                string.Concat(passThrough.Select(p => $", {p.TypeDisplay} {p.Name}")),
+                model.AttributeCriteriaChain,
+                arguments
+            );
+            foreach (var line in lines)
+                sb.AppendLine(ind + line);
         }
 
         static void EmitExecuteShim(StringBuilder sb, in AutoJobModel model, string ind)
@@ -1625,11 +1764,14 @@ namespace Trecs.SourceGen
             string outer = ind + "    ";
 
             // Start-of-batch worker timestamp (one read per Execute call, not per-index).
-            sb.AppendLine($"{outer}#if SVKJ_IS_PROFILING");
-            sb.AppendLine(
-                $"{outer}var {GenPrefix}t0 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
-            );
-            sb.AppendLine($"{outer}#endif");
+            if (model.Callback == null)
+            {
+                sb.AppendLine($"{outer}#if SVKJ_IS_PROFILING");
+                sb.AppendLine(
+                    $"{outer}var {GenPrefix}t0 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
+                );
+                sb.AppendLine($"{outer}#endif");
+            }
 
             sb.AppendLine(
                 $"{outer}for (int i = {GenPrefix}start; i < {GenPrefix}start + {GenPrefix}count; i++)"
@@ -1744,6 +1886,12 @@ namespace Trecs.SourceGen
 
             // Close the per-batch for-loop.
             sb.AppendLine($"{outer}}}");
+
+            if (model.Callback != null)
+            {
+                sb.AppendLine($"{ind}}}");
+                return;
+            }
 
             // End-of-batch worker timestamp. Per JobTimingEntry layout:
             //   slot[0] = first-seen timestamp on this thread (sentinel 0 if untouched)

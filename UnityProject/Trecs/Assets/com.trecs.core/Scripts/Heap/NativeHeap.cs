@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -72,7 +73,7 @@ namespace Trecs.Internal
     ///   </item>
     /// </list>
     /// </summary>
-    internal sealed class NativeHeap : IDisposable
+    internal sealed unsafe partial class NativeHeap : IDisposable
     {
         static readonly TrecsProfilerMarker _allocMarker = new("NativeHeap.Alloc");
         static readonly TrecsProfilerMarker _freeMarker = new("NativeHeap.Free");
@@ -87,27 +88,13 @@ namespace Trecs.Internal
         internal const int TargetSlotsPerPage = 64;
         internal const int MinPageSize = 4 * 1024; // never allocate a page smaller than this
         const int BucketCount = 13; // MinBucketSlotSize << i up to MaxBucketSlotSize
-
-        PageStore _store;
-
-        // Side-table slot recycling. Slot 0 is reserved as the "null" slot — never returned.
-        readonly Stack<int> _freeSideTableSlots = new();
-        int _nextFreshSideTableSlot = 1;
-
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-        // Tracks addresses currently registered via AllocExternal so we can catch a caller
-        // that takes ownership of the same pointer twice (which would leave the chunk store
-        // with two slots aliasing the same memory; freeing either leaves the other dangling).
-        // Removed when the slot is released. Debug-only — release builds skip the check.
-        readonly HashSet<IntPtr> _externalAddresses = new();
-#endif
-
 #if DEBUG
-        // (handle.Value → call site that allocated it). Populated by Alloc / AllocExternal
-        // via [CallerFilePath] / [CallerLineNumber] attributes baked into the IL at user
-        // call sites; consumed by the Dispose-time leak warning and desync-friendly
-        // serialization for actionable attribution.
-        readonly Dictionary<uint, (string File, int Line)> _callerInfoByHandle = new();
+        // (side-table slot → the last handle that C# allocated in it, and where). Populated by
+        // Alloc / AllocExternal via [CallerFilePath] / [CallerLineNumber] attributes baked into
+        // the IL at user call sites; consumed by the Dispose-time leak warning and
+        // desync-friendly serialization for actionable attribution. A slot that Burst code
+        // reused since holds another handle.
+        readonly Dictionary<int, (uint Handle, string File, int Line)> _callerInfoBySlot = new();
 #endif
 
         // Chunked side table: a fixed-capacity directory of pointers to fixed-size
@@ -115,24 +102,13 @@ namespace Trecs.Internal
         // chunks, so jobs reading via the resolver can keep resolving handles concurrent
         // with main-thread Allocs that materialise additional slots.
         NativeArray<IntPtr> _chunkDirectory;
-        readonly unsafe NativeHeapDetachLog* _detachLog;
-        int _sideTableLength;
+        readonly NativeHeapDetachLog* _detachLog;
         NativeHeapResolver _resolver;
         bool _isDisposed;
-        int _liveCount;
-
-        // Dense serialization lists: maintained incrementally by Alloc/Free so
-        // Serialize can blit two contiguous arrays instead of scanning the
-        // entire chunked side table for live entries.
-        NativeList<NativeHeapEntryPayload> _densePayloads;
-        NativeList<int> _denseSlotIndices;
-        NativeList<int> _sparseToDense;
 
         public unsafe NativeHeap(TrecsLog log)
         {
             _log = log;
-            _store = PageStore.Create();
-
             // Fixed-capacity directory: 16K pointers = 128 KB upfront, covering the
             // entire 24-bit index space. The directory itself never moves; chunks
             // are allocated lazily as slot indices cross chunk boundaries.
@@ -141,16 +117,6 @@ namespace Trecs.Internal
                 Allocator.Persistent,
                 NativeArrayOptions.ClearMemory
             );
-
-            _densePayloads = new NativeList<NativeHeapEntryPayload>(64, Allocator.Persistent);
-            _denseSlotIndices = new NativeList<int>(64, Allocator.Persistent);
-            _sparseToDense = new NativeList<int>(1, Allocator.Persistent);
-
-            // Materialise slot 0 as the reserved "null" slot. ClearMemory + the
-            // chunk allocator's MemClear guarantee _sideTable[0] reads as default.
-            // EnsureSideTableLength also grows _sparseToDense, so dense lists must
-            // be allocated first.
-            EnsureSideTableLength(1);
 
             _detachLog = (NativeHeapDetachLog*)
                 UnsafeUtility.MallocTracked(
@@ -162,15 +128,18 @@ namespace Trecs.Internal
             UnsafeUtility.MemClear(_detachLog, sizeof(NativeHeapDetachLog));
             DetachedBlock.InitArenas(_detachLog);
 
+            _detachLog->Heap = new State(_chunkDirectory);
             _resolver = new NativeHeapResolver(_chunkDirectory, _detachLog);
         }
+
+        ref State Heap => ref _detachLog->Heap;
 
         public int NumLiveAllocations
         {
             get
             {
                 TrecsDebugAssert.That(!_isDisposed);
-                return _liveCount;
+                return Heap.LiveCount;
             }
         }
 
@@ -179,7 +148,7 @@ namespace Trecs.Internal
             get
             {
                 TrecsDebugAssert.That(!_isDisposed);
-                return _store.Pages.Length - _store.FreePageIds.Length;
+                return Heap.Store.Pages.Length - Heap.Store.FreePageIds.Length;
             }
         }
 
@@ -201,14 +170,14 @@ namespace Trecs.Internal
 
             for (int b = 0; b < BucketCount; b++)
             {
-                var bucket = _store.Buckets[b];
+                var bucket = Heap.Store.Buckets[b];
                 int pageCount = 0;
                 int liveSlotCount = 0;
                 int freeSlotCount = 0;
                 long reservedBytes = 0;
                 foreach (var pageId in bucket.PageIds)
                 {
-                    var page = _store.Pages[pageId];
+                    var page = Heap.Store.Pages[pageId];
                     if (page.Address == IntPtr.Zero)
                     {
                         continue;
@@ -232,9 +201,9 @@ namespace Trecs.Internal
 
             int numHuge = 0;
             long hugeReserved = 0;
-            for (int pageId = 0; pageId < _store.Pages.Length; pageId++)
+            for (int pageId = 0; pageId < Heap.Store.Pages.Length; pageId++)
             {
-                var page = _store.Pages[pageId];
+                var page = Heap.Store.Pages[pageId];
                 if (page.Address == IntPtr.Zero || page.BucketIdx >= 0)
                 {
                     continue;
@@ -246,12 +215,12 @@ namespace Trecs.Internal
 
             return new HeapStatistics
             {
-                LiveAllocations = _liveCount,
-                NumPages = _store.Pages.Length - _store.FreePageIds.Length,
+                LiveAllocations = Heap.LiveCount,
+                NumPages = Heap.Store.Pages.Length - Heap.Store.FreePageIds.Length,
                 NumHugePages = numHuge,
-                SideTableLength = _sideTableLength,
-                FreeSideTableSlots = _freeSideTableSlots.Count,
-                NextFreshSideTableSlot = _nextFreshSideTableSlot,
+                SideTableLength = Heap.SideTableLength,
+                FreeSideTableSlots = Heap.FreeSideTableSlots.Length,
+                NextFreshSideTableSlot = Heap.NextFreshSideTableSlot,
                 HugePagesReservedBytes = hugeReserved,
                 TotalReservedBytes = totalReserved,
                 Buckets = bucketStats,
@@ -286,10 +255,10 @@ namespace Trecs.Internal
             // Pass 1: reserve a header + per-slot bool block for each live page.
             // pageIdToHeaderIdx is keyed by raw pageId (which may have gaps due to
             // reclaimed pages) and maps into the dense outPages list.
-            var pageIdToHeaderIdx = new int[_store.Pages.Length];
-            for (int pageId = 0; pageId < _store.Pages.Length; pageId++)
+            var pageIdToHeaderIdx = new int[Heap.Store.Pages.Length];
+            for (int pageId = 0; pageId < Heap.Store.Pages.Length; pageId++)
             {
-                var page = _store.Pages[pageId];
+                var page = Heap.Store.Pages[pageId];
                 if (page.Address == IntPtr.Zero)
                 {
                     pageIdToHeaderIdx[pageId] = -1;
@@ -315,9 +284,9 @@ namespace Trecs.Internal
 
             // Pass 2: mark each live entry's slot via the dense list (O(liveCount)
             // instead of O(sideTableLength)).
-            for (int n = 0; n < _densePayloads.Length; n++)
+            for (int n = 0; n < Heap.DensePayloads.Length; n++)
             {
-                var payload = _densePayloads[n];
+                var payload = Heap.DensePayloads[n];
                 var headerIdx = pageIdToHeaderIdx[payload.PageId];
                 TrecsDebugAssert.That(
                     headerIdx >= 0,
@@ -393,110 +362,23 @@ namespace Trecs.Internal
                 "NativeHeap.Alloc must be called from the main thread"
             );
 
-            AllocSlot(
-                size,
-                alignment,
-                out var pageId,
-                out var slotIdx,
-                out var bucketIdx,
-                out var ownsWholePage,
-                out var slotByteSize,
-                out address
-            );
-
-            // Zero the entire slot — not just the caller's requested `size` — so any tail
-            // bytes (between size and slotByteSize, or past Count*ElementSize for
-            // variable-size containers) are deterministic. Snapshots dump full slot bytes;
-            // without this, recycled slots leak the previous tenant's contents into the
-            // snapshot non-deterministically across worlds.
-            UnsafeUtility.MemClear(address.ToPointer(), slotByteSize);
-
-            var sideTableIdx = AcquireSideTableSlot();
-
-            // The slot is in InUse=0 from the freelist; we own it until we write
-            // InUse=1 below. AcquireSideTableSlot guarantees the slot exists, so the
-            // generation read here is the slot's true last-used generation. Skip 0 on
-            // wrap since 0 means "never allocated."
-            var prior = GetEntry(sideTableIdx);
-            var nextGen = (byte)(prior.Generation + 1);
-            if (nextGen == 0)
-                nextGen = 1;
-
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = AtomicSafetyHandle.Create();
-            AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(safety, true);
-#endif
-
-            var newEntry = new NativeHeapEntry
-            {
-                Address = address,
-                TypeHash = typeHash,
-                Generation = nextGen,
-                InUse = 1,
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-                Safety = safety,
-#endif
-            };
-
-            var handleValue = NativeHeapResolver.EncodeHandleValue(nextGen, (uint)sideTableIdx);
-            // Write the entry to the side table directly. Safe concurrent with running
-            // jobs because the slot was free (InUse=0) and no other reader holds a handle
-            // for it: the handle we're about to return is the first one to exist for
-            // this slot at this generation. Schedule() on any subsequent job provides
-            // the ordering needed to publish the entry to that job.
-            SetEntry(sideTableIdx, newEntry);
-            _liveCount++;
-
-            _sparseToDense[sideTableIdx] = _densePayloads.Length;
-            _denseSlotIndices.Add(sideTableIdx);
-            _densePayloads.Add(
-                new NativeHeapEntryPayload
-                {
-                    PageId = pageId,
-                    SlotIndex = (ushort)slotIdx,
-                    OwnsWholePage = (byte)(ownsWholePage ? 1 : 0),
-                }
-            );
-
-#if DEBUG
-            if (callerFile != null)
-            {
-                _callerInfoByHandle[handleValue] = (callerFile, callerLine);
-            }
-#endif
-
-            _log.Trace(
-                "Alloc: handle={0} bucket={1} page={2} slot={3} addr={4}",
-                handleValue,
-                bucketIdx,
-                pageId,
-                slotIdx,
-                address.ToInt64()
-            );
-
-            return new PtrHandle(handleValue);
+            var handle = Heap.Alloc(size, alignment, typeHash, out address);
+            RecordCaller(handle, callerFile, callerLine);
+            _log.Trace("Alloc: handle={0} addr={1}", handle.Value, address.ToInt64());
+            return handle;
         }
 
-        void AllocSlot(
-            int size,
-            int alignment,
-            out int pageId,
-            out int slotIdx,
-            out int bucketIdx,
-            out bool ownsWholePage,
-            out int slotByteSize,
-            out IntPtr address
-        ) =>
-            _store.AllocSlot(
-                size,
-                alignment,
-                out pageId,
-                out slotIdx,
-                out bucketIdx,
-                out ownsWholePage,
-                out slotByteSize,
-                out address
-            );
+        [Conditional("DEBUG")]
+        void RecordCaller(PtrHandle handle, string callerFile, int callerLine)
+        {
+#if DEBUG
+            NativeHeapResolver.DecodeHandle(handle, out var slot, out _);
+            if (callerFile != null)
+            {
+                _callerInfoBySlot[(int)slot] = (handle.Value, callerFile, callerLine);
+            }
+#endif
+        }
 
         /// <summary>
         /// Moves a live allocation to a new slot of <paramref name="newSize"/> bytes, keeping
@@ -510,32 +392,13 @@ namespace Trecs.Internal
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.Reallocate must be called from the main thread"
             );
-            NativeHeapResolver.DecodeHandle(handle, out var idxU, out var gen);
-            var idx = (int)idxU;
-            var slot = GetEntryPtr(idx);
-            TrecsAssert.That(
-                slot->InUse == 1 && slot->Generation == gen,
-                "Reallocate: handle {0} is freed or stale",
-                handle.Value
-            );
-            var payload =
-                (NativeHeapEntryPayload*)_densePayloads.GetUnsafePtr() + _sparseToDense[idx];
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            AtomicSafetyHandle.CheckDeallocateAndThrow(slot->Safety);
-            TrecsDebugAssert.That(
-                payload->OwnsWholePage == 0
-                    || !_externalAddresses.Contains(_store.Pages[payload->PageId].Address),
-                "Reallocate: handle {0} owns an external pointer",
-                handle.Value
-            );
-#endif
-            return MoveToNewSlot(ref _store, slot, payload, newSize, alignment, copyBytes);
+            return Heap.Reallocate(handle, newSize, alignment, copyBytes);
         }
 
         static unsafe void* MoveToNewSlot(
             ref PageStore store,
-            NativeHeapEntry* slot,
-            NativeHeapEntryPayload* payload,
+            ref NativeHeapEntry slot,
+            ref NativeHeapEntryPayload payload,
             int newSize,
             int alignment,
             int copyBytes
@@ -558,16 +421,16 @@ namespace Trecs.Internal
                 out var address
             );
             var dst = (byte*)address.ToPointer();
-            UnsafeUtility.MemCpy(dst, slot->Address.ToPointer(), copyBytes);
+            UnsafeUtility.MemCpy(dst, slot.Address.ToPointer(), copyBytes);
             UnsafeUtility.MemClear(dst + copyBytes, slotByteSize - copyBytes);
 
-            store.ReturnSlot(payload->PageId, payload->SlotIndex, payload->OwnsWholePage != 0);
-            payload->PageId = pageId;
-            payload->SlotIndex = (ushort)slotIdx;
-            payload->OwnsWholePage = (byte)(ownsWholePage ? 1 : 0);
+            store.ReturnSlot(payload.PageId, payload.SlotIndex, payload.OwnsWholePage != 0);
+            payload.PageId = pageId;
+            payload.SlotIndex = (ushort)slotIdx;
+            payload.OwnsWholePage = (byte)(ownsWholePage ? 1 : 0);
 
-            slot->Address = address;
-            slot->IsDetached = 0;
+            slot.Address = address;
+            slot.IsDetached = 0;
             return dst;
         }
 
@@ -587,14 +450,14 @@ namespace Trecs.Internal
             using var _ = _adoptDetachedMarker.Auto();
             new AdoptDetachedJob
             {
-                Store = _store,
+                Store = Heap.Store,
                 Log = _detachLog,
                 ChunkDirectory = (IntPtr*)_chunkDirectory.GetUnsafeReadOnlyPtr(),
                 ChunkCount =
-                    (_sideTableLength + NativeHeapResolver.ChunkSize - 1)
+                    (Heap.SideTableLength + NativeHeapResolver.ChunkSize - 1)
                     >> NativeHeapResolver.ChunkSizeBits,
-                SparseToDense = (int*)_sparseToDense.GetUnsafeReadOnlyPtr(),
-                DensePayloads = (NativeHeapEntryPayload*)_densePayloads.GetUnsafePtr(),
+                SparseToDense = (int*)Heap.SparseToDense.GetUnsafeReadOnlyPtr(),
+                DensePayloads = (NativeHeapEntryPayload*)Heap.DensePayloads.GetUnsafePtr(),
             }.Run();
         }
 
@@ -648,8 +511,8 @@ namespace Trecs.Internal
                                 var size = DetachedBlock.GetSize(slot->Address.ToPointer());
                                 MoveToNewSlot(
                                     ref Store,
-                                    slot,
-                                    DensePayloads + SparseToDense[idx],
+                                    ref *slot,
+                                    ref DensePayloads[SparseToDense[idx]],
                                     size,
                                     DetachedBlock.MaxAlignment,
                                     size
@@ -695,62 +558,7 @@ namespace Trecs.Internal
                 "NativeHeap.Free must be called from the main thread"
             );
 
-            NativeHeapResolver.DecodeHandle(handle, out var idxU, out var gen);
-            var idx = (int)idxU;
-            TrecsDebugAssert.That(
-                idx < _sideTableLength,
-                "Free: handle {0} side-table index {1} out of range",
-                handle.Value,
-                idx
-            );
-            var entry = GetEntry(idx);
-            TrecsDebugAssert.That(entry.InUse == 1, "Free: handle {0} already freed", handle.Value);
-            TrecsDebugAssert.That(
-                entry.Generation == gen,
-                "Free: stale handle {0} (slot gen {1})",
-                handle.Value,
-                entry.Generation
-            );
-
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            // Throws InvalidOperationException if any job has this allocation scheduled
-            // as a dependency. Caller is responsible for completing those jobs before
-            // calling Free. Mirrors NativeList<T>.Dispose() semantics.
-            AtomicSafetyHandle.CheckDeallocateAndThrow(entry.Safety);
-            AtomicSafetyHandle.Release(entry.Safety);
-#endif
-
-            var denseIdx = _sparseToDense[idx];
-            TrecsDebugAssert.That(
-                denseIdx >= 0 && denseIdx < _densePayloads.Length,
-                "Free: dense index {0} for side-table slot {1} out of range [0, {2})",
-                denseIdx,
-                idx,
-                _densePayloads.Length
-            );
-            var payload = _densePayloads[denseIdx];
-            var lastDense = _densePayloads.Length - 1;
-            if (denseIdx != lastDense)
-            {
-                _densePayloads[denseIdx] = _densePayloads[lastDense];
-                _denseSlotIndices[denseIdx] = _denseSlotIndices[lastDense];
-                _sparseToDense[_denseSlotIndices[denseIdx]] = denseIdx;
-            }
-            _densePayloads.Length--;
-            _denseSlotIndices.Length--;
-            _sparseToDense[idx] = -1;
-
-            entry.InUse = 0;
-            entry.IsDetached = 0;
-            entry.Address = IntPtr.Zero;
-            SetEntry(idx, entry);
-
-            ReturnSlot(payload.PageId, payload.SlotIndex, payload.OwnsWholePage != 0);
-            _freeSideTableSlots.Push(idx);
-            _liveCount--;
-#if DEBUG
-            _callerInfoByHandle.Remove(handle.Value);
-#endif
+            Heap.Free(handle);
             _log.Trace("Free: handle={0}", handle.Value);
         }
 
@@ -777,14 +585,14 @@ namespace Trecs.Internal
             TrecsDebugAssert.That(!handle.IsNull, "Attempted to resolve null PtrHandle");
             NativeHeapResolver.DecodeHandle(handle, out var idxU, out _);
             var idx = (int)idxU;
-            var denseIdx = _sparseToDense[idx];
+            var denseIdx = Heap.SparseToDense[idx];
             TrecsDebugAssert.That(
-                denseIdx >= 0 && denseIdx < _densePayloads.Length,
+                denseIdx >= 0 && denseIdx < Heap.DensePayloads.Length,
                 "ResolvePayload: dense index {0} for side-table slot {1} out of range",
                 denseIdx,
                 idx
             );
-            return _densePayloads[denseIdx];
+            return Heap.DensePayloads[denseIdx];
         }
 
         /// <summary>
@@ -799,13 +607,13 @@ namespace Trecs.Internal
             TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
 
             int reclaimed = 0;
-            for (int pageId = 0; pageId < _store.Pages.Length; pageId++)
+            for (int pageId = 0; pageId < Heap.Store.Pages.Length; pageId++)
             {
-                var page = _store.Pages[pageId];
+                var page = Heap.Store.Pages[pageId];
                 if (page.Address == IntPtr.Zero || page.FreeCount != page.SlotCount)
                     continue;
 
-                _store.ReclaimPage(pageId);
+                Heap.Store.ReclaimPage(pageId);
                 reclaimed++;
             }
             return reclaimed;
@@ -818,7 +626,6 @@ namespace Trecs.Internal
             TrecsDebugAssert.That(!_isDisposed);
 
             DetachedBlock.DisposeArenas(_detachLog);
-            UnsafeUtility.FreeTracked(_detachLog, Allocator.Persistent);
 
             // Any side-table slots still in use indicate leaked allocations. Render a
             // single grouped warning (type + call site + occurrence count), then release
@@ -829,30 +636,23 @@ namespace Trecs.Internal
             if (!SuppressDisposeWarnings)
                 WarnAboutLiveLeaks();
 
-            for (int n = 0; n < _denseSlotIndices.Length; n++)
+            for (int n = 0; n < Heap.DenseSlotIndices.Length; n++)
             {
-                var entry = GetEntry(_denseSlotIndices[n]);
+                var entry = GetEntry(Heap.DenseSlotIndices[n]);
                 AtomicSafetyHandle.CheckDeallocateAndThrow(entry.Safety);
                 AtomicSafetyHandle.Release(entry.Safety);
             }
 #endif
 #if DEBUG
-            _callerInfoByHandle.Clear();
+            _callerInfoBySlot.Clear();
 #endif
 
             _zeroFreeSlots.Complete();
-            _store.Dispose();
-            _freeSideTableSlots.Clear();
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            _externalAddresses.Clear();
-#endif
-
             DisposeAllChunks();
             _chunkDirectory.Dispose();
-            _densePayloads.Dispose();
-            _denseSlotIndices.Dispose();
-            _sparseToDense.Dispose();
-            _sideTableLength = 0;
+            Heap.Dispose();
+            // Holds the heap.
+            UnsafeUtility.FreeTracked(_detachLog, Allocator.Persistent);
             _isDisposed = true;
         }
 
@@ -868,16 +668,16 @@ namespace Trecs.Internal
         /// </summary>
         void WarnAboutLiveLeaks()
         {
-            if (_liveCount == 0 || !_log.IsWarningEnabled())
+            if (Heap.LiveCount == 0 || !_log.IsWarningEnabled())
             {
                 return;
             }
 
             // Group by (typeHash, file, line) so identical leaks dedupe with a count.
             var groups = new IterableDictionary<(int TypeHash, string File, int Line), int>();
-            for (int n = 0; n < _densePayloads.Length; n++)
+            for (int n = 0; n < Heap.DensePayloads.Length; n++)
             {
-                var sideTableIdx = _denseSlotIndices[n];
+                var sideTableIdx = Heap.DenseSlotIndices[n];
                 var entry = GetEntry(sideTableIdx);
 
                 string callerFile = null;
@@ -887,7 +687,10 @@ namespace Trecs.Internal
                     entry.Generation,
                     (uint)sideTableIdx
                 );
-                if (_callerInfoByHandle.TryGetValue(handleValue, out var caller))
+                if (
+                    _callerInfoBySlot.TryGetValue(sideTableIdx, out var caller)
+                    && caller.Handle == handleValue
+                )
                 {
                     callerFile = caller.File;
                     callerLine = caller.Line;
@@ -898,7 +701,7 @@ namespace Trecs.Internal
                 groups[key] = count + 1;
             }
 
-            _log.Warning("NativeHeap: {0} undisposed allocation(s) at teardown:", _liveCount);
+            _log.Warning("NativeHeap: {0} undisposed allocation(s) at teardown:", Heap.LiveCount);
             foreach (var (key, count) in groups)
             {
                 var typeName = TypeIdReverseLookup.TryGetTypeFromId(
@@ -945,10 +748,10 @@ namespace Trecs.Internal
             var heapHeader = new SerializedHeapHeader
             {
                 Version = SerializationVersion,
-                LiveCount = _liveCount,
-                SideTableLength = _sideTableLength,
-                NextFreshSideTableSlot = _nextFreshSideTableSlot,
-                NumPages = _store.Pages.Length,
+                LiveCount = Heap.LiveCount,
+                SideTableLength = Heap.SideTableLength,
+                NextFreshSideTableSlot = Heap.NextFreshSideTableSlot,
+                NumPages = Heap.Store.Pages.Length,
             };
             writer.BlitWriteRawBytes(
                 "Header",
@@ -969,9 +772,9 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("Writing pages"))
             {
-                for (int pageId = 0; pageId < _store.Pages.Length; pageId++)
+                for (int pageId = 0; pageId < Heap.Store.Pages.Length; pageId++)
                 {
-                    var page = _store.Pages[pageId];
+                    var page = Heap.Store.Pages[pageId];
                     if (page.Address == IntPtr.Zero)
                     {
                         var nullHeader = new SerializedPageHeader { Kind = (byte)PageKind.Null };
@@ -1012,9 +815,9 @@ namespace Trecs.Internal
 
             _log.Trace(
                 "Chunk store serialized: pages={0} liveEntries={1} sideTableLength={2}",
-                _store.Pages.Length,
-                _liveCount,
-                _sideTableLength
+                Heap.Store.Pages.Length,
+                Heap.LiveCount,
+                Heap.SideTableLength
             );
         }
 
@@ -1041,8 +844,8 @@ namespace Trecs.Internal
             AdoptDetached();
             _zeroFreeSlots = new ZeroFreeSlotsJob
             {
-                Pages = _store.Pages.AsArray(),
-                Buckets = _store.Buckets,
+                Pages = Heap.Store.Pages.AsArray(),
+                Buckets = Heap.Store.Buckets,
             }.Schedule();
             _isZeroingFreeSlots = true;
         }
@@ -1076,21 +879,24 @@ namespace Trecs.Internal
         // file and line name the entry in DEBUG builds only.
         unsafe void SerializeDesyncFriendly(ISerializationWriter writer)
         {
-            writer.Write<int>("LiveCount", _liveCount);
+            writer.Write<int>("LiveCount", Heap.LiveCount);
 
-            for (int n = 0; n < _densePayloads.Length; n++)
+            for (int n = 0; n < Heap.DensePayloads.Length; n++)
             {
-                var payload = _densePayloads[n];
-                var sideTableIdx = _denseSlotIndices[n];
+                var payload = Heap.DensePayloads[n];
+                var sideTableIdx = Heap.DenseSlotIndices[n];
                 var entry = GetEntry(sideTableIdx);
-                var page = _store.Pages[payload.PageId];
+                var page = Heap.Store.Pages[payload.PageId];
                 var slotSize = page.SlotSize;
                 var slotAddr = (byte*)page.Address.ToPointer() + payload.SlotIndex * slotSize;
 
                 string scopeName = null;
 #if DEBUG
                 uint handleValue = (uint)entry.Generation << 24 | (uint)sideTableIdx;
-                if (_callerInfoByHandle.TryGetValue(handleValue, out var caller))
+                if (
+                    _callerInfoBySlot.TryGetValue(sideTableIdx, out var caller)
+                    && caller.Handle == handleValue
+                )
                 {
                     var fileName = Path.GetFileNameWithoutExtension(caller.File);
                     scopeName = $"{fileName}_L{caller.Line}_Slot{sideTableIdx}";
@@ -1137,8 +943,8 @@ namespace Trecs.Internal
             // Read the header upfront so the reset below can scope its
             // side-table memclear to only the slot range that actually needs
             // clearing — slots that were "fresh" (untouched) under the old
-            // _nextFreshSideTableSlot but now fall past the new
-            // _nextFreshSideTableSlot. For the rollback shape (save then
+            // NextFreshSideTableSlot but now fall past the new
+            // NextFreshSideTableSlot. For the rollback shape (save then
             // immediately reload the same world), that range is empty, so the
             // memclear cost drops to zero — the largest single win in this
             // path. See ResetForDeserialize's ZeroChunks loop for the
@@ -1192,7 +998,7 @@ namespace Trecs.Internal
                     var kind = (PageKind)pageHeader.Kind;
                     if (kind == PageKind.Null)
                     {
-                        _store.Pages.Add(default);
+                        Heap.Store.Pages.Add(default);
                         continue;
                     }
 
@@ -1228,10 +1034,10 @@ namespace Trecs.Internal
                         FreeCount = freeCount,
                         Alignment = alignment,
                     };
-                    _store.Pages.Add(page);
+                    Heap.Store.Pages.Add(page);
                     if (bucketIdx >= 0)
                     {
-                        _store.Buckets[bucketIdx].PageIds.Add(pageId);
+                        Heap.Store.Buckets[bucketIdx].PageIds.Add(pageId);
                     }
                 }
             }
@@ -1248,17 +1054,17 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("Reading side-table entries"))
             {
-                _denseSlotIndices.ResizeUninitialized(numLiveEntries);
-                _densePayloads.ResizeUninitialized(numLiveEntries);
+                Heap.DenseSlotIndices.ResizeUninitialized(numLiveEntries);
+                Heap.DensePayloads.ResizeUninitialized(numLiveEntries);
 
                 reader.BlitReadRawBytes(
                     "SlotIndices",
-                    _denseSlotIndices.GetUnsafePtr(),
+                    Heap.DenseSlotIndices.GetUnsafePtr(),
                     numLiveEntries * UnsafeUtility.SizeOf<int>()
                 );
                 reader.BlitReadRawBytes(
                     "Entries",
-                    _densePayloads.GetUnsafePtr(),
+                    Heap.DensePayloads.GetUnsafePtr(),
                     numLiveEntries * UnsafeUtility.SizeOf<NativeHeapEntryPayload>()
                 );
                 var typeHashes = new NativeArray<int>(
@@ -1278,12 +1084,15 @@ namespace Trecs.Internal
                 );
                 reader.BlitReadRawBytes("Generations", generations.GetUnsafePtr(), numLiveEntries);
 
-                // Grow _sparseToDense to cover the full side-table range, filled with -1.
-                if (_sparseToDense.Length < sideTableLength)
+                // Grow SparseToDense to cover the full side-table range, filled with -1.
+                if (Heap.SparseToDense.Length < sideTableLength)
                 {
-                    var oldLen = _sparseToDense.Length;
-                    _sparseToDense.Resize(sideTableLength, NativeArrayOptions.UninitializedMemory);
-                    var sparsePtr = (int*)_sparseToDense.GetUnsafePtr() + oldLen;
+                    var oldLen = Heap.SparseToDense.Length;
+                    Heap.SparseToDense.Resize(
+                        sideTableLength,
+                        NativeArrayOptions.UninitializedMemory
+                    );
+                    var sparsePtr = (int*)Heap.SparseToDense.GetUnsafePtr() + oldLen;
                     UnsafeUtility.MemSet(
                         sparsePtr,
                         0xFF,
@@ -1293,13 +1102,13 @@ namespace Trecs.Internal
 
                 new DeserializeSideTableJob
                 {
-                    DenseSlotIndices = _denseSlotIndices,
-                    DensePayloads = _densePayloads,
+                    DenseSlotIndices = Heap.DenseSlotIndices,
+                    DensePayloads = Heap.DensePayloads,
                     TypeHashes = typeHashes,
                     Generations = generations,
-                    Pages = _store.Pages,
+                    Pages = Heap.Store.Pages,
                     ChunkDirectory = _chunkDirectory,
-                    SparseToDense = _sparseToDense,
+                    SparseToDense = Heap.SparseToDense,
                 }
                     .Schedule(numLiveEntries, JobsUtil.ChooseBatchSize(numLiveEntries))
                     .Complete();
@@ -1309,7 +1118,7 @@ namespace Trecs.Internal
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 for (int n = 0; n < numLiveEntries; n++)
                 {
-                    var slotIdx = _denseSlotIndices[n];
+                    var slotIdx = Heap.DenseSlotIndices[n];
                     TrecsDebugAssert.That(
                         slotIdx > 0 && slotIdx < sideTableLength,
                         "Deserialize: slotIdx {0} out of range [1, {1})",
@@ -1317,7 +1126,7 @@ namespace Trecs.Internal
                         sideTableLength
                     );
                     var entry = GetEntry(slotIdx);
-                    var payload = _densePayloads[n];
+                    var payload = Heap.DensePayloads[n];
                     TrecsDebugAssert.That(
                         entry.Address != IntPtr.Zero,
                         "Deserialize: live entry references reclaimed page {0}",
@@ -1337,14 +1146,14 @@ namespace Trecs.Internal
             using (TrecsProfiling.Start("Reading free-slot stacks"))
             {
                 ReadSideTableFreeSlots(reader);
-                ReadStack(reader, "freePageIds", ref _store.FreePageIds);
+                ReadStack(reader, "freePageIds", ref Heap.Store.FreePageIds);
             }
 
             using (TrecsProfiling.Start("Reading bucket free-slots"))
             {
                 for (int b = 0; b < BucketCount; b++)
                 {
-                    ref var bucket = ref _store.Buckets[b];
+                    ref var bucket = ref Heap.Store.Buckets[b];
                     int count;
                     reader.BlitReadRawBytes("BucketFreeSlotsCount", &count, sizeof(int));
                     var pageIds = new NativeArray<int>(count, Allocator.Temp);
@@ -1367,19 +1176,19 @@ namespace Trecs.Internal
                 }
             }
 
-            _nextFreshSideTableSlot = nextFreshSideTableSlot;
-            _liveCount = liveCount;
+            Heap.NextFreshSideTableSlot = nextFreshSideTableSlot;
+            Heap.LiveCount = liveCount;
 
             _log.Debug(
                 "Chunk store deserialized: pages={0} liveEntries={1} sideTableLength={2}",
-                _store.Pages.Length,
-                _liveCount,
-                _sideTableLength
+                Heap.Store.Pages.Length,
+                Heap.LiveCount,
+                Heap.SideTableLength
             );
         }
 
         // Wipe everything Deserialize is about to repopulate. Takes the new
-        // world's _nextFreshSideTableSlot so the side-table memclear can be
+        // world's NextFreshSideTableSlot so the side-table memclear can be
         // scoped to just the slots that need it: the live-vs-free state for
         // slots [1, newNextFreshSlot) is restored by SetEntry (live) and by
         // ReadSideTableFreeSlots (which writes a full default-state entry,
@@ -1401,26 +1210,26 @@ namespace Trecs.Internal
                 // dropping the side-table chunk's bytes leaves Unity's safety-handle
                 // slots dangling otherwise. Iterates the dense list (O(liveCount))
                 // rather than scanning the full side table.
-                for (int n = 0; n < _denseSlotIndices.Length; n++)
+                for (int n = 0; n < Heap.DenseSlotIndices.Length; n++)
                 {
-                    var entry = GetEntry(_denseSlotIndices[n]);
+                    var entry = GetEntry(Heap.DenseSlotIndices[n]);
                     AtomicSafetyHandle.CheckDeallocateAndThrow(entry.Safety);
                     AtomicSafetyHandle.Release(entry.Safety);
                 }
             }
 #endif
 #if DEBUG
-            _callerInfoByHandle.Clear();
+            _callerInfoBySlot.Clear();
 #endif
 
             using (TrecsProfiling.Start("FreePages"))
             {
                 // Free pages we still own. With stateless heaps, this also reclaims pages
                 // for any handles that weren't explicitly disposed before the snapshot load.
-                _store.Clear();
-                _freeSideTableSlots.Clear();
+                Heap.Store.Clear();
+                Heap.FreeSideTableSlots.Clear();
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-                _externalAddresses.Clear();
+                Heap.ExternalAddresses.Clear();
 #endif
             }
 
@@ -1433,12 +1242,12 @@ namespace Trecs.Internal
                 // newNextFreshSlot are written explicitly by SetEntry or by
                 // ReadSideTableFreeSlots; slots >= oldNextFreshSlot are
                 // already fresh and need no work. Empty range when both
-                // worlds have the same _nextFreshSideTableSlot (the common
+                // worlds have the same NextFreshSideTableSlot (the common
                 // rollback case), which avoids the bulk per-chunk memclear
                 // entirely. We don't try to be cleverer than that — partial-
                 // chunk memclears are fine; the case worth optimizing is the
                 // rollback one, and it's already zero work above.
-                var oldNextFreshSlot = _nextFreshSideTableSlot;
+                var oldNextFreshSlot = Heap.NextFreshSideTableSlot;
                 if (newNextFreshSlot < oldNextFreshSlot)
                 {
                     var entrySize = UnsafeUtility.SizeOf<NativeHeapEntry>();
@@ -1464,14 +1273,14 @@ namespace Trecs.Internal
                 }
             }
 
-            _densePayloads.Clear();
-            _denseSlotIndices.Clear();
-            _sparseToDense.Clear();
-            _sparseToDense.Add(-1);
+            Heap.DensePayloads.Clear();
+            Heap.DenseSlotIndices.Clear();
+            Heap.SparseToDense.Clear();
+            Heap.SparseToDense.Add(-1);
 
-            _nextFreshSideTableSlot = 1;
-            _sideTableLength = 1;
-            _liveCount = 0;
+            Heap.NextFreshSideTableSlot = 1;
+            Heap.SideTableLength = 1;
+            Heap.LiveCount = 0;
         }
 
         enum PageKind : byte
@@ -1544,39 +1353,39 @@ namespace Trecs.Internal
 
         unsafe void WriteSideTableAndFreeSlots(ISerializationWriter writer)
         {
-            var liveCountLocal = _liveCount;
+            var liveCountLocal = Heap.LiveCount;
             writer.BlitWriteRawBytes("NumLiveEntries", &liveCountLocal, sizeof(int));
 
             TrecsDebugAssert.That(
-                _densePayloads.Length == _liveCount,
-                "Serialize: dense-list length {0} vs _liveCount {1}",
-                _densePayloads.Length,
-                _liveCount
+                Heap.DensePayloads.Length == Heap.LiveCount,
+                "Serialize: dense-list length {0} vs live count {1}",
+                Heap.DensePayloads.Length,
+                Heap.LiveCount
             );
 
             writer.BlitWriteRawBytes(
                 "SlotIndices",
-                _denseSlotIndices.GetUnsafeReadOnlyPtr(),
-                _liveCount * sizeof(int)
+                Heap.DenseSlotIndices.GetUnsafeReadOnlyPtr(),
+                Heap.LiveCount * sizeof(int)
             );
             writer.BlitWriteRawBytes(
                 "Entries",
-                _densePayloads.GetUnsafeReadOnlyPtr(),
-                _liveCount * UnsafeUtility.SizeOf<NativeHeapEntryPayload>()
+                Heap.DensePayloads.GetUnsafeReadOnlyPtr(),
+                Heap.LiveCount * UnsafeUtility.SizeOf<NativeHeapEntryPayload>()
             );
             var typeHashes = new NativeArray<int>(
-                _liveCount,
+                Heap.LiveCount,
                 Allocator.TempJob,
                 NativeArrayOptions.UninitializedMemory
             );
             var generations = new NativeArray<byte>(
-                _liveCount,
+                Heap.LiveCount,
                 Allocator.TempJob,
                 NativeArrayOptions.UninitializedMemory
             );
             new GatherSideTableJob
             {
-                DenseSlotIndices = _denseSlotIndices.AsArray(),
+                DenseSlotIndices = Heap.DenseSlotIndices.AsArray(),
                 ChunkDirectory = _chunkDirectory,
                 TypeHashes = typeHashes,
                 Generations = generations,
@@ -1584,20 +1393,24 @@ namespace Trecs.Internal
             writer.BlitWriteRawBytes(
                 "TypeHashes",
                 typeHashes.GetUnsafeReadOnlyPtr(),
-                _liveCount * sizeof(int)
+                Heap.LiveCount * sizeof(int)
             );
-            writer.BlitWriteRawBytes("Generations", generations.GetUnsafeReadOnlyPtr(), _liveCount);
+            writer.BlitWriteRawBytes(
+                "Generations",
+                generations.GetUnsafeReadOnlyPtr(),
+                Heap.LiveCount
+            );
             typeHashes.Dispose();
             generations.Dispose();
 
             WriteSideTableFreeSlots(writer);
-            WriteStack(writer, "freePageIds", _store.FreePageIds);
+            WriteStack(writer, "freePageIds", Heap.Store.FreePageIds);
 
             // Batch all bucket free-slot pairs into two contiguous arrays
             // to minimize NativeArray allocations (was 2 per bucket = 26 allocs).
             int totalBucketFreeSlots = 0;
             for (int b = 0; b < BucketCount; b++)
-                totalBucketFreeSlots += _store.Buckets[b].FreeSlots.Length;
+                totalBucketFreeSlots += Heap.Store.Buckets[b].FreeSlots.Length;
 
             var allBucketPageIds = new NativeArray<int>(totalBucketFreeSlots, Allocator.Temp);
             var allBucketSlotIdxs = new NativeArray<int>(totalBucketFreeSlots, Allocator.Temp);
@@ -1608,7 +1421,7 @@ namespace Trecs.Internal
 
             for (int b = 0; b < BucketCount; b++)
             {
-                var freeSlots = _store.Buckets[b].FreeSlots;
+                var freeSlots = Heap.Store.Buckets[b].FreeSlots;
                 var count = freeSlots.Length;
                 writer.BlitWriteRawBytes("BucketFreeSlotsCount", &count, sizeof(int));
                 // Top of the stack first.
@@ -1635,13 +1448,15 @@ namespace Trecs.Internal
 
         unsafe void WriteSideTableFreeSlots(ISerializationWriter writer)
         {
-            var count = _freeSideTableSlots.Count;
+            var count = Heap.FreeSideTableSlots.Length;
             writer.BlitWriteRawBytes("FreeSideTableSlotsCount", &count, sizeof(int));
             var slotIdxArr = new NativeArray<int>(count, Allocator.Temp);
             var genArr = new NativeArray<byte>(count, Allocator.Temp);
             int idx = 0;
-            foreach (var item in _freeSideTableSlots)
+            // Top to bottom.
+            for (int i = count - 1; i >= 0; i--)
             {
+                var item = Heap.FreeSideTableSlots[i];
                 slotIdxArr[idx] = item;
                 genArr[idx] = GetEntry(item).Generation;
                 idx++;
@@ -1681,12 +1496,12 @@ namespace Trecs.Internal
             {
                 var slotIdx = slotIdxArr[i];
                 TrecsDebugAssert.That(
-                    _sparseToDense[slotIdx] == -1,
-                    "ReadSideTableFreeSlots: slot {0} marked free but _sparseToDense is {1}",
+                    Heap.SparseToDense[slotIdx] == -1,
+                    "ReadSideTableFreeSlots: slot {0} marked free but its dense index is {1}",
                     slotIdx,
-                    _sparseToDense[slotIdx]
+                    Heap.SparseToDense[slotIdx]
                 );
-                _freeSideTableSlots.Push(slotIdx);
+                Heap.FreeSideTableSlots.Add(slotIdx);
                 // Overwrite the full slot, not just Generation. The slot may
                 // have been *live* in the old world we just replaced (with
                 // InUse=1 and a stale Address from a now-freed page); we
@@ -1736,7 +1551,7 @@ namespace Trecs.Internal
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             TrecsDebugAssert.That(
-                _externalAddresses.Add(address),
+                Heap.ExternalAddresses.Add(address.ToInt64()),
                 "AllocExternal: pointer 0x{0} is already registered in this chunk store "
                     + "(double-take-ownership leaves two aliased slots; freeing either "
                     + "dangles the other)",
@@ -1753,186 +1568,22 @@ namespace Trecs.Internal
                 FreeCount = 0,
                 Alignment = alignment,
             };
-            var pageId = _store.AcquirePageId(page);
-
-            var sideTableIdx = AcquireSideTableSlot();
-            var prior = GetEntry(sideTableIdx);
-            var nextGen = (byte)(prior.Generation + 1);
-            if (nextGen == 0)
-                nextGen = 1;
-
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = AtomicSafetyHandle.Create();
-            AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(safety, true);
-#endif
-
-            var entry = new NativeHeapEntry
-            {
-                Address = address,
-                TypeHash = typeHash,
-                Generation = nextGen,
-                InUse = 1,
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-                Safety = safety,
-#endif
-            };
-
-            var handleValue = NativeHeapResolver.EncodeHandleValue(nextGen, (uint)sideTableIdx);
-            // See the Alloc method for the rationale; the slot was free and no
-            // reader has a handle for it yet.
-            SetEntry(sideTableIdx, entry);
-            _liveCount++;
-
-            _sparseToDense[sideTableIdx] = _densePayloads.Length;
-            _denseSlotIndices.Add(sideTableIdx);
-            _densePayloads.Add(new NativeHeapEntryPayload { PageId = pageId, OwnsWholePage = 1 });
-
-#if DEBUG
-            if (callerFile != null)
-            {
-                _callerInfoByHandle[handleValue] = (callerFile, callerLine);
-            }
-#endif
-
-            return new PtrHandle(handleValue);
+            var pageId = Heap.Store.AcquirePageId(page);
+            var handle = Heap.Publish(
+                address,
+                typeHash,
+                new NativeHeapEntryPayload { PageId = pageId, OwnsWholePage = 1 }
+            );
+            RecordCaller(handle, callerFile, callerLine);
+            return handle;
         }
 
-        void ReturnSlot(int pageId, int slotIdx, bool ownsWholePage)
-        {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            // An external page may be registered again once released.
-            if (ownsWholePage)
-            {
-                _externalAddresses.Remove(_store.Pages[pageId].Address);
-            }
-#endif
-            _store.ReturnSlot(pageId, slotIdx, ownsWholePage);
-        }
+        NativeHeapEntry GetEntry(int idx) => Heap.GetEntry(idx);
 
-        int AcquireSideTableSlot()
-        {
-            if (_freeSideTableSlots.Count > 0)
-            {
-                var candidate = _freeSideTableSlots.Pop();
-                // Materialise the side-table slot so Alloc can read its current generation
-                // (the in-table Generation byte is the source of truth for slot reuse).
-                EnsureSideTableLength(candidate + 1);
-                return candidate;
-            }
+        void SetEntry(int idx, in NativeHeapEntry entry) => Heap.SetEntry(idx, in entry);
 
-            var idx = _nextFreshSideTableSlot++;
-            TrecsDebugAssert.That(
-                (uint)idx <= NativeHeapResolver.MaxIndex,
-                "NativeHeap exhausted side-table index space ({0} max)",
-                NativeHeapResolver.MaxIndex
-            );
-            EnsureSideTableLength(idx + 1);
-            return idx;
-        }
-
-        unsafe void EnsureSideTableLength(int requiredLength)
-        {
-            // Grow the chunked side table to cover at least `requiredLength` slots.
-            // Materialise any chunks not yet allocated, zero-initialised so unused
-            // slots read as default (InUse=0, Generation=0).
-            while (_sideTableLength < requiredLength)
-            {
-                var chunkIdx = _sideTableLength >> NativeHeapResolver.ChunkSizeBits;
-                if (_chunkDirectory[chunkIdx] == IntPtr.Zero)
-                {
-                    AllocateChunk(chunkIdx);
-                }
-                _sideTableLength++;
-            }
-
-            if (_sparseToDense.Length < requiredLength)
-            {
-                var oldLen = _sparseToDense.Length;
-                _sparseToDense.Resize(requiredLength, NativeArrayOptions.UninitializedMemory);
-                var ptr = (int*)_sparseToDense.GetUnsafePtr() + oldLen;
-                UnsafeUtility.MemSet(ptr, 0xFF, (long)(requiredLength - oldLen) * sizeof(int));
-            }
-        }
-
-        unsafe void AllocateChunk(int chunkIdx)
-        {
-            TrecsDebugAssert.That(
-                chunkIdx < NativeHeapResolver.MaxChunkCount,
-                "AllocateChunk: chunkIdx {0} exceeds max chunk count {1}",
-                chunkIdx,
-                NativeHeapResolver.MaxChunkCount
-            );
-            TrecsDebugAssert.That(
-                _chunkDirectory[chunkIdx] == IntPtr.Zero,
-                "AllocateChunk: chunk {0} already allocated",
-                chunkIdx
-            );
-
-            var chunkBytes = NativeHeapResolver.ChunkByteSize;
-            var ptr = AllocatorManager.Allocate(
-                Allocator.Persistent,
-                chunkBytes,
-                UnsafeUtility.AlignOf<NativeHeapEntry>(),
-                items: 1
-            );
-            TrecsDebugAssert.That(
-                ptr != null,
-                "AllocateChunk: AllocatorManager returned null for chunk {0}",
-                chunkIdx
-            );
-            UnsafeUtility.MemClear(ptr, chunkBytes);
-            // Defense-in-depth: any handle obtained via a normal Alloc → Schedule path
-            // already sees the zero-init because Unity's job-system Schedule() fences
-            // main-thread writes before the worker runs. The barrier here covers the
-            // resolver's contract that ANY PtrHandle (garbage, stale, synthesised) must
-            // safely report "not live" — without it, a handle whose index lands in a
-            // mid-materialised chunk could, on weakly-ordered hardware (ARM), see the
-            // new directory pointer but read uninitialised slot bytes that happen to
-            // pass InUse=1/Generation checks. Also serves as a compiler fence on x64.
-            Thread.MemoryBarrier();
-            _chunkDirectory[chunkIdx] = new IntPtr(ptr);
-        }
-
-        unsafe NativeHeapEntry* GetEntryPtr(int idx)
-        {
-            TrecsDebugAssert.That(
-                idx >= 0 && idx < _sideTableLength,
-                "GetEntryPtr: idx {0} out of range (length {1})",
-                idx,
-                _sideTableLength
-            );
-            var chunkPtr = (NativeHeapEntry*)
-                _chunkDirectory[idx >> NativeHeapResolver.ChunkSizeBits].ToPointer();
-            return chunkPtr + (idx & NativeHeapResolver.ChunkIndexMask);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        unsafe NativeHeapEntry GetEntry(int idx)
-        {
-            TrecsDebugAssert.That(
-                idx >= 0 && idx < _sideTableLength,
-                "GetEntry: idx {0} out of range (length {1})",
-                idx,
-                _sideTableLength
-            );
-            var chunkIdx = idx >> NativeHeapResolver.ChunkSizeBits;
-            var chunkPtr = (NativeHeapEntry*)_chunkDirectory[chunkIdx].ToPointer();
-            return chunkPtr[idx & NativeHeapResolver.ChunkIndexMask];
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        unsafe void SetEntry(int idx, in NativeHeapEntry entry)
-        {
-            TrecsDebugAssert.That(
-                idx >= 0 && idx < _sideTableLength,
-                "SetEntry: idx {0} out of range (length {1})",
-                idx,
-                _sideTableLength
-            );
-            var chunkIdx = idx >> NativeHeapResolver.ChunkSizeBits;
-            var chunkPtr = (NativeHeapEntry*)_chunkDirectory[chunkIdx].ToPointer();
-            chunkPtr[idx & NativeHeapResolver.ChunkIndexMask] = entry;
-        }
+        void EnsureSideTableLength(int requiredLength) =>
+            Heap.EnsureSideTableLength(requiredLength);
 
         unsafe void DisposeAllChunks()
         {
@@ -1956,7 +1607,7 @@ namespace Trecs.Internal
 
         // ─── Inner types ─────────────────────────────────────────
 
-        struct Bucket
+        internal struct Bucket
         {
             public int SlotSize;
             public int SlotsPerPage;
@@ -1968,7 +1619,7 @@ namespace Trecs.Internal
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Page
+        internal struct Page
         {
             public IntPtr Address;
             public int BucketIdx; // -1 for huge or external single-slot pages
@@ -1982,7 +1633,7 @@ namespace Trecs.Internal
         /// Pages and their free slots. Plain shared containers, so a copy works on the same
         /// state: the managed paths and the Burst adoption job run this one code.
         /// </summary>
-        unsafe struct PageStore
+        internal unsafe struct PageStore
         {
             public NativeList<Page> Pages;
 

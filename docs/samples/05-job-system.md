@@ -99,7 +99,7 @@ void ExecuteAsJob()
 }
 
 [BurstCompile]
-struct ExecuteAsJob_AutoJob : IJobFor
+struct ExecuteAsJob_AutoJob : IWorldJobFor
 {
     public NativeComponentBufferRead<Velocity> Velocities;
     public NativeComponentBufferWrite<Position> Positions;

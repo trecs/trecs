@@ -115,9 +115,15 @@ namespace Trecs.SourceGen.Shared
             !HasAspectParameter(method);
 
         /// <summary>
-        /// True if the method carries the <c>[WrapAsJob]</c> attribute. Methods with this
-        /// attribute are claimed by the AutoJobGenerator and should be skipped by
-        /// ForEach generators (component or aspect mode).
+        /// True if AutoJobGenerator claims the <c>[ForEachEntity]</c> method, so that the ForEach
+        /// generators skip it: it runs in Burst, as a job or as an entity callback.
+        /// </summary>
+        public static bool RoutesToAutoJobGenerator(IMethodSymbol method) =>
+            HasWrapAsJobAttribute(method)
+            || (method.IsStatic && EntityCallbackModel.Find(method) != null);
+
+        /// <summary>
+        /// True if the method carries the <c>[WrapAsJob]</c> attribute.
         /// </summary>
         public static bool HasWrapAsJobAttribute(IMethodSymbol method) =>
             PerformanceCache.HasAttributeByName(

@@ -86,7 +86,7 @@ namespace Trecs.SourceGen
             // [ForEachEntity] only routes here when the method has NO IAspect parameter.
             if (!IterationAttributeRouting.HasEntityFilter(methodSymbol))
                 return null;
-            if (IterationAttributeRouting.HasWrapAsJobAttribute(methodSymbol))
+            if (IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol))
                 return null;
             if (!IterationAttributeRouting.RoutesToComponentsGenerator(methodSymbol))
                 return null;
@@ -123,6 +123,28 @@ namespace Trecs.SourceGen
                 validation = ForEachComponentValidation.Empty;
             }
 
+            var callback = EntityCallbackModel.Find(methodSymbol);
+            var callbackError = isValid
+                ? callback?.FindError(
+                    methodSymbol,
+                    hasCriteria: validation.HasAttributeTags || validation.MatchByComponents,
+                    hasSets: validation.HasSet,
+                    hasPassThrough: validation.CustomParameters.Length > 0
+                )
+                : null;
+            if (callbackError != null)
+            {
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        DiagnosticDescriptors.InvalidEntityCallback,
+                        methodDecl.Identifier.GetLocation(),
+                        methodName,
+                        callbackError
+                    )
+                );
+                isValid = false;
+            }
+
             var containingTypes = SymbolAnalyzer
                 .GetContainingTypeChainInfo(classSymbol)
                 .ToEquatableArray();
@@ -133,6 +155,7 @@ namespace Trecs.SourceGen
                 Namespace: SymbolAnalyzer.GetNamespace(classDecl),
                 HintFileName: SymbolAnalyzer.GetSafeFileName(classSymbol, $"{methodName}_ForEach"),
                 ContainingTypes: containingTypes,
+                Callback: callback,
                 IsValid: isValid,
                 Validation: validation,
                 Diagnostics: diagnostics.ToEquatableArray()
@@ -229,7 +252,7 @@ namespace Trecs.SourceGen
                             {
                                 b.AppendLine(indent, $"partial class {model.ClassName}");
                                 b.AppendLine(indent, "{");
-                                GenerateForEachOverloads(b, model.MethodName, v);
+                                GenerateForEachOverloads(b, model, v);
                                 b.AppendLine(indent, "}");
                             }
                         );
@@ -240,10 +263,11 @@ namespace Trecs.SourceGen
 
         private static void GenerateForEachOverloads(
             OptimizedStringBuilder sb,
-            string methodName,
+            ForEachComponentModel model,
             ForEachComponentValidation v
         )
         {
+            string methodName = model.MethodName;
             string customArgsDecStr = "";
             string customArgsCallStr = "";
 
@@ -270,20 +294,23 @@ namespace Trecs.SourceGen
             bool hasSets = v.HasSet;
             bool hasAnyAttributeCriteria = hasSets || v.HasAttributeTags || v.MatchByComponents;
 
+            // A callback only gets the range overload.
+            bool isCallback = model.Callback != null;
+
             // (1) Convenience overload — only when the attribute supplies at least one criterion.
-            if (hasAnyAttributeCriteria)
+            if (hasAnyAttributeCriteria && !isCallback)
             {
                 GenerateConvenienceOverload(sb, methodName, v, customArgsDecStr, customArgsCallStr);
             }
 
             // (2) Public dense entry — only when the attribute imposes no Set/Sets.
-            if (!hasSets)
+            if (!hasSets && !isCallback)
             {
                 GenerateQueryBuilderEntry(sb, methodName, v, customArgsDecStr);
             }
 
             // (3) Public sparse entry — only when the attribute has no set baked in.
-            if (!hasSets)
+            if (!hasSets && !isCallback)
             {
                 GenerateSparseQueryBuilderEntry(sb, methodName, v, customArgsDecStr);
             }
@@ -298,6 +325,21 @@ namespace Trecs.SourceGen
             GenerateRangeIteration(sb, methodName, v, 3);
             sb.AppendLine(2, "}");
             sb.AppendLine();
+
+            // (5) Registration as a callback.
+            if (model.Callback is { } callback)
+            {
+                var lines = callback.GetRegisterLines(
+                    methodName,
+                    "",
+                    customArgsDecStr,
+                    v.AttributeCriteriaChainFull,
+                    $"(group, range) => {methodName}(group, range, world{customArgsCallStr})"
+                );
+                foreach (var line in lines)
+                    sb.AppendLine(2, line);
+                sb.AppendLine();
+            }
         }
 
         private static void GenerateConvenienceOverload(
@@ -952,6 +994,7 @@ namespace Trecs.SourceGen
         string Namespace,
         string HintFileName,
         EquatableArray<ContainingTypeInfo> ContainingTypes,
+        EntityCallbackModel? Callback,
         bool IsValid,
         ForEachComponentValidation Validation,
         EquatableArray<DiagnosticInfo> Diagnostics

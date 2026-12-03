@@ -99,6 +99,8 @@ namespace Trecs.SourceGen.Shared
         string HintFileName,
         string MethodName,
         bool IsOnSystemClass,
+        // Null: a job.
+        EntityCallbackModel? Callback,
         AutoJobIterationKindModel IterKind,
         EquatableArray<AutoJobParamModel> Params,
         AutoJobAspectModel AspectData,

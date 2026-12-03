@@ -21,7 +21,7 @@ namespace Trecs.SourceGen
     /// (iteration job — auto-routes to component-iteration or aspect-iteration based on
     /// the parameter type), or</description></item>
     /// <item><description>One or more <c>[FromWorld]</c>-decorated fields with no
-    /// iteration attribute (custom non-iteration job; emits an <c>IJob</c> wrapper).</description></item>
+    /// iteration attribute (custom non-iteration job).</description></item>
     /// </list>
     /// <para>
     /// The generator emits <c>ScheduleParallel(WorldAccessor)</c> /
@@ -340,38 +340,21 @@ namespace Trecs.SourceGen
                 iterationMethod = method;
             }
 
-            // The user declaring IJobParallelForDefer is the opt-in to the deferred-count
-            // path: the generator stops supplying a job interface and threads the count
-            // through as a pointer/NativeList instead of an int.
-            bool declaresDeferred = DeclaresJobParallelForDefer(symbol);
-
-            if (declaresDeferred && iterationMethod != null)
-            {
-                diagnostics(
-                    DiagnosticInfo.Create(
-                        DiagnosticDescriptors.DeferredCountOnIterationJob,
-                        structDecl.Identifier.GetLocation(),
-                        symbol.Name
-                    )
-                );
-                return null;
-            }
-
             // Custom jobs: world-wired fields with no [ForEachX] on any Execute method.
             //
             // Two flavors based on the user's Execute signature:
-            //   - 'public void Execute()'      → CustomNonIteration → IJob
-            //   - 'public void Execute(int i)' → CustomParallelIteration → IJobFor
+            //   - 'public void Execute()'      → CustomNonIteration → IWorldJob
+            //   - 'public void Execute(int i)' → CustomParallelIteration → IWorldJobFor
             //
             // Neither emits an Execute shim — the user's public Execute directly satisfies
-            // IJob.Execute() / IJobFor.Execute(int) respectively.
+            // the interface.
             if (iterationMethod == null)
             {
                 if (!HasWorldWiredField(structDecl))
                     return null; // Defensive — predicate already filters this out.
 
-                // Discriminate by Execute parameter shape: parameterless → IJob,
-                // single int parameter → IJobFor.
+                // Discriminate by Execute parameter shape: parameterless → IWorldJob,
+                // single int parameter → IWorldJobFor.
                 bool hasParallelExecute = structDecl
                     .Members.OfType<MethodDeclarationSyntax>()
                     .Any(m =>
@@ -385,8 +368,7 @@ namespace Trecs.SourceGen
                         diagnostics,
                         structDecl,
                         symbol,
-                        semanticModel,
-                        declaresDeferred
+                        semanticModel
                     );
 
                 return ValidateCustomNonIterationJob(
@@ -1033,34 +1015,15 @@ namespace Trecs.SourceGen
             );
         }
 
-        /// <summary>
-        /// True if the struct itself declares <c>Unity.Jobs.IJobParallelForDefer</c>. Only the
-        /// user's own declaration can match: the generator's emitted partial is not part of
-        /// the compilation being analyzed, so the <c>IJobFor</c> it adds is invisible here.
-        /// </summary>
-        static bool DeclaresJobParallelForDefer(INamedTypeSymbol symbol)
-        {
-            foreach (var i in symbol.AllInterfaces)
-            {
-                if (
-                    i.Name == "IJobParallelForDefer"
-                    && PerformanceCache.GetDisplayString(i.ContainingNamespace) == "Unity.Jobs"
-                )
-                    return true;
-            }
-            return false;
-        }
-
         static JobInfo? ValidateCustomParallelIterationJob(
             Action<DiagnosticInfo> diagnostics,
             StructDeclarationSyntax structDecl,
             INamedTypeSymbol symbol,
-            SemanticModel semanticModel,
-            bool declaresDeferred
+            SemanticModel semanticModel
         )
         {
             // Locate the 'public void Execute(int i)' method. Other Execute overloads are
-            // legal C# helpers and ignored — we only care about the IJobFor entry point.
+            // legal C# helpers and ignored — we only care about the job's entry point.
             MethodDeclarationSyntax? executeMethod = null;
             foreach (var method in structDecl.Members.OfType<MethodDeclarationSyntax>())
             {
@@ -1112,7 +1075,7 @@ namespace Trecs.SourceGen
                 return null;
             }
 
-            // Custom parallel jobs (Execute(int) → IJobFor) are scheduled parallel —
+            // Custom parallel jobs (Execute(int)) are scheduled parallel —
             // E1a applies, so isParallelJob=true.
             var fromWorldFields = ScanFromWorldFields(
                 diagnostics,
@@ -1135,9 +1098,7 @@ namespace Trecs.SourceGen
             return new JobInfo(
                 symbol,
                 structDecl,
-                declaresDeferred
-                    ? JobKind.CustomDeferredParallelIteration
-                    : JobKind.CustomParallelIteration,
+                JobKind.CustomParallelIteration,
                 aspect: null,
                 components: null,
                 fromWorldFields: fromWorldFields,
@@ -1738,8 +1699,6 @@ namespace Trecs.SourceGen
                 JobKind.Components => JobIterationKind.Components,
                 JobKind.CustomNonIteration => JobIterationKind.CustomNonIteration,
                 JobKind.CustomParallelIteration => JobIterationKind.CustomParallelIteration,
-                JobKind.CustomDeferredParallelIteration =>
-                    JobIterationKind.CustomDeferredParallelIteration,
                 _ => throw new InvalidOperationException($"Unhandled JobKind: {info.Kind}"),
             };
 
@@ -1897,18 +1856,9 @@ namespace Trecs.SourceGen
 
             string ind = new(' ', indent * 4);
             var structName = model.StructName;
-            // Deferred jobs already carry IJobParallelForDefer from the user's declaration;
-            // adding IJobFor on top would give the struct two job producers for one Execute.
-            if (model.Kind == JobIterationKind.CustomDeferredParallelIteration)
-            {
-                sb.AppendLine($"{ind}partial struct {structName}");
-            }
-            else
-            {
-                var jobInterface =
-                    model.Kind == JobIterationKind.CustomNonIteration ? "IJob" : "IJobFor";
-                sb.AppendLine($"{ind}partial struct {structName} : {jobInterface}");
-            }
+            var jobInterface =
+                model.Kind == JobIterationKind.CustomNonIteration ? "IWorldJob" : "IWorldJobFor";
+            sb.AppendLine($"{ind}partial struct {structName} : {jobInterface}");
             sb.AppendLine($"{ind}{{");
             indent++;
             ind = new string(' ', indent * 4);
@@ -1919,10 +1869,7 @@ namespace Trecs.SourceGen
                     EmitCustomScheduleOverload(sb, model, ind);
                     break;
                 case JobIterationKind.CustomParallelIteration:
-                    EmitCustomParallelScheduleOverload(sb, model, ind);
-                    break;
-                case JobIterationKind.CustomDeferredParallelIteration:
-                    EmitCustomDeferredParallelScheduleOverloads(sb, model, ind, allowUnsafe);
+                    EmitCustomParallelScheduleOverloads(sb, model, ind, allowUnsafe);
                     break;
                 default:
                     EmitGeneratedFields(sb, model, ind);
@@ -2098,6 +2045,32 @@ namespace Trecs.SourceGen
             bool hasSets = crit.HasSets;
             bool hasAnyAttributeCriteria = crit.HasTags || hasSets || crit.MatchByComponents;
 
+            // A plan has no place for the timing buffer of one schedule.
+            bool isPlanned = !hasSets && JobPlanEmitter.CanPlan(model);
+            if (isPlanned)
+            {
+                sb.AppendLine($"{ind}#if !SVKJ_IS_PROFILING");
+                if (hasAnyAttributeCriteria)
+                {
+                    JobPlanEmitter.EmitWorldOverload(
+                        sb,
+                        model,
+                        ind,
+                        $"public JobHandle ScheduleParallel(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
+                    );
+                    sb.AppendLine();
+                }
+
+                sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine(
+                    $"{ind}public JobHandle ScheduleParallel(QueryBuilder builder{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
+                );
+                JobPlanEmitter.EmitQueryBody(sb, model, ind);
+                sb.AppendLine();
+                JobPlanEmitter.EmitCreatePlan(sb, model, ind, "BuildParallel");
+                sb.AppendLine($"{ind}#else");
+            }
+
             if (hasAnyAttributeCriteria)
             {
                 sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
@@ -2112,7 +2085,9 @@ namespace Trecs.SourceGen
                         builderExpr.Append($".InSet<{st}>()");
                 }
                 var args = new List<string> { builderExpr.ToString() };
-                args.AddRange(paramFields.Select(p => p.ScheduleParamName));
+                args.AddRange(
+                    paramFields.OrderBy(p => p.IsOptionalParam).Select(p => p.ScheduleParamName)
+                );
                 args.Add("extraDeps");
                 args.Add("innerloopBatchCount");
                 sb.AppendLine($"{ind}    return ScheduleParallel({string.Join(", ", args)});");
@@ -2124,6 +2099,11 @@ namespace Trecs.SourceGen
             {
                 EmitDenseScheduleOverload(sb, model, ind, fromWorldEmits, fromWorldParamDecl);
                 sb.AppendLine();
+            }
+
+            if (isPlanned)
+            {
+                sb.AppendLine($"{ind}#endif");
             }
 
             EmitSparseScheduleOverload(sb, model, ind, fromWorldEmits, fromWorldParamDecl);
@@ -2277,7 +2257,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{body}#endif");
 
             sb.AppendLine(
-                $"{body}var {FromWorldEmitter.GenPrefix}handle = {FromWorldEmitter.GenPrefix}job.ScheduleParallel({FromWorldEmitter.GenPrefix}count, innerloopBatchCount > 0 ? innerloopBatchCount : JobsUtil.ChooseBatchSize({FromWorldEmitter.GenPrefix}count), {FromWorldEmitter.GenPrefix}deps);"
+                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
             sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
@@ -2429,7 +2409,7 @@ namespace Trecs.SourceGen
                 $"{body}var {FromWorldEmitter.GenPrefix}shim = new {FromWorldEmitter.JobFieldPrefix}SparseShim {{ Inner = {FromWorldEmitter.GenPrefix}job, Indices = {FromWorldEmitter.GenPrefix}indices }};"
             );
             sb.AppendLine(
-                $"{body}var {FromWorldEmitter.GenPrefix}handle = {FromWorldEmitter.GenPrefix}shim.ScheduleParallel({FromWorldEmitter.GenPrefix}count, innerloopBatchCount > 0 ? innerloopBatchCount : JobsUtil.ChooseBatchSize({FromWorldEmitter.GenPrefix}count), {FromWorldEmitter.GenPrefix}deps);"
+                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}shim, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
             sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
@@ -2465,50 +2445,28 @@ namespace Trecs.SourceGen
             sb.AppendLine(
                 $"{ind}public JobHandle Schedule(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default)"
             );
+            if (JobPlanEmitter.CanPlan(model))
+            {
+                JobPlanEmitter.EmitCustomBody(sb, model, ind, null, "Schedule", "");
+                EmitCustomCreatePlan(sb, model, ind, "BuildOnce");
+                return;
+            }
+
             EmitCustomScheduleBody(
                 sb,
                 model,
                 ind,
                 orderedEmits,
                 earlyOutCondition: null,
-                scheduleCall: $"{FromWorldEmitter.GenPrefix}job.Schedule({FromWorldEmitter.GenPrefix}deps)"
+                scheduleCall: $"WorldJobs.Schedule(ref {FromWorldEmitter.GenPrefix}job, {FromWorldEmitter.GenPrefix}deps)"
             );
         }
 
-        static void EmitCustomParallelScheduleOverload(
+        // An overload for a count known at schedule time, and for one read when the job starts: the length
+        // of a list or, where the consuming assembly permits unsafe code, what a pointer names.
+        static void EmitCustomParallelScheduleOverloads(
             StringBuilder sb,
-            in JobModel model,
-            string ind
-        )
-        {
-            var orderedEmits = model.FromWorldFields.ToList();
-            var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
-            var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
-
-            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine(
-                $"{ind}public JobHandle ScheduleParallel(WorldAccessor world, int count{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
-            );
-            EmitCustomScheduleBody(
-                sb,
-                model,
-                ind,
-                orderedEmits,
-                earlyOutCondition: "count <= 0",
-                scheduleCall: $"{FromWorldEmitter.GenPrefix}job.ScheduleParallel(count, innerloopBatchCount > 0 ? innerloopBatchCount : JobsUtil.ChooseBatchSize(count), {FromWorldEmitter.GenPrefix}deps)"
-            );
-        }
-
-        /// <summary>
-        /// Deferred-count sibling of <see cref="EmitCustomParallelScheduleOverload"/>. Emits
-        /// up to two overloads — a <c>NativeList</c> form and, where the consuming assembly
-        /// permits unsafe code, a raw <c>int*</c> form — differing only in how the count
-        /// reaches <c>IJobParallelForDeferExtensions.Schedule</c>. The batch size is the
-        /// caller's: <c>JobsUtil.ChooseBatchSize</c> needs a count nobody has yet.
-        /// </summary>
-        static void EmitCustomDeferredParallelScheduleOverloads(
-            StringBuilder sb,
-            in JobModel model,
+            JobModel model,
             string ind,
             bool allowUnsafe
         )
@@ -2516,30 +2474,71 @@ namespace Trecs.SourceGen
             var orderedEmits = model.FromWorldFields.ToList();
             var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
             var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
+            bool isPlanned = JobPlanEmitter.CanPlan(model);
 
-            // No `count <= 0` early-out: not knowing the count on the main thread is the
-            // whole reason this path exists. A zero-length run costs one empty job.
-            // Called in static form: the extension would bind through the user's own struct,
-            // where a member named Schedule would silently win.
-            var scheduleCall =
-                $"Unity.Jobs.IJobParallelForDeferExtensions.Schedule({FromWorldEmitter.GenPrefix}job, forEachCount, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps)";
-
-            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine(
-                $"{ind}public JobHandle ScheduleParallel<TCount>(WorldAccessor world, Unity.Collections.NativeList<TCount> forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default)"
+            Emit(
+                $"JobHandle ScheduleParallel(WorldAccessor world, int count{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)",
+                "count",
+                "count <= 0"
             );
-            sb.AppendLine($"{ind}    where TCount : unmanaged");
-            EmitCustomScheduleBody(sb, model, ind, orderedEmits, null, scheduleCall);
-
-            if (!allowUnsafe)
-                return;
-
+            // The batch size is the caller's: a default needs a count nobody has yet.
             sb.AppendLine();
-            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine(
-                $"{ind}public unsafe JobHandle ScheduleParallel(WorldAccessor world, int* forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default)"
+            Emit(
+                $"JobHandle ScheduleParallel<TCount>(WorldAccessor world, Unity.Collections.NativeList<TCount> forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default) where TCount : unmanaged",
+                "forEachCount",
+                null
             );
-            EmitCustomScheduleBody(sb, model, ind, orderedEmits, null, scheduleCall);
+            if (allowUnsafe)
+            {
+                sb.AppendLine();
+                Emit(
+                    $"unsafe JobHandle ScheduleParallel(WorldAccessor world, int* forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default)",
+                    "forEachCount",
+                    null
+                );
+            }
+
+            if (isPlanned)
+                EmitCustomCreatePlan(sb, model, ind, "BuildParallel");
+
+            void Emit(string signature, string count, string? earlyOutCondition)
+            {
+                sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{ind}public {signature}");
+                if (isPlanned)
+                {
+                    JobPlanEmitter.EmitCustomBody(
+                        sb,
+                        model,
+                        ind,
+                        earlyOutCondition,
+                        "ScheduleParallel",
+                        $"{count}, innerloopBatchCount, "
+                    );
+                }
+                else
+                {
+                    EmitCustomScheduleBody(
+                        sb,
+                        model,
+                        ind,
+                        orderedEmits,
+                        earlyOutCondition,
+                        $"WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {count}, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps)"
+                    );
+                }
+            }
+        }
+
+        static void EmitCustomCreatePlan(
+            StringBuilder sb,
+            in JobModel model,
+            string ind,
+            string buildMethod
+        )
+        {
+            sb.AppendLine();
+            JobPlanEmitter.EmitCreatePlan(sb, model, ind, buildMethod);
         }
 
         // Body of a custom job's schedule overload: wires world and singleton fields into a
@@ -2610,7 +2609,7 @@ namespace Trecs.SourceGen
                 sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}private struct {FromWorldEmitter.JobFieldPrefix}SparseShim : IJobFor"
+                $"{ind}private struct {FromWorldEmitter.JobFieldPrefix}SparseShim : IWorldJobFor"
             );
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{innerInd}public {model.StructName} Inner;");
@@ -2647,7 +2646,6 @@ namespace Trecs.SourceGen
             Components,
             CustomNonIteration,
             CustomParallelIteration,
-            CustomDeferredParallelIteration,
         }
 
         internal class JobStructData

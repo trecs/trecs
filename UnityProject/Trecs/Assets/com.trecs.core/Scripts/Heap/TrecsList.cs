@@ -121,7 +121,7 @@ namespace Trecs.Internal
             var header = (TrecsListHeader*)slot->Address.ToPointer();
             var size = GrowBlockSize(header->Capacity, minCapacity);
             var grown = (TrecsListHeader*)
-                DetachedBlock.Reallocate(slot, handle, log, size, LiveBytes(header));
+                DetachedBlock.Reallocate(slot, handle, log, size, Alignment, LiveBytes(header));
             grown->Capacity = CapacityOf(size);
             return grown;
         }
@@ -161,15 +161,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(initialCapacity >= 0, "initialCapacity must be non-negative");
-            TrecsAssert.That(
-                TrecsListLayout<T>.Alignment <= DetachedBlock.MaxAlignment,
-                "TrecsList element alignment {0} exceeds {1}",
-                TrecsListLayout<T>.Alignment,
-                DetachedBlock.MaxAlignment
-            );
-
-            var size = TrecsListLayout<T>.BlockSizeFor(initialCapacity);
+            var size = GetBlockSize<T>(initialCapacity);
             var handle = heap.Alloc(
                 size,
                 TrecsListLayout<T>.Alignment,
@@ -180,6 +172,37 @@ namespace Trecs
             );
             ((TrecsListHeader*)address.ToPointer())->Capacity = TrecsListLayout<T>.CapacityOf(size);
             return new TrecsList<T>(handle);
+        }
+
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public static unsafe TrecsList<T> Alloc<T>(
+            in NativeWorldAccessor world,
+            int initialCapacity = 0
+        )
+            where T : unmanaged
+        {
+            var size = GetBlockSize<T>(initialCapacity);
+            var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
+                size,
+                TrecsListLayout<T>.Alignment,
+                TypeId<TrecsList<T>>.Value.Value,
+                out var address
+            );
+            ((TrecsListHeader*)address.ToPointer())->Capacity = TrecsListLayout<T>.CapacityOf(size);
+            return new TrecsList<T>(handle);
+        }
+
+        static int GetBlockSize<T>(int capacity)
+            where T : unmanaged
+        {
+            TrecsDebugAssert.That(capacity >= 0, "initialCapacity must be non-negative");
+            TrecsAssert.That(
+                TrecsListLayout<T>.Alignment <= DetachedBlock.MaxAlignment,
+                "TrecsList element alignment {0} exceeds {1}",
+                TrecsListLayout<T>.Alignment,
+                DetachedBlock.MaxAlignment
+            );
+            return TrecsListLayout<T>.BlockSizeFor(capacity);
         }
     }
 
@@ -222,6 +245,14 @@ namespace Trecs
         {
             ResolveSlot(in heap.Resolver, out _);
             heap.Free(Handle);
+        }
+
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        {
+            var resolver = world.ChunkStoreResolver;
+            ResolveSlot(in resolver, out _);
+            resolver.MutableHeap.Free(Handle);
         }
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)

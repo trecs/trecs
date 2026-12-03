@@ -26,7 +26,7 @@ internal static class TrecsStubs
         // project's CommonUsings emits `using Trecs;`, `using Trecs.Internal;`,
         // `using Trecs.Collections;` into every generated file — they all have
         // to exist as namespaces or every generated file fails to compile.
-        namespace Trecs.Collections { }
+        namespace Trecs.Collections { public readonly struct ReadOnlyList<T> { } }
 
         // [NativeContainer] marker from Unity.Collections.LowLevel.Unsafe — used by the
         // ImmutableAnalyzer's struct-mutation-surface check to fast-path reject writable
@@ -488,6 +488,20 @@ internal static class TrecsStubs
                 public bool MatchByComponents { get; set; }
             }
 
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class OnAddedAttribute : System.Attribute
+            {
+                public int Priority { get; set; }
+                public bool AutoRegister { get; set; } = true;
+            }
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class OnRemovedAttribute : System.Attribute
+            {
+                public int Priority { get; set; }
+                public bool AutoRegister { get; set; } = true;
+            }
+            public sealed class EntityEventsSubscription : System.IDisposable { public void Dispose() { } }
+
             [System.AttributeUsage(System.AttributeTargets.Parameter | System.AttributeTargets.Field, AllowMultiple = false)]
             public sealed class FromSingleEntityAttribute : System.Attribute
             {
@@ -651,6 +665,7 @@ internal static class TrecsStubs
             {
                 public ref T this[EntityIndex entityIndex]
                     => ref Trecs.Internal.RefStash<T>.Slot;
+                public ref T Value => ref Trecs.Internal.RefStash<T>.Slot;
             }
 
             // Job-only set accessors. ParameterClassifier emits TRECS099 when one
@@ -745,6 +760,7 @@ internal static class TrecsStubs
                 public SparseQueryBuilder InSet(SetId setId) => default;
 
                 public DenseGroupSliceIterator GroupSlices() => default;
+                public Trecs.Collections.ReadOnlyList<GroupIndex> Groups() => default;
                 public int Count() => 0;
                 public EntityIndex SingleIndex() => default;
                 public bool TrySingleIndex(out EntityIndex entityIndex) { entityIndex = default; return false; }
@@ -817,22 +833,15 @@ internal static class TrecsStubs
                 public (Trecs.Internal.JobSparseIndices, Trecs.Internal.JobIndicesLifetime, int)
                     AllocateSparseIndicesForJob(SparseGroupSlice slice) => default;
 
-                // [FromWorld] cross-entity factories: jobs allocate per-group lookups via
-                // these and dispose them via JobScheduler.RegisterPendingDispose.
-                public LookupEntries GetLookupEntriesForJob<T>(
+                // [FromWorld] cross-entity factories: jobs get their lookups via these.
+                public int GetLookupForJob<T>(
                     System.Collections.Generic.IEnumerable<GroupIndex> groups
                 ) where T : unmanaged, IEntityComponent => default;
                 public NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
-                    LookupEntries entries
+                    int lookup
                 ) where T : unmanaged, IEntityComponent => default;
                 public NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
-                    LookupEntries entries
-                ) where T : unmanaged, IEntityComponent => default;
-                public NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
-                    System.Collections.Generic.IEnumerable<GroupIndex> groups
-                ) where T : unmanaged, IEntityComponent => default;
-                public NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
-                    System.Collections.Generic.IEnumerable<GroupIndex> groups
+                    int lookup
                 ) where T : unmanaged, IEntityComponent => default;
 
                 // Set-related job scheduling helpers. Real impls are extension methods in
@@ -865,11 +874,6 @@ internal static class TrecsStubs
                 // AutoJobGenerator's ScheduleParallel shim calls this when forwarding into
                 // a Burst job that takes `in NativeWorldAccessor`.
                 public NativeWorldAccessor ToNative() => default;
-            }
-
-            public sealed class LookupEntries
-            {
-                public System.Collections.Generic.List<GroupIndex> Groups => new();
             }
 
             public class WorldInfo
@@ -1158,6 +1162,126 @@ internal static class TrecsStubs
                 public static TypeId Value => default;
             }
 
+            public interface IWorldJob { void Execute(); }
+            public interface IWorldJobFor { void Execute(int index); }
+            public static unsafe class WorldJobs
+            {
+                public static Unity.Jobs.JobHandle Schedule<T>(ref T job, Unity.Jobs.JobHandle dependency)
+                    where T : struct, IWorldJob => default;
+                public static Unity.Jobs.JobHandle ScheduleParallel<T>(
+                    ref T job, int count, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where T : struct, IWorldJobFor => default;
+                public static Unity.Jobs.JobHandle ScheduleParallel<T, TCount>(
+                    ref T job, Unity.Collections.NativeList<TCount> count, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where T : struct, IWorldJobFor where TCount : unmanaged => default;
+                public static Unity.Jobs.JobHandle ScheduleParallel<T>(
+                    ref T job, int* count, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where T : struct, IWorldJobFor => default;
+            }
+
+            // Job plans: the fields to fill, named once, then one call per schedule.
+            public sealed class JobPlanBuilder
+            {
+                public static JobPlanBuilder Create(
+                    WorldAccessor world, string name,
+                    Trecs.Collections.ReadOnlyList<GroupIndex> groups
+                ) => default!;
+                public static JobPlanBuilder Create(WorldAccessor world, string name) => default!;
+                public void IterationRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field)
+                    where T : unmanaged, IEntityComponent { }
+                public void IterationWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field)
+                    where T : unmanaged, IEntityComponent { }
+                public void IterationGroup<TJob>(ref TJob job, ref GroupIndex field) { }
+                public void IterationHandles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field) { }
+                public void IterationOffset<TJob>(ref TJob job, ref int field) { }
+                public void BufferRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void BufferWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void Group<TJob>(ref TJob job, ref GroupIndex field, TagSet tags) { }
+                public void Handles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field, TagSet tags) { }
+                public void SingleRead<TJob, T>(ref TJob job, ref NativeComponentRead<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void SingleWrite<TJob, T>(ref TJob job, ref NativeComponentWrite<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void LookupRead<TJob, T>(ref TJob job, ref NativeComponentLookupRead<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void LookupWrite<TJob, T>(ref TJob job, ref NativeComponentLookupWrite<T> field, TagSet tags)
+                    where T : unmanaged, IEntityComponent { }
+                public void World<TJob>(ref TJob job, ref NativeWorldAccessor field) { }
+                public JobPlanHandle BuildCallback() => default;
+                public JobPlanHandle BuildOnce<TJob>() where TJob : struct, IWorldJob => default;
+                public JobPlanHandle BuildParallel<TJob>() where TJob : struct, IWorldJobFor => default;
+            }
+
+            public readonly struct JobData
+            {
+                public ref T As<T>() where T : unmanaged => throw new System.Exception();
+            }
+            public delegate void EntityCallbackRun(in JobData data, int start, int end);
+            public delegate void EntitiesAddedObserver(GroupIndex group, EntityRange indices);
+            [System.Flags]
+            public enum EntityCallbackEvents { Added = 1, Removed = 2 }
+            public static class EntityCallbackExtensions
+            {
+                public static EntityEventsSubscription RegisterCallback(
+                    this WorldAccessor world,
+                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
+                    int priority,
+                    EntityCallbackEvents events,
+                    EntitiesAddedObserver callback
+                ) => throw new System.Exception();
+                public static EntityEventsSubscription RegisterCallback<T>(
+                    this WorldAccessor world,
+                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
+                    int priority,
+                    EntityCallbackEvents events,
+                    in T callback,
+                    JobPlanHandle plan,
+                    EntityCallbackRun run
+                ) where T : unmanaged => throw new System.Exception();
+            }
+
+            public readonly struct JobPlanHandle
+            {
+                public bool IsCreated => false;
+                public Unity.Jobs.JobHandle ScheduleGroups<TJob>(
+                    WorldAccessor world, ref TJob job, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct => default;
+                public Unity.Jobs.JobHandle Schedule<TJob>(
+                    WorldAccessor world, ref TJob job, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct => default;
+                public Unity.Jobs.JobHandle ScheduleParallel<TJob>(
+                    WorldAccessor world, ref TJob job, int count, int batchSize,
+                    Unity.Jobs.JobHandle dependency
+                ) where TJob : struct => default;
+                public Unity.Jobs.JobHandle ScheduleParallel<TJob, TCount>(
+                    WorldAccessor world, ref TJob job, Unity.Collections.NativeList<TCount> count,
+                    int batchSize, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct where TCount : unmanaged => default;
+                public unsafe Unity.Jobs.JobHandle ScheduleParallel<TJob>(
+                    WorldAccessor world, ref TJob job, int* count, int batchSize,
+                    Unity.Jobs.JobHandle dependency
+                ) where TJob : struct => default;
+            }
+
+            public static class JobPlanExtensions
+            {
+                public static JobPlanHandle GetJobPlan<TJob>(this WorldAccessor world) => default;
+                public static void SetJobPlan<TJob>(this WorldAccessor world, JobPlanHandle plan) { }
+                public static JobPlanHandle GetJobPlan<TJob>(
+                    this WorldAccessor world,
+                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
+                    System.ReadOnlySpan<TagSet> tags
+                ) => default;
+                public static void SetJobPlan<TJob>(
+                    this WorldAccessor world,
+                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
+                    System.ReadOnlySpan<TagSet> tags,
+                    JobPlanHandle plan
+                ) { }
+            }
+
             public class JobScheduler
             {
                 public Unity.Jobs.JobHandle IncludeReadDep(
@@ -1169,13 +1293,10 @@ internal static class TrecsStubs
                 public void TrackJobRead(Unity.Jobs.JobHandle handle, ResourceId res, GroupIndex group, string name = null) { }
                 public void TrackJobWrite(Unity.Jobs.JobHandle handle, ResourceId res, GroupIndex group, string name = null) { }
                 public void TrackJob(Unity.Jobs.JobHandle handle, string name = null) { }
-
-                // Disposes a per-job lookup once all in-flight jobs that touched it complete.
-                // Generic so it accepts the lookup-of-T returned by CreateNativeComponentLookup*ForJob.
-                public void RegisterPendingDispose<T>(NativeComponentLookupRead<T> lookup)
-                    where T : unmanaged, IEntityComponent { }
-                public void RegisterPendingDispose<T>(NativeComponentLookupWrite<T> lookup)
-                    where T : unmanaged, IEntityComponent { }
+                public Unity.Jobs.JobHandle IncludeLookupDeps(
+                    Unity.Jobs.JobHandle deps, int lookup, bool isRead
+                ) => default;
+                public void TrackLookup(Unity.Jobs.JobHandle handle, int lookup, bool isRead, string name = null) { }
             }
 
             // Sparse-iteration job uses these to thread per-entity index arrays through to

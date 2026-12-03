@@ -311,17 +311,16 @@ public class JobGeneratorTests
     [Test]
     public void DeferredParallelJob_BothScheduleOverloadsCompileCleanly()
     {
-        // A struct declaring IJobParallelForDefer opts into the deferred-count path: no
-        // IJobFor is added on top, and the count reaches Schedule as a NativeList length or
-        // an int* rather than an int. Both emitted overloads are exercised from a caller so
-        // the generated signatures have to actually bind.
+        // The count reaches Schedule as a NativeList length or an int* rather than an int. Both
+        // emitted overloads are exercised from a caller so the generated signatures have to
+        // actually bind.
         const string source = """
             namespace Sample
             {
                 public partial struct CPos : Trecs.IEntityComponent { public float X; }
                 public struct MoverTag : Trecs.ITag { }
 
-                public partial struct DeferredJob : Unity.Jobs.IJobParallelForDefer
+                public partial struct DeferredJob
                 {
                     [Unity.Collections.NativeDisableParallelForRestriction]
                     [Trecs.FromWorld(Tag = typeof(MoverTag))]
@@ -398,7 +397,202 @@ public class JobGeneratorTests
         Assert.That(run.GenErrors, Is.Empty, run.Format());
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        StringAssert.Contains("= TagSet.Null;", generated, run.Format());
+        StringAssert.Contains("Positions, TagSet.Null);", generated, run.Format());
+    }
+
+    [Test]
+    public void JobWithTagSetParams_PlansEachTagSetOnItsOwn()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                public partial struct MoveJob
+                {
+                    [Trecs.FromWorld(Tag = typeof(PlayerTag))]
+                    public Trecs.NativeComponentLookupRead<CPos> Optional;
+
+                    [Trecs.FromWorld]
+                    public Trecs.NativeComponentLookupRead<CPos> Required;
+
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    public void Execute(in CPos pos) { }
+                }
+
+                public static class Caller
+                {
+                    public static void Go(Trecs.WorldAccessor world, Trecs.TagSet tags)
+                    {
+                        new MoveJob().ScheduleParallel(world, tags);
+                        new MoveJob().ScheduleParallel(world, tags, tags);
+                    }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new JobGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+    }
+
+    [Test]
+    public void EntityCallbacks_RegisterWithTheSystem()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public partial struct CHits : Trecs.IEntityComponent { public int Value; }
+                public partial struct CTotal : Trecs.IEntityComponent { public int Value; }
+                public struct PlayerTag : Trecs.ITag { }
+                public struct WorldTag : Trecs.ITag { }
+
+                public partial class HitSystem : Trecs.ISystem
+                {
+                    [Trecs.OnAdded(Priority = 3)]
+                    [Trecs.OnRemoved]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void Count(
+                        Trecs.EntityIndex entity,
+                        ref CPos pos,
+                        [Trecs.FromWorld(MatchByComponents = true)] in Trecs.NativeComponentLookupWrite<CHits> hits,
+                        [Trecs.FromSingleEntity(typeof(WorldTag))] ref CTotal total,
+                        in Trecs.NativeWorldAccessor world
+                    ) { }
+
+                    [Trecs.OnAdded]
+                    [Trecs.ForEachEntity(MatchByComponents = true)]
+                    void Log(in CPos pos) { }
+
+                    [Trecs.OnRemoved(AutoRegister = false)]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void Note(Trecs.EntityHandle entity, [Trecs.PassThroughArgument] int amount) { }
+
+                    partial void OnReady()
+                    {
+                        RegisterNote(World, 2).Dispose();
+                    }
+
+                    public void Execute() { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(CallbackGenerators(), source);
+
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
+        StringAssert.Contains("RegisterCount(__world);", generated, run.Format());
+        StringAssert.Contains("RegisterLog(__world);", generated, run.Format());
+        StringAssert.DoesNotContain("RegisterNote(__world);", generated, run.Format());
+        StringAssert.Contains(
+            "3, EntityCallbackEvents.Added | EntityCallbackEvents.Removed",
+            generated,
+            run.Format()
+        );
+        StringAssert.DoesNotContain("ScheduleParallel_", generated, run.Format());
+    }
+
+    [Test]
+    public void EntityCallback_ThatCannotRegister_Reports()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                public partial class Bad : Trecs.ISystem
+                {
+                    [Trecs.OnAdded]
+                    [Trecs.ForEachEntity]
+                    static void NeedsCriteria(in CPos pos) { }
+
+                    [Trecs.OnAdded]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void NeedsManualRegister(in CPos pos, [Trecs.PassThroughArgument] int amount) { }
+
+                    [Trecs.OnAdded]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void NeedsJob(in CPos pos, [Trecs.GlobalIndex] int index) { }
+
+                    [Trecs.OnRemoved]
+                    void NeedsForEachEntity(in CPos pos) { }
+
+                    public void Execute() { }
+                }
+
+                public static partial class OutsideSystem
+                {
+                    [Trecs.OnRemoved]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void NeedsManualRegister(in CPos pos) { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(CallbackGenerators(), source);
+
+        Assert.That(run.GenErrors.Count(d => d.Id == "TRECS132"), Is.EqualTo(5), run.Format());
+    }
+
+    static Microsoft.CodeAnalysis.IIncrementalGenerator[] CallbackGenerators() =>
+        new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+        {
+            new AutoSystemGenerator(),
+            new AutoJobGenerator(),
+            new ForEachGenerator(),
+            new EntityComponentGenerator(),
+        };
+
+    [Test]
+    public void JobWithEntityIndexParam_KeepsTheUnplannedPath()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+
+                public partial struct ReadJob : Unity.Jobs.IJob
+                {
+                    [Trecs.FromWorld]
+                    public Trecs.NativeComponentRead<CPos> Position;
+
+                    public void Execute() { }
+                }
+
+                public static class Caller
+                {
+                    public static void Go(Trecs.WorldAccessor world, Trecs.EntityIndex index) =>
+                        new ReadJob().Schedule(world, index);
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new JobGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
+        StringAssert.DoesNotContain("JobPlan", generated, run.Format());
     }
 
     [Test]
@@ -412,7 +606,7 @@ public class JobGeneratorTests
                 public partial struct CPos : Trecs.IEntityComponent { public float X; }
                 public struct MoverTag : Trecs.ITag { }
 
-                public partial struct DeferredJob : Unity.Jobs.IJobParallelForDefer
+                public partial struct DeferredJob
                 {
                     [Unity.Collections.NativeDisableParallelForRestriction]
                     [Trecs.FromWorld(Tag = typeof(MoverTag))]
@@ -503,54 +697,9 @@ public class JobGeneratorTests
     }
 
     [Test]
-    public void DeferredParallelJob_DoesNotDeclareIJobFor()
+    public void IterationJob_BatchSizeIsOptional()
     {
-        // The whole point of the separate kind: the user's IJobParallelForDefer is the only
-        // job interface. Emitting IJobFor alongside it would hand one Execute to two job
-        // producers.
-        const string source = """
-            namespace Sample
-            {
-                public partial struct CPos : Trecs.IEntityComponent { public float X; }
-                public struct MoverTag : Trecs.ITag { }
-
-                public partial struct DeferredJob : Unity.Jobs.IJobParallelForDefer
-                {
-                    [Unity.Collections.NativeDisableParallelForRestriction]
-                    [Trecs.FromWorld(Tag = typeof(MoverTag))]
-                    public Trecs.NativeComponentLookupWrite<CPos> Positions;
-
-                    public void Execute(int index) { }
-                }
-            }
-            """;
-
-        var run = GeneratorTestHarness.Run(
-            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
-            {
-                new JobGenerator(),
-                new AspectGenerator(),
-                new EntityComponentGenerator(),
-            },
-            source
-        );
-
-        Assert.That(run.CompileErrors, Is.Empty, run.Format());
-
-        var emitted = string.Join(
-            "\n",
-            run.GeneratedTrees.Select(t => t.ToString()).Where(s => s.Contains("DeferredJob"))
-        );
-        Assert.That(emitted, Does.Contain("partial struct DeferredJob"), run.Format());
-        Assert.That(emitted, Does.Not.Contain("IJobFor"), run.Format());
-    }
-
-    [Test]
-    public void IterationJob_BatchSizeOverride_FallsBackToChooseBatchSize()
-    {
-        // innerloopBatchCount is opt-in and trails the existing optional parameters, so
-        // callers that never pass it keep JobsUtil.ChooseBatchSize. Both branches have to
-        // survive into the emitted schedule call.
+        // innerloopBatchCount trails the other optional parameters.
         const string source = """
             namespace Sample
             {
@@ -586,15 +735,6 @@ public class JobGeneratorTests
 
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         Assert.That(run.GenErrors, Is.Empty, run.Format());
-
-        var emitted = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        Assert.That(
-            emitted,
-            Does.Contain(
-                "innerloopBatchCount > 0 ? innerloopBatchCount : JobsUtil.ChooseBatchSize"
-            ),
-            run.Format()
-        );
     }
 
     [Test]

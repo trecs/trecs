@@ -2,19 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
-using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
     /// <summary>
-    /// Per world: one <see cref="ComponentSlot"/> for each component type in each group, and the
-    /// lookup entries of scheduled jobs. A schedule then resolves an array, its safety handle and
-    /// its template facts with two array reads instead of a dictionary lookup each. A snapshot
-    /// reads the same slots by group.
+    /// Per world: one <see cref="ComponentSlot"/> for each component type in each group.
+    /// Main-thread access then resolves an array, its safety handle and its template facts with
+    /// two array reads instead of a dictionary lookup each. A snapshot reads the same slots by
+    /// group.
     /// </summary>
-    internal sealed unsafe class ComponentSlots : IDisposable
+    internal sealed class ComponentSlots
     {
         readonly ComponentStore _componentStore;
         readonly WorldInfo _worldInfo;
@@ -29,9 +28,6 @@ namespace Trecs.Internal
         // By group index: the slots of a group in the order of its component arrays. Arrays only
         // get added to a group, so an entry is rebuilt only when its group has more arrays.
         readonly ComponentSlot[][] _slotsByGroup;
-
-        // By ComponentTypeIndex: the entries for each candidate group list; most types have one or two.
-        List<LookupEntries>[] _lookupsByType = new List<LookupEntries>[64];
 
         public ComponentSlots(
             ComponentStore componentStore,
@@ -108,155 +104,25 @@ namespace Trecs.Internal
             );
         }
 
-        /// <summary>
-        /// Entries for a lookup over these groups, shared by every lookup over them. Held across one
-        /// schedule only: entries refill in place once an array they point into changed, which happens
-        /// only while no job runs.
-        /// </summary>
-        public LookupEntries GetLookupEntries<T>(ReadOnlyList<GroupIndex> groups)
+        /// <returns>NoColumn: the group lacks the component.</returns>
+        public int GetColumn<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
-            int typeIndex = ComponentTypeIndex<T>.Value;
-            if (typeIndex >= _lookupsByType.Length)
+            ref var table = ref _componentStore.Table;
+            int column = table.Find(ComponentTypeIndex<T>.Value, group);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+            if (
+                column != ComponentTable.NoColumn
+                && AtomicSafetyHandle.IsDefaultValue(table[column].Safety)
+            )
             {
-                Array.Resize(
-                    ref _lookupsByType,
-                    Math.Max(typeIndex + 1, _lookupsByType.Length * 2)
+                table[column].Safety = _safetyManager.GetReadHandle(
+                    ResourceId.Component<T>(),
+                    group
                 );
             }
-
-            var lookups = _lookupsByType[typeIndex] ??= new List<LookupEntries>(1);
-            for (int i = 0; i < lookups.Count; i++)
-            {
-                var cached = lookups[i];
-                if (cached.GroupsIdentity != groups.Identity)
-                {
-                    continue;
-                }
-
-                TrecsDebugAssert.That(
-                    cached.Candidates.Length == groups.Count,
-                    "A group list changed after a lookup first used it: the entries keep the groups they first saw"
-                );
-
-                if (cached.CheckedChangeCount != ComponentArrayChanges.Count)
-                {
-                    if (HasLookupEntriesChanged(cached))
-                    {
-                        FillLookupEntries<T>(cached);
-                    }
-
-                    cached.CheckedChangeCount = ComponentArrayChanges.Count;
-                }
-
-                return cached;
-            }
-
-            var created = CreateLookupEntries<T>(groups);
-            lookups.Add(created);
-            FillLookupEntries<T>(created);
-            created.CheckedChangeCount = ComponentArrayChanges.Count;
-            return created;
-        }
-
-        LookupEntries CreateLookupEntries<T>(ReadOnlyList<GroupIndex> groups)
-            where T : unmanaged, IEntityComponent
-        {
-            int count = groups.Count;
-            var cached = new LookupEntries
-            {
-                GroupsIdentity = groups.Identity,
-                Candidates = new GroupIndex[count],
-                CandidateSlots = new ComponentSlot[count],
-                SeenArrays = new IComponentArray[count],
-                SeenVersions = new int[count],
-            };
-            for (int i = 0; i < count; i++)
-            {
-                cached.Candidates[i] = groups[i];
-                cached.CandidateSlots[i] = Get<T>(groups[i]);
-            }
-
-            if (count > 0)
-            {
-                cached.Entries = (NativeComponentLookupEntry*)
-                    UnsafeUtility.MallocTracked(
-                        (long)count * UnsafeUtility.SizeOf<NativeComponentLookupEntry>(),
-                        UnsafeUtility.AlignOf<NativeComponentLookupEntry>(),
-                        Allocator.Persistent,
-                        callstacksToSkip: 1
-                    );
-            }
-
-            return cached;
-        }
-
-        static bool HasLookupEntriesChanged(LookupEntries cached)
-        {
-            for (int i = 0; i < cached.CandidateSlots.Length; i++)
-            {
-                var array = cached.CandidateSlots[i].Array;
-                if (
-                    array != cached.SeenArrays[i]
-                    || (array != null && array.Version != cached.SeenVersions[i])
-                )
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // An entry for each candidate that holds entities: an empty group has nothing to reach.
-        static void FillLookupEntries<T>(LookupEntries cached)
-            where T : unmanaged, IEntityComponent
-        {
-            cached.Count = 0;
-            cached.GroupList.Clear();
-            for (int i = 0; i < cached.CandidateSlots.Length; i++)
-            {
-                var array = cached.CandidateSlots[i].Array;
-                cached.SeenArrays[i] = array;
-                cached.SeenVersions[i] = array?.Version ?? 0;
-                if (array == null || array.Count == 0)
-                {
-                    continue;
-                }
-
-                // The raw pointer, past the NativeList's own safety handle: the lookup's handle and
-                // the scheduler guard the data.
-                var buffer = ((IComponentArray<T>)array).GetValues(out var count);
-                cached.Entries[cached.Count++] = new NativeComponentLookupEntry
-                {
-                    GroupIndex = cached.Candidates[i],
-                    DataPtr = buffer.GetRawPointer(out _),
-                    Count = count,
-                };
-                cached.GroupList.Add(cached.Candidates[i]);
-            }
-        }
-
-        public void Dispose()
-        {
-            foreach (var lookups in _lookupsByType)
-            {
-                if (lookups == null)
-                {
-                    continue;
-                }
-
-                foreach (var cached in lookups)
-                {
-                    if (cached.Entries != null)
-                    {
-                        UnsafeUtility.FreeTracked(cached.Entries, Allocator.Persistent);
-                        cached.Entries = null;
-                    }
-                }
-            }
-
-            _lookupsByType = new List<LookupEntries>[0];
+#endif
+            return column;
         }
     }
 

@@ -175,16 +175,19 @@ if (write.TryGetIndex(key, out int idx))
 
 ## Disposing
 
-All three types must be manually disposed. Dispose in an `OnRemoved` observer:
+All three types must be manually disposed. Dispose in an [`[OnRemoved]`](../entity-management/entity-events.md) method of a system:
 
 ```csharp
-[ForEachEntity]
-void OnEntityRemoved(in CCollisionPairBuffer buf, in CInventory inv)
+[OnRemoved]
+[ForEachEntity(MatchByComponents = true)]
+static void OnEntityRemoved(in CCollisionPairBuffer buf, in CInventory inv, in NativeWorldAccessor world)
 {
-    buf.Value.Dispose(World);
-    inv.Value.Dispose(World);
+    buf.Value.Dispose(world);
+    inv.Value.Dispose(world);
 }
 ```
+
+A `TrecsArray` disposes with a `WorldAccessor` only, so in an instance method.
 
 Forgetting to dispose leaks the backing storage; Trecs reports leaks at world shutdown in debug/editor builds.
 

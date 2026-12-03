@@ -56,12 +56,11 @@ namespace Trecs.SourceGen.Shared
             {
                 if (e.NeedsHoistedGroups)
                 {
-                    // A group without the component holds nothing for a lookup to reach, and
-                    // neither does an empty one, so they get no entry and no dependency.
+                    // A group without the component holds nothing for a lookup to reach.
                     if (IsLookup(e))
                     {
                         sb.AppendLine(
-                            $"{body}var {EntriesLocal(e)} = {GenPrefix}world.GetLookupEntriesForJob<{e.GenericArgDisplay}>({GenPrefix}world.WorldInfo.GetGroupsWithTagsAndComponents<{e.GenericArgDisplay}>({e.TagSetExpression}));"
+                            $"{body}var {LookupLocal(e)} = {GenPrefix}world.GetLookupForJob<{e.GenericArgDisplay}>({GenPrefix}world.WorldInfo.GetGroupsWithTagsAndComponents<{e.GenericArgDisplay}>({e.TagSetExpression}));"
                         );
                     }
                     else
@@ -84,8 +83,7 @@ namespace Trecs.SourceGen.Shared
             e.Kind == FromWorldFieldKind.NativeComponentLookupRead
             || e.Kind == FromWorldFieldKind.NativeComponentLookupWrite;
 
-        static string EntriesLocal(in FromWorldFieldEmitModel e) =>
-            e.HoistedGroupsLocal + "_entries";
+        static string LookupLocal(in FromWorldFieldEmitModel e) => e.HoistedGroupsLocal + "_lookup";
 
         /// <summary>
         /// The group jobs of one schedule are one job split by group, and a lookup reaches every
@@ -137,28 +135,13 @@ namespace Trecs.SourceGen.Shared
             bool isTracking
         )
         {
-            var rid = $"ResourceId.Component<{e.GenericArgDisplay}>()";
-            bool isRead = e.Kind == FromWorldFieldKind.NativeComponentLookupRead;
-            sb.AppendLine($"{body}foreach (var {GenPrefix}lg in {EntriesLocal(e)}.Groups)");
-            if (isTracking)
-            {
-                var method = isRead ? "TrackJobRead" : "TrackJobWrite";
-                sb.AppendLine(
-                    $"{body}    {GenPrefix}scheduler.{method}({depsOrHandle}, {rid}, {GenPrefix}lg, {GenPrefix}jobName);"
-                );
-                // No group to track it under, and it still has to finish by the phase boundary.
-                sb.AppendLine($"{body}if ({EntriesLocal(e)}.Groups.Count == 0)");
-                sb.AppendLine(
-                    $"{body}    {GenPrefix}scheduler.TrackJob({depsOrHandle}, {GenPrefix}jobName);"
-                );
-            }
-            else
-            {
-                var method = isRead ? "IncludeReadDep" : "IncludeWriteDep";
-                sb.AppendLine(
-                    $"{body}    {depsOrHandle} = {GenPrefix}scheduler.{method}({depsOrHandle}, {rid}, {GenPrefix}lg);"
-                );
-            }
+            string isRead =
+                e.Kind == FromWorldFieldKind.NativeComponentLookupRead ? "true" : "false";
+            sb.AppendLine(
+                isTracking
+                    ? $"{body}{GenPrefix}scheduler.TrackLookup({depsOrHandle}, {LookupLocal(e)}, {isRead}, {GenPrefix}jobName);"
+                    : $"{body}{depsOrHandle} = {GenPrefix}scheduler.IncludeLookupDeps({depsOrHandle}, {LookupLocal(e)}, {isRead});"
+            );
         }
 
         /// <param name="lookups">False inside a group loop: see <see cref="EmitLookupDepRegistration"/>.</param>
@@ -312,9 +295,8 @@ namespace Trecs.SourceGen.Shared
                 lookupLocals.Add(local);
 
                 sb.AppendLine(
-                    $"{body}var {local} = {GenPrefix}world.{createMethod}<{compName}>({e.HoistedGroupsLocal});"
+                    $"{body}var {local} = {GenPrefix}world.{createMethod}<{compName}>({GenPrefix}world.GetLookupForJob<{compName}>({e.HoistedGroupsLocal}));"
                 );
-                sb.AppendLine($"{body}{GenPrefix}scheduler.RegisterPendingDispose({local});");
             }
 
             sb.Append($"{body}{GenPrefix}job.{e.FieldName} = new {e.GenericArgDisplay}(");
@@ -360,24 +342,12 @@ namespace Trecs.SourceGen.Shared
                         break;
                     case FromWorldFieldKind.NativeComponentLookupRead:
                         sb.AppendLine(
-                            $"{body}var {GenPrefix}lookup_{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupReadForJob<{t}>({EntriesLocal(e)});"
-                        );
-                        sb.AppendLine(
-                            $"{body}{GenPrefix}scheduler.RegisterPendingDispose({GenPrefix}lookup_{e.FieldName});"
-                        );
-                        sb.AppendLine(
-                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}lookup_{e.FieldName};"
+                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupReadForJob<{t}>({LookupLocal(e)});"
                         );
                         break;
                     case FromWorldFieldKind.NativeComponentLookupWrite:
                         sb.AppendLine(
-                            $"{body}var {GenPrefix}lookup_{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupWriteForJob<{t}>({EntriesLocal(e)});"
-                        );
-                        sb.AppendLine(
-                            $"{body}{GenPrefix}scheduler.RegisterPendingDispose({GenPrefix}lookup_{e.FieldName});"
-                        );
-                        sb.AppendLine(
-                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}lookup_{e.FieldName};"
+                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupWriteForJob<{t}>({LookupLocal(e)});"
                         );
                         break;
                     case FromWorldFieldKind.NativeFactory:

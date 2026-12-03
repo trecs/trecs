@@ -781,7 +781,7 @@ namespace Trecs.SourceGen.Aspect
                 "[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Advanced)]"
             );
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
-            sb.AppendLine(indentLevel, "public struct NativeFactory : System.IDisposable");
+            sb.AppendLine(indentLevel, "public struct NativeFactory");
             sb.AppendLine(indentLevel, "{");
 
             // Fields — one lookup per component
@@ -834,15 +834,6 @@ namespace Trecs.SourceGen.Aspect
                     $"Trecs.Internal.JobGenSchedulingExtensions.GetBufferForGroupForJob(_lookup{i}, entityIndex.GroupIndex){suffix}"
                 );
             }
-            sb.AppendLine(indentLevel + 1, "}");
-
-            sb.AppendLine();
-
-            // Dispose method
-            sb.AppendLine(indentLevel + 1, "public void Dispose()");
-            sb.AppendLine(indentLevel + 1, "{");
-            for (int i = 0; i < allComponents.Length; i++)
-                sb.AppendLine(indentLevel + 2, $"_lookup{i}.Dispose();");
             sb.AppendLine(indentLevel + 1, "}");
 
             sb.AppendLine(indentLevel, "}");

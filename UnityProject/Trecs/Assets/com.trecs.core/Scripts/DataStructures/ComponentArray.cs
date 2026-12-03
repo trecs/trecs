@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
-using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -16,7 +15,10 @@ namespace Trecs.Internal
         // _values as pointer and length, past the list's safety checks: refreshed on every resize.
         NativeBuffer<TValue> _buffer;
         int _count;
-        int _version;
+
+        // Null in an array outside the world's columns, such as one that stages added entities.
+        ComponentStore _store;
+        int _column;
 
         public ComponentArray(int size)
         {
@@ -32,12 +34,6 @@ namespace Trecs.Internal
         }
 
         public Type ComponentType => typeof(TValue);
-
-        public int Version
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => _version;
-        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public NativeBuffer<TValue> GetValues(out int count)
@@ -152,10 +148,17 @@ namespace Trecs.Internal
             _buffer = NativeBuffer<TValue>.FromNativeList(_values);
         }
 
+        void IComponentArray.Bind(ComponentStore store, int column)
+        {
+            TrecsDebugAssert.That(_store == null, "The array already has a column");
+            _store = store;
+            _column = column;
+            Changed();
+        }
+
         void Changed()
         {
-            _version++;
-            ComponentArrayChanges.Count++;
+            _store?.Table.SetValues(_column, _buffer.Reinterpret<byte>(), _count);
         }
 
         public void Dispose()
@@ -164,6 +167,7 @@ namespace Trecs.Internal
             _buffer = default;
             _count = 0;
             Changed();
+            _store = null;
 
             GC.SuppressFinalize(this);
         }
@@ -193,15 +197,5 @@ namespace Trecs.Internal
             toDic._count = newCount;
             toDic.Changed();
         }
-    }
-
-    /// <summary>
-    /// Counts changes to any component array of any world, so a cache over many arrays can tell
-    /// in one compare that none of them changed. Main thread only, like the changes.
-    /// </summary>
-    [NoAutoStaticsCleanup]
-    internal static class ComponentArrayChanges
-    {
-        internal static int Count;
     }
 }

@@ -158,7 +158,7 @@ namespace Trecs.Internal
             var oldCapacity = header->EntryCapacity;
             var size = GrowBlockSize(oldCapacity, minCapacity);
             var grown = (TrecsDictionaryHeader*)
-                DetachedBlock.Reallocate(slot, handle, log, size, LiveBytes(header));
+                DetachedBlock.Reallocate(slot, handle, log, size, Alignment, LiveBytes(header));
             Relayout(grown, oldCapacity, size);
             return grown;
         }
@@ -345,19 +345,10 @@ namespace Trecs
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            TrecsDebugAssert.That(initialCapacity >= 0, "initialCapacity must be non-negative");
-            var alignment = TrecsDictionaryLayout<TKey, TValue>.Alignment;
-            TrecsAssert.That(
-                alignment <= DetachedBlock.MaxAlignment,
-                "TrecsDictionary entry alignment {0} exceeds {1}",
-                alignment,
-                DetachedBlock.MaxAlignment
-            );
-
-            var size = TrecsDictionaryLayout<TKey, TValue>.BlockSizeFor(initialCapacity);
+            var size = GetBlockSize<TKey, TValue>(initialCapacity);
             var handle = heap.Alloc(
                 size,
-                alignment,
+                TrecsDictionaryLayout<TKey, TValue>.Alignment,
                 TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
                 out var address,
                 callerFile,
@@ -368,6 +359,43 @@ namespace Trecs
                 size
             );
             return new TrecsDictionary<TKey, TValue>(handle);
+        }
+
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public static unsafe TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
+            in NativeWorldAccessor world,
+            int initialCapacity = 0
+        )
+            where TKey : unmanaged, IEquatable<TKey>
+            where TValue : unmanaged
+        {
+            var size = GetBlockSize<TKey, TValue>(initialCapacity);
+            var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
+                size,
+                TrecsDictionaryLayout<TKey, TValue>.Alignment,
+                TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
+                out var address
+            );
+            TrecsDictionaryLayout<TKey, TValue>.SetCapacity(
+                (TrecsDictionaryHeader*)address.ToPointer(),
+                size
+            );
+            return new TrecsDictionary<TKey, TValue>(handle);
+        }
+
+        static int GetBlockSize<TKey, TValue>(int capacity)
+            where TKey : unmanaged, IEquatable<TKey>
+            where TValue : unmanaged
+        {
+            TrecsDebugAssert.That(capacity >= 0, "initialCapacity must be non-negative");
+            var alignment = TrecsDictionaryLayout<TKey, TValue>.Alignment;
+            TrecsAssert.That(
+                alignment <= DetachedBlock.MaxAlignment,
+                "TrecsDictionary entry alignment {0} exceeds {1}",
+                alignment,
+                DetachedBlock.MaxAlignment
+            );
+            return TrecsDictionaryLayout<TKey, TValue>.BlockSizeFor(capacity);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -409,6 +437,14 @@ namespace Trecs
         {
             ResolveSlot(in heap.Resolver, out _);
             heap.Free(Handle);
+        }
+
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        {
+            var resolver = world.ChunkStoreResolver;
+            ResolveSlot(in resolver, out _);
+            resolver.MutableHeap.Free(Handle);
         }
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)

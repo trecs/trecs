@@ -112,45 +112,42 @@ namespace Trecs.Internal
             world.GetComponentWriteForJobScheduling<T>(entityIndex);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static LookupEntries GetLookupEntriesForJob<T>(
+        public static int GetLookupForJob<T>(
             this WorldAccessor world,
             ReadOnlyList<GroupIndex> groups
         )
-            where T : unmanaged, IEntityComponent =>
-            world.GetLookupEntriesForJobScheduling<T>(groups);
+            where T : unmanaged, IEntityComponent => world.JobScheduler.GetLookup<T>(groups);
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
-            this WorldAccessor world,
-            LookupEntries entries
-        )
-            where T : unmanaged, IEntityComponent =>
-            new(entries.Entries, entries.Count, Allocator.None);
-
+        /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
             this WorldAccessor world,
-            ReadOnlyList<GroupIndex> groups
+            int lookup
         )
             where T : unmanaged, IEntityComponent =>
-            world.CreateNativeComponentLookupReadForJob<T>(world.GetLookupEntriesForJob<T>(groups));
+            new(
+                world.JobScheduler.Data.GetLookup(lookup)
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                ,
+                world.JobScheduler.Tracker.AcquireLookupSafety(),
+                NativeComponentLookupRead<T>.StaticSafetyId
+#endif
+            );
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
-            this WorldAccessor world,
-            LookupEntries entries
-        )
-            where T : unmanaged, IEntityComponent =>
-            new(entries.Entries, entries.Count, Allocator.None);
-
+        /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
             this WorldAccessor world,
-            ReadOnlyList<GroupIndex> groups
+            int lookup
         )
             where T : unmanaged, IEntityComponent =>
-            world.CreateNativeComponentLookupWriteForJob<T>(
-                world.GetLookupEntriesForJob<T>(groups)
+            new(
+                world.JobScheduler.Data.GetLookup(lookup)
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                ,
+                world.JobScheduler.Tracker.AcquireLookupSafety(),
+                NativeComponentLookupWrite<T>.StaticSafetyId
+#endif
             );
 
         // ── NativeFactory helpers (buffer extraction from lookups) ──

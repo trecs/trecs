@@ -527,8 +527,7 @@ public class IncrementalCacheTests
     {
         // FromWorldFieldKind.NativeComponentLookupWrite — cross-group hoisted
         // write lookup. Exercises the NeedsHoistedGroups path, the per-group
-        // dep tracking loop, and the CreateNativeComponentLookupWriteForJob +
-        // RegisterPendingDispose emission.
+        // dep tracking loop, and the CreateNativeComponentLookupWriteForJob emission.
         const string source = """
             namespace Sample
             {

@@ -70,7 +70,7 @@ Useful when the tag set is not known until runtime, or when reusing the same job
 public NativeComponentLookupRead<Health> Healths;
 ```
 
-A lookup finds an entity's group by a linear scan over its groups, and it adds a job dependency for each group. Keep a tag when the component is on more groups than the job reads.
+A lookup adds a job dependency for each group with entities. Keep a tag when the component is on more groups than the job reads.
 
 Fields that do not require tags (`NativeSetRead`, `NativeSetCommandBuffer`, `NativeWorldAccessor`) are populated automatically and never generate schedule parameters.
 
@@ -137,35 +137,10 @@ highlightedWrite.Clear();   // Order-insensitive: wins over any Add/Remove in th
 
 ## Deferred iteration counts
 
-When the number of iterations is only known to a job scheduled earlier in the same frame — a container sized from a count a preceding job produced — declare `Unity.Jobs.IJobParallelForDefer` on the job struct. The generator stops adding a job interface of its own (yours is the interface) and emits schedule overloads that take the count indirectly instead of as an `int`:
+When only a job scheduled earlier in the same frame knows the number of iterations, as with a container sized from a count that a preceding job produced, pass the count indirectly. Every custom parallel job has these overloads:
 
 ```csharp
-[BurstCompile]
-partial struct BroadphaseJob : IJobParallelForDefer
-{
-    // Filled with unique handles by an earlier job: its length is not known when this one is scheduled.
-    [ReadOnly] public NativeList<EntityHandle> Bodies;
-
-    // Each index writes only its own entity's state, so the parallel-for range check is
-    // not the right check here.
-    [NativeDisableParallelForRestriction]
-    [FromWorld(Tag = typeof(GameTags.Body))]
-    NativeComponentLookupWrite<CollisionState> _states;
-
-    [FromWorld] NativeWorldAccessor _world;
-
-    public void Execute(int index)
-    {
-        var entityIndex = Bodies[index].ToIndex(_world);
-        ref var state = ref _states[entityIndex];
-        state.Overlaps = 0;
-    }
-}
-```
-
-Both `[FromWorld]` fields are populated by the generated overload, exactly as on the non-deferred path — scheduling through Unity's `IJobParallelForDeferExtensions` instead leaves them at `default` and the scheduler unaware of the write (TRECS070).
-
-```csharp
+// bodies: filled by an earlier job, so its length is not known yet.
 var job = new BroadphaseJob { Bodies = bodies };
 
 // NativeList form — count is the list's length when the job starts
@@ -181,7 +156,7 @@ Two differences from the non-deferred path:
 - **The batch size is required, not optional.** Elsewhere it defaults to `JobsUtil.ChooseBatchSize(count)`, which needs a count nobody has yet.
 - **The `int*` overload is only emitted when the consuming assembly allows unsafe code.** The `NativeList` overload is always emitted.
 
-`IJobParallelForDefer` is rejected on a `[ForEachEntity]` job (TRECS072) — an iteration job's count comes from the query the generator resolves at schedule time, so there is nothing to defer.
+A `[ForEachEntity]` job has none: its count comes from the query.
 
 ## External job tracking
 

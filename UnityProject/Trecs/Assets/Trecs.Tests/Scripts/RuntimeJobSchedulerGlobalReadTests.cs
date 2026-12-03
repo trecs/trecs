@@ -16,7 +16,7 @@ namespace Trecs.Tests
         [Test]
         public void GlobalReader_GatesWriters_ExceptExemptPairs()
         {
-            var scheduler = new RuntimeJobScheduler();
+            using var scheduler = new RuntimeJobScheduler();
             var resource = ResourceId.Component<TestInt>();
             var copied = GroupIndex.FromIndex(0);
             var exempt = GroupIndex.FromIndex(1);

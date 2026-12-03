@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using Trecs.Collections;
 
@@ -8,6 +9,7 @@ namespace Trecs.Internal
     public sealed class EventsManager : IDisposable
     {
         readonly TrecsLog _log;
+        readonly List<IDisposable> _worldSubscriptions = new();
 
         readonly SimpleSubject _deserializeStartedEvent = new();
         readonly SimpleSubject _deserializeCompletedEvent = new();
@@ -138,8 +140,21 @@ namespace Trecs.Internal
             _submissionCompletedEvent.Invoke();
         }
 
+        /// <summary>Disposes the subscription with the world.</summary>
+        internal void KeepForWorld(IDisposable subscription)
+        {
+            _worldSubscriptions.Add(subscription);
+        }
+
         public void Dispose()
         {
+            foreach (var subscription in _worldSubscriptions)
+            {
+                subscription.Dispose();
+            }
+
+            _worldSubscriptions.Clear();
+
             if (_log.IsWarningEnabled())
             {
                 if (_deserializeStartedEvent.NumObservers > 0)

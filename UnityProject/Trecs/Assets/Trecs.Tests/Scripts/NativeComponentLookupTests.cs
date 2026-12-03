@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using Trecs.Internal;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using NAssert = NUnit.Framework.Assert;
 
@@ -10,6 +9,19 @@ namespace Trecs.Tests
     [TestFixture]
     public class NativeComponentLookupTests
     {
+        static NativeComponentLookupRead<TestInt> CreateLookupRead(WorldAccessor a, TagSet tags) =>
+            a.CreateNativeComponentLookupReadForJob<TestInt>(
+                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+            );
+
+        static NativeComponentLookupWrite<TestInt> CreateLookupWrite(
+            WorldAccessor a,
+            TagSet tags
+        ) =>
+            a.CreateNativeComponentLookupWriteForJob<TestInt>(
+                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+            );
+
         #region Read Lookup — Single GroupIndex
 
         [Test]
@@ -26,10 +38,7 @@ namespace Trecs.Tests
             }
             a.Submit();
 
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             NAssert.IsTrue(lookup.IsCreated);
 
@@ -41,61 +50,26 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region Job Lookup — Shared Entries
-
         [Test]
-        public void JobLookup_RebuildsAfterStructuralChange_SkipsEmptyGroups()
+        public void Lookup_SeesEntitiesThatCameAfterIt()
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var groups = a.WorldInfo.GetGroupsWithTagsAndComponents<TestInt>(TestTags.Alpha);
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-
-            NAssert.AreEqual(0, a.GetLookupEntriesForJob<TestInt>(groups).Groups.Count);
-
-            a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 10 }).AssertComplete();
-            a.Submit();
-
-            NAssert.AreEqual(1, a.GetLookupEntriesForJob<TestInt>(groups).Groups.Count);
-            using (var lookup = a.CreateNativeComponentLookupReadForJob<TestInt>(groups))
-            {
-                NAssert.AreEqual(10, lookup[new EntityIndex(0, group)].Value);
-            }
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
+            NAssert.IsFalse(lookup.Exists(new EntityIndex(0, group)));
 
             // Enough to move the buffer.
-            for (int i = 0; i < 1000; i++)
+            for (int i = 0; i <= 1000; i++)
             {
                 a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = i }).AssertComplete();
             }
             a.Submit();
 
-            using var moved = a.CreateNativeComponentLookupReadForJob<TestInt>(groups);
-            NAssert.AreEqual(10, moved[new EntityIndex(0, group)].Value);
-            NAssert.AreEqual(999, moved[new EntityIndex(1000, group)].Value);
+            NAssert.AreEqual(1000, lookup[new EntityIndex(1000, group)].Value);
+            NAssert.IsFalse(lookup.Exists(new EntityIndex(1001, group)));
+            NAssert.IsFalse(lookup.Exists(default));
         }
-
-        #endregion
-
-        #region Dispose
-
-        [Test]
-        public void EmptyLookup_ReleasesSafetyHandleOnDispose()
-        {
-            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
-            var lookup = env.Accessor.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
-            NAssert.IsFalse(lookup.IsCreated, "no entities gives no entries");
-
-            lookup.Dispose();
-
-            NAssert.Throws<System.ObjectDisposedException>(() =>
-                AtomicSafetyHandle.CheckExistsAndThrow(lookup.SafetyHandle)
-            );
-        }
-
-        #endregion
 
         #region Read Lookup — Multiple Groups
 
@@ -119,10 +93,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Lookup by Gamma tag — matches both state groups
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TagSet.FromTags(TestTags.Gamma),
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TagSet.FromTags(TestTags.Gamma));
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
             var groupB = a.WorldInfo.GetSingleGroupWithTags(partitionB);
@@ -146,10 +117,7 @@ namespace Trecs.Tests
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
-            using var lookup = a.CreateNativeComponentLookupWrite<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupWrite(a, TestTags.Alpha);
 
             lookup[new EntityIndex(0, group)] = new TestInt { Value = 99 };
 
@@ -170,10 +138,7 @@ namespace Trecs.Tests
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 42 }).AssertComplete();
             a.Submit();
 
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             bool found = lookup.TryGet(new EntityIndex(0, group), out var value);
@@ -199,10 +164,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Lookup only covers Alpha group
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             var betaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Beta);
             bool found = lookup.TryGet(new EntityIndex(0, betaGroup), out _);
@@ -223,10 +185,7 @@ namespace Trecs.Tests
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 1 }).AssertComplete();
             a.Submit();
 
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             NAssert.IsTrue(lookup.Exists(new EntityIndex(0, group)));
@@ -248,10 +207,7 @@ namespace Trecs.Tests
                 .AssertComplete();
             a.Submit();
 
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             var betaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Beta);
             NAssert.IsFalse(lookup.Exists(new EntityIndex(0, betaGroup)));
@@ -278,10 +234,7 @@ namespace Trecs.Tests
             a.RemoveEntity(handle);
             a.Submit();
 
-            using var lookup = a.CreateNativeComponentLookupRead<TestInt>(
-                TestTags.Alpha,
-                Allocator.TempJob
-            );
+            var lookup = CreateLookupRead(a, TestTags.Alpha);
 
             NAssert.IsTrue(lookup.IsCreated);
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);

@@ -383,7 +383,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor CustomJobMissingExecuteMethod = new(
             id: "TRECS076",
             title: "Custom non-iteration job missing Execute method",
-            messageFormat: "Custom job '{0}' has [FromWorld] fields but no parameterless 'void Execute()' method. Add 'void Execute() {{ ... }}' so the generator can wrap it as an IJob.",
+            messageFormat: "Custom job '{0}' has [FromWorld] fields but no parameterless 'void Execute()' method. Add 'void Execute() {{ ... }}' so the generator can schedule it.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -401,7 +401,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor CustomJobExecuteMustBePublic = new(
             id: "TRECS078",
             title: "Custom job's Execute method must be public",
-            messageFormat: "Custom job '{0}'.Execute must be declared 'public' so it directly satisfies the IJob/IJobFor interface (the generator no longer emits a visibility shim)",
+            messageFormat: "Custom job '{0}'.Execute must be declared 'public' so it directly satisfies the job interface that the generator adds",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -431,15 +431,6 @@ namespace Trecs.SourceGen
             messageFormat: "Job '{0}' has Trecs typed fields ({1}) — use the generated ScheduleParallel(WorldAccessor, ...) overload (iteration job) or Schedule(WorldAccessor, ...) overload (custom job) instead of Unity's '{2}' extension to ensure proper dependency tracking",
             category: TrecsCategory,
             DiagnosticSeverity.Warning,
-            isEnabledByDefault: true
-        );
-
-        public static readonly DiagnosticDescriptor DeferredCountOnIterationJob = new(
-            id: "TRECS072",
-            title: "IJobParallelForDefer is not supported on a [ForEachEntity] job",
-            messageFormat: "Job '{0}' implements IJobParallelForDefer but its Execute is decorated with [ForEachEntity]. An iteration job's count comes from the query the generator resolves at schedule time, so there is nothing to defer. Drop IJobParallelForDefer, or drop [ForEachEntity] and take the index yourself with 'public void Execute(int)'.",
-            category: TrecsCategory,
-            DiagnosticSeverity.Error,
             isEnabledByDefault: true
         );
 
@@ -495,8 +486,8 @@ namespace Trecs.SourceGen
 
         public static readonly DiagnosticDescriptor FromWorldMatchByComponentsNotSupported = new(
             id: "TRECS085",
-            title: "[FromWorld] MatchByComponents applies only to a lookup without tags",
-            messageFormat: "[FromWorld] field '{0}' sets MatchByComponents. It applies only to NativeComponentLookupRead/Write, and not together with Tag/Tags.",
+            title: "[FromWorld] field sets MatchByComponents, but has tags or is not a lookup",
+            messageFormat: "[FromWorld] field '{0}' sets MatchByComponents, but it has Tag/Tags or is not a NativeComponentLookupRead/Write",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -686,6 +677,15 @@ namespace Trecs.SourceGen
             title: "[FromGlobalEntity] could not resolve TrecsTags.Globals",
             messageFormat: "[FromGlobalEntity] on '{0}' could not resolve the built-in TrecsTags.Globals tag type. "
                 + "Ensure the assembly references com.trecs.core.",
+            category: TrecsCategory,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true
+        );
+
+        public static readonly DiagnosticDescriptor InvalidEntityCallback = new(
+            id: "TRECS132",
+            title: "[OnAdded] or [OnRemoved] method has no [ForEachEntity], cannot register on its own, or has a query or parameter that only a job supports",
+            messageFormat: "Entity callback '{0}' {1}",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true

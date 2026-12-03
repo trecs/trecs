@@ -57,6 +57,10 @@ namespace Trecs.Internal
             UnsafeUtility.MemClear(_data, (long)_length * UnsafeUtility.SizeOf<T>());
         }
 
+        /// <summary>The same items as another type. Its length still counts the items of this one.</summary>
+        internal NativeBuffer<TOther> Reinterpret<TOther>()
+            where TOther : unmanaged => new((TOther*)_data, _length);
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public T* GetRawPointer(out int length)
         {

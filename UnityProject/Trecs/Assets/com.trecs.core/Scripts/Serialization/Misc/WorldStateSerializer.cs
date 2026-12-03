@@ -135,6 +135,10 @@ namespace Trecs
 
         void DeserializeStateImpl(ISerializationReader reader)
         {
+            TrecsDebugAssert.That(
+                !_world.SystemRunner.JobScheduler.HasOutstandingJobs,
+                "State loads while jobs that use it may run"
+            );
             var eventsManager = _world.GetEventsManager();
 
             using (TrecsProfiling.Start("Triggering OnEcsDeserializeStarted listeners"))

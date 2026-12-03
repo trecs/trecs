@@ -81,7 +81,7 @@ namespace Trecs.SourceGen
 
             if (!IterationAttributeRouting.HasEntityFilter(methodSymbol))
                 return null;
-            if (IterationAttributeRouting.HasWrapAsJobAttribute(methodSymbol))
+            if (IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol))
                 return null;
             if (!IterationAttributeRouting.RoutesToAspectGenerator(methodSymbol))
                 return null;
@@ -118,6 +118,28 @@ namespace Trecs.SourceGen
                 validation = ForEachAspectValidation.Empty;
             }
 
+            var callback = EntityCallbackModel.Find(methodSymbol);
+            var callbackError = isValid
+                ? callback?.FindError(
+                    methodSymbol,
+                    hasCriteria: validation.HasAttributeTags || validation.MatchByComponents,
+                    hasSets: validation.HasSet,
+                    hasPassThrough: validation.CustomParameters.Length > 0
+                )
+                : null;
+            if (callbackError != null)
+            {
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        DiagnosticDescriptors.InvalidEntityCallback,
+                        methodDecl.Identifier.GetLocation(),
+                        methodName,
+                        callbackError
+                    )
+                );
+                isValid = false;
+            }
+
             var containingTypes = SymbolAnalyzer
                 .GetContainingTypeChainInfo(classSymbol)
                 .ToEquatableArray();
@@ -133,6 +155,7 @@ namespace Trecs.SourceGen
                     $"{methodName}_ForEachEntityAspect"
                 ),
                 ContainingTypes: containingTypes,
+                Callback: callback,
                 IsValid: isValid,
                 Validation: validation,
                 Diagnostics: diagnostics.ToEquatableArray()
@@ -229,12 +252,7 @@ namespace Trecs.SourceGen
                                     model.ClassName,
                                     (classBuilder) =>
                                     {
-                                        GenerateSingleOverload(
-                                            classBuilder,
-                                            model.MethodName,
-                                            v,
-                                            model.Visibility
-                                        );
+                                        GenerateSingleOverload(classBuilder, model);
                                     },
                                     indent
                                 )
@@ -246,11 +264,12 @@ namespace Trecs.SourceGen
 
         private static void GenerateSingleOverload(
             OptimizedStringBuilder sb,
-            string methodName,
-            ForEachAspectValidation v,
-            string visibility
+            ForEachAspectModel model
         )
         {
+            var v = model.Validation;
+            string methodName = model.MethodName;
+            string visibility = model.Visibility;
             string customArgsDecStr = "";
             string customArgsCallStr = "";
 
@@ -277,8 +296,11 @@ namespace Trecs.SourceGen
             bool hasSets = v.HasSet;
             bool hasAnyAttributeCriteria = hasSets || v.HasAttributeTags || v.MatchByComponents;
 
+            // A callback only gets the range overload.
+            bool isCallback = model.Callback != null;
+
             // (1) Convenience overload — only when the attribute supplies at least one criterion.
-            if (hasAnyAttributeCriteria)
+            if (hasAnyAttributeCriteria && !isCallback)
             {
                 GenerateConvenienceOverload(
                     sb,
@@ -291,19 +313,34 @@ namespace Trecs.SourceGen
             }
 
             // (2) Public dense entry — only when the attribute imposes no Set/Sets.
-            if (!hasSets)
+            if (!hasSets && !isCallback)
             {
                 GenerateQueryBuilderEntry(sb, methodName, v, customArgsDecStr, visibility);
             }
 
             // (3) Public sparse entry — only when the attribute has no set baked in.
-            if (!hasSets)
+            if (!hasSets && !isCallback)
             {
                 GenerateSparseQueryBuilderEntry(sb, methodName, v, customArgsDecStr, visibility);
             }
 
             // (4) Range overload for event handlers — always emitted.
             GenerateRangeOverload(sb, methodName, v, customArgsDecStr, visibility);
+
+            // (5) Registration as a callback.
+            if (model.Callback is { } callback)
+            {
+                var lines = callback.GetRegisterLines(
+                    methodName,
+                    "",
+                    customArgsDecStr,
+                    v.AttributeCriteriaChainFull,
+                    $"(group, range) => {methodName}(group, range, world{customArgsCallStr})"
+                );
+                foreach (var line in lines)
+                    sb.AppendLine(2, line);
+                sb.AppendLine();
+            }
         }
 
         private static void GenerateConvenienceOverload(
@@ -1117,6 +1154,7 @@ namespace Trecs.SourceGen
         string Visibility,
         string HintFileName,
         EquatableArray<ContainingTypeInfo> ContainingTypes,
+        EntityCallbackModel? Callback,
         bool IsValid,
         ForEachAspectValidation Validation,
         EquatableArray<DiagnosticInfo> Diagnostics

@@ -99,28 +99,6 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
     }
 
     [Test]
-    public void TRECS072_DeferredCountOnIterationJob()
-    {
-        // IJobParallelForDefer defers a count the generator would otherwise resolve from
-        // the query itself — the two ways of deciding the iteration count contradict.
-        const string source = """
-            namespace Sample
-            {
-                public partial struct CPos : Trecs.IEntityComponent { public float X; }
-                public struct MoverTag : Trecs.ITag { }
-
-                public partial struct BadJob : Unity.Jobs.IJobParallelForDefer
-                {
-                    [Trecs.ForEachEntity(Tag = typeof(MoverTag))]
-                    public void Execute(ref CPos pos) { }
-                }
-            }
-            """;
-
-        AssertDiagnostic(source, "TRECS072");
-    }
-
-    [Test]
     public void TRECS071_UnsupportedFromWorldFieldType()
     {
         // [FromWorld] expects one of the documented Native* container types — a

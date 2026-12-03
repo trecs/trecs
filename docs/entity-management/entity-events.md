@@ -2,6 +2,49 @@
 
 Entity events let a service react to structural changes — entities added, removed, or moved between partitions. Observer callbacks fire during [submission](structural-changes.md#when-submission-happens), after the queued change has been applied.
 
+## Callbacks in a system
+
+Put `[OnAdded]` or `[OnRemoved]` on a `[ForEachEntity]` method of a system. The method then runs once for each entity of the event that matches its criteria:
+
+```csharp
+public partial class FishSystem : ISystem
+{
+    [OnAdded]
+    [ForEachEntity(typeof(FrenzyTags.Fish))]
+    static void OnFishAdded(in Position position, ref SpawnPoint spawnPoint) =>
+        spawnPoint.Value = position.Value;
+
+    [OnRemoved]
+    [ForEachEntity(typeof(FrenzyTags.Fish))]
+    static void OnFishRemoved(in TargetMeal targetMeal, in NativeWorldAccessor world)
+    {
+        if (targetMeal.Value.Exists(world))
+            targetMeal.Value.Remove(world);
+    }
+
+    public void Execute() { }
+}
+```
+
+A **static** method runs in Burst. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `NativeWorldAccessor`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
+
+An **instance** method runs in C#, with access to the fields of the system.
+
+A method can have both attributes. `Priority` sets the order, as [below](#priorities).
+
+The system registers its callbacks after `OnReady`, for as long as the world lives. To register one yourself, set `AutoRegister = false` and call the generated `Register[Method]`. It takes the `[PassThroughArgument]` parameters of the method, and returns a subscription that unregisters on dispose:
+
+```csharp
+[OnRemoved(AutoRegister = false)]
+[ForEachEntity(typeof(FrenzyTags.Fish))]
+static void OnFishRemoved(in Position position, [PassThroughArgument] in NativeList<float3> deaths) =>
+    deaths.Add(position.Value);
+
+partial void OnReady() => RegisterOnFishRemoved(World, _deaths);
+```
+
+Outside a system, and for `OnMoved`, subscribe by hand, as follows.
+
 ## Anatomy of a subscription
 
 Build a subscription in three parts: pick the **scope** (which entities to watch), the **event** (add / remove / move), and a **handler**:
@@ -34,36 +77,7 @@ A scope picks which entities the subscription watches:
 
 ### Handlers
 
-The recommended pattern is to use a `[ForEachEntity]` method as the event handler. In a system, subscribe in `OnReady` and dispose in `OnShutdown`:
-
-```csharp
-public partial class FishDeathSystem : ISystem
-{
-    IDisposable _onFishRemoved;
-
-    partial void OnReady()
-    {
-        _onFishRemoved = World.Events
-            .EntitiesWithTags<FrenzyTags.Fish>()
-            .OnRemoved(OnFishRemoved);
-    }
-
-    partial void OnShutdown() => _onFishRemoved?.Dispose();
-
-    [ForEachEntity]
-    void OnFishRemoved(in TargetMeal targetMeal)
-    {
-        if (targetMeal.Value.Exists(World))
-            targetMeal.Value.Remove(World);
-    }
-
-    public void Execute() { }
-}
-```
-
-See [OnReady](../core/systems.md#onready-hook) and [OnShutdown](../core/systems.md#onshutdown-hook) for system lifecycle details.
-
-The same pattern works outside systems — any class that has access to a `WorldAccessor` can subscribe. Use a `DisposeCollection` when managing multiple subscriptions:
+A `[ForEachEntity]` method can be the handler. Any class that has access to a `WorldAccessor` can subscribe. Use a `DisposeCollection` when managing multiple subscriptions:
 
 ```csharp
 public partial class RemoveCleanupHandler : IDisposable

@@ -38,6 +38,7 @@ namespace Trecs
         readonly string _createdAtFile;
         readonly int _createdAtLine;
         readonly EcsHeapAllocator _heapAllocator;
+        readonly JobPlanCache _jobPlans = new();
         NativeHeapResolver _chunkStoreResolver;
 
         internal IAccessRecorder AccessRecorder;
@@ -905,7 +906,10 @@ namespace Trecs
         /// resolution) are available from any context.
         /// </para>
         /// </summary>
-        public NativeWorldAccessor ToNative()
+        public NativeWorldAccessor ToNative() =>
+            _structuralOps.GetNativeWorldAccessor(Id, CanMutateSimulation, GetNativeTick());
+
+        NativeWorldTickInfo GetNativeTick()
         {
             var phase = GetPhaseDefault();
             float dt;
@@ -940,14 +944,12 @@ namespace Trecs
                     ? _systemRunner.VariableFrame
                     : _systemRunner.FixedFrame;
 
-            var tickInfo = new NativeWorldTickInfo(
+            return new NativeWorldTickInfo(
                 deltaTime: dt,
                 elapsedTime: et,
                 frame: frame,
                 fixedFrame: _systemRunner.FixedFrame
             );
-
-            return _structuralOps.GetNativeWorldAccessor(Id, CanMutateSimulation, tickInfo);
         }
 
         /// <summary>
@@ -1300,6 +1302,53 @@ namespace Trecs
 #endif
         }
 
+        internal JobPlanCache JobPlans => _jobPlans;
+
+        // The role rules hold for the life of the accessor, so a plan checks them once.
+        internal int GetColumnForJobPlan<T>(GroupIndex group, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            var slot = _world.ComponentSlots.Get<T>(group);
+            if (isWrite)
+            {
+                AssertCanWriteComponent<T>(slot);
+            }
+            else
+            {
+                AssertCanReadComponent<T>(slot);
+            }
+
+            return _world.ComponentSlots.GetColumn<T>(group);
+        }
+
+        internal void PrepareSchedule(JobPlanHandle plan)
+        {
+            AssertIsCurrentlyExecutingAccessor();
+            SetTick(plan);
+        }
+
+        internal void PrepareCallback(JobPlanHandle plan)
+        {
+            // Jobs run only at world dispose: a submission completes them first.
+            if (JobScheduler.HasOutstandingJobs)
+            {
+                JobScheduler.CompleteAllOutstanding();
+            }
+
+            SetTick(plan);
+        }
+
+        void SetTick(JobPlanHandle plan)
+        {
+            if (plan.World >= 0)
+            {
+                JobScheduler.Data.Worlds.ElementAt(plan.World).SetTick(GetNativeTick());
+            }
+        }
+
+        internal void KeepForWorld(System.IDisposable subscription) =>
+            _eventsManager.KeepForWorld(subscription);
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void SyncAndRecord<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
@@ -1468,77 +1517,7 @@ namespace Trecs
 
         internal NativeEntityHandleBuffer GetEntityHandleBufferForJobScheduling(GroupIndex group)
         {
-            var handleMap = GetEntityHandleMap();
-            var groupList = handleMap._entityIndexToReferenceMap[group.Index];
-            if (!groupList.IsCreated)
-                return default;
-            unsafe
-            {
-                return new NativeEntityHandleBuffer(
-                    new NativeBuffer<int>(groupList.Ptr, groupList.Length),
-                    NativeBuffer<EntityHandleMapElement>.FromNativeList(handleMap._entityHandleMap)
-                );
-            }
-        }
-
-        internal NativeComponentLookupRead<T> CreateNativeComponentLookupRead<T>(
-            TagSet tags,
-            Allocator allocator
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            return CreateNativeComponentLookupRead<T>(
-                _worldInfo.GetGroupsWithTags(tags),
-                allocator
-            );
-        }
-
-        internal unsafe NativeComponentLookupRead<T> CreateNativeComponentLookupRead<T>(
-            ReadOnlyList<GroupIndex> groups,
-            Allocator allocator
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            _entitiesDb.BuildNativeComponentLookupEntries<T>(
-                groups,
-                allocator,
-                out var entries,
-                out var count
-            );
-            return new NativeComponentLookupRead<T>(entries, count, allocator);
-        }
-
-        internal NativeComponentLookupWrite<T> CreateNativeComponentLookupWrite<T>(
-            TagSet tags,
-            Allocator allocator
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            return CreateNativeComponentLookupWrite<T>(
-                _worldInfo.GetGroupsWithTags(tags),
-                allocator
-            );
-        }
-
-        internal unsafe NativeComponentLookupWrite<T> CreateNativeComponentLookupWrite<T>(
-            ReadOnlyList<GroupIndex> groups,
-            Allocator allocator
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            _entitiesDb.BuildNativeComponentLookupEntries<T>(
-                groups,
-                allocator,
-                out var entries,
-                out var count
-            );
-            return new NativeComponentLookupWrite<T>(entries, count, allocator);
-        }
-
-        internal LookupEntries GetLookupEntriesForJobScheduling<T>(ReadOnlyList<GroupIndex> groups)
-            where T : unmanaged, IEntityComponent
-        {
-            return _world.ComponentSlots.GetLookupEntries<T>(groups);
+            return JobScheduler.Data.GetHandleBuffer(group);
         }
 
         /// <summary>

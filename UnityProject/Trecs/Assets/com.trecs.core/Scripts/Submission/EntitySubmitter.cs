@@ -429,10 +429,6 @@ namespace Trecs.Internal
                 group,
                 _groupedEntityToAdd,
                 componentsToBuild
-#if DEBUG
-                ,
-                descriptorName
-#endif
             );
 
             // Defer SetEntityHandle to submission time when the actual DB index is known.

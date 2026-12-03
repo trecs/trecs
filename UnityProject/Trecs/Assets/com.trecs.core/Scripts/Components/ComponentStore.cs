@@ -19,11 +19,15 @@ namespace Trecs.Internal
         // lookup on the hot path.
         readonly IterableDictionary<TypeId, IComponentArray>[] _groupEntityComponentsDB;
 
+        // The job scheduler's.
+        ComponentTable _table;
+
         bool _configurationFrozen;
 
-        public ComponentStore(TrecsLog log, int groupCount)
+        internal ComponentStore(TrecsLog log, int groupCount, ComponentTable table)
         {
             _log = log;
+            _table = table;
             _groupEntityComponentsDB = new IterableDictionary<TypeId, IComponentArray>[groupCount];
             for (int i = 0; i < groupCount; i++)
             {
@@ -33,6 +37,8 @@ namespace Trecs.Internal
 
         public IterableDictionary<TypeId, IComponentArray>[] GroupEntityComponentsDB =>
             _groupEntityComponentsDB;
+
+        internal ref ComponentTable Table => ref _table;
 
         public bool ConfigurationFrozen => _configurationFrozen;
 
@@ -72,6 +78,7 @@ namespace Trecs.Internal
             {
                 toEntitiesDictionary = fromDictionary.Create();
                 groupPerComponentType.Add(typeId, toEntitiesDictionary);
+                Bind(groupId, typeId, toEntitiesDictionary);
             }
 
             return toEntitiesDictionary;
@@ -98,10 +105,12 @@ namespace Trecs.Internal
                 var entityComponentBuilder = entityComponentsToBuild[index];
                 var entityComponentType = entityComponentBuilder.TypeId;
 
-                var components = group.GetOrAdd(
-                    entityComponentType,
-                    () => entityComponentBuilder.CreateDictionary(size)
-                );
+                if (!group.TryGetValue(entityComponentType, out var components))
+                {
+                    components = entityComponentBuilder.CreateDictionary(size);
+                    group.Add(entityComponentType, components);
+                    Bind(groupId, entityComponentType, components);
+                }
 
                 entityComponentBuilder.Preallocate(components, size);
             }
@@ -111,6 +120,18 @@ namespace Trecs.Internal
                 groupId,
                 numberOfEntityComponents
             );
+        }
+
+        void Bind(GroupIndex group, TypeId typeId, IComponentArray array)
+        {
+            int column = _table.Find(ComponentTypeIndex.Of(typeId), group);
+            TrecsAssert.That(
+                column != ComponentTable.NoColumn,
+                "The template of group {0} lacks component {1}",
+                group,
+                array.ComponentType
+            );
+            array.Bind(this, column);
         }
 
         public void Dispose()

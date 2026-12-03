@@ -377,7 +377,13 @@ namespace Trecs
 
             var eventsManager = new EventsManager(log);
 
-            var componentStore = new ComponentStore(log, worldInfo.AllGroups.Count);
+            var jobScheduler = new RuntimeJobScheduler(worldInfo);
+
+            var componentStore = new ComponentStore(
+                log,
+                worldInfo.AllGroups.Count,
+                jobScheduler.Data.Table
+            );
             var setStore = new SetStore(worldInfo.AllGroups.Count);
 
             foreach (var entitySet in _sets)
@@ -392,7 +398,7 @@ namespace Trecs
                 worldInfo.AllGroups.Count
             );
 
-            var jobScheduler = new RuntimeJobScheduler();
+            jobScheduler.SetHandles(entityQuerier.GetEntityHandleMap());
 
             var submitter = new EntitySubmitter(
                 log,

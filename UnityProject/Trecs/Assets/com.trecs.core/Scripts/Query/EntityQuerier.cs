@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs.Internal
 {
@@ -46,12 +44,20 @@ namespace Trecs.Internal
         internal void SetRemovalExtendedCount(GroupIndex group, int originalCount)
         {
             _removalExtendedCounts[group.Index] = originalCount;
+            _componentStore.Table.BeginRemoved(group, originalCount);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void ClearRemovalExtendedCounts()
         {
-            Array.Clear(_removalExtendedCounts, 0, _removalExtendedCounts.Length);
+            for (int g = 0; g < _removalExtendedCounts.Length; g++)
+            {
+                if (_removalExtendedCounts[g] != 0)
+                {
+                    _removalExtendedCounts[g] = 0;
+                    _componentStore.Table.EndRemoved(GroupIndex.FromIndex(g));
+                }
+            }
         }
 
         // ── Entity ID resolution ────────────────────────────────────────
@@ -266,82 +272,6 @@ namespace Trecs.Internal
             where T : unmanaged, IEntityComponent
         {
             return TryGetEntity<T>(entityIndex.Index, entityIndex.GroupIndex, out value);
-        }
-
-        // ── NativeComponentLookup builders ────────────────────────
-
-        /// <summary>
-        /// Allocate and populate the raw <see cref="NativeComponentLookupEntry"/> array that
-        /// backs a <see cref="Trecs.NativeComponentLookupRead{T}"/> /
-        /// <see cref="Trecs.NativeComponentLookupWrite{T}"/>. One entry per group that
-        /// (a) matches the lookup's set and (b) actually contains entities with
-        /// component <typeparamref name="T"/>. Allocated via <c>MallocTracked</c> so the
-        /// allocation participates in Unity's leak detector; freed by the lookup's
-        /// <c>Dispose</c> via <c>FreeTracked</c>.
-        /// </summary>
-        internal unsafe void BuildNativeComponentLookupEntries<T>(
-            ReadOnlyList<GroupIndex> groups,
-            Allocator allocator,
-            out NativeComponentLookupEntry* entries,
-            out int count
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            // First pass: count groups that actually contribute an entry. Saves us
-            // from over-allocating when most candidate groups are empty.
-            int matchingCount = 0;
-            foreach (var group in groups)
-            {
-                if (
-                    SafeQueryEntityDictionary<T>(group, out var typeSafeDictionary)
-                    && typeSafeDictionary.Count > 0
-                )
-                {
-                    matchingCount++;
-                }
-            }
-
-            if (matchingCount == 0)
-            {
-                entries = null;
-                count = 0;
-                return;
-            }
-
-            var byteSize = (long)matchingCount * UnsafeUtility.SizeOf<NativeComponentLookupEntry>();
-            entries = (NativeComponentLookupEntry*)
-                UnsafeUtility.MallocTracked(
-                    byteSize,
-                    UnsafeUtility.AlignOf<NativeComponentLookupEntry>(),
-                    allocator,
-                    callstacksToSkip: 1
-                );
-
-            int writeIdx = 0;
-            foreach (var group in groups)
-            {
-                if (
-                    SafeQueryEntityDictionary<T>(group, out var typeSafeDictionary)
-                    && typeSafeDictionary.Count > 0
-                )
-                {
-                    // Grab the raw pointer directly from the underlying ComponentArray.
-                    // The walker never traverses through this pointer (it's behind
-                    // [NativeDisableUnsafePtrRestriction] on the lookup struct), so we
-                    // bypass the ComponentArray's NativeList atomic safety handle entirely.
-                    var componentArray = (IComponentArray<T>)typeSafeDictionary;
-                    var buffer = componentArray.GetValues(out var entryCount);
-                    entries[writeIdx] = new NativeComponentLookupEntry
-                    {
-                        GroupIndex = group,
-                        DataPtr = buffer.GetRawPointer(out _),
-                        Count = entryCount,
-                    };
-                    writeIdx++;
-                }
-            }
-
-            count = writeIdx;
         }
 
         // ── Sets ────────────────────────────────────────────────────────

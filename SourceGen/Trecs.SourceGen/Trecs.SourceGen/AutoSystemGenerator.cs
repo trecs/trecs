@@ -206,6 +206,7 @@ namespace Trecs.SourceGen
             // Find all iteration methods in the class
             var hasWrapAsJobMethodNamedExecute = false;
             var iterationMethods = new List<IterationMethodInfo>();
+            var autoRegistered = new List<string>();
 
             foreach (var methodDecl in classDec.Members.OfType<MethodDeclarationSyntax>())
             {
@@ -213,12 +214,29 @@ namespace Trecs.SourceGen
                 if (methodSymbol == null)
                     continue;
 
+                var callback = EntityCallbackModel.Find(methodSymbol);
+                if (callback != null && !IterationAttributeRouting.HasEntityFilter(methodSymbol))
+                {
+                    diagnostics.Add(
+                        DiagnosticInfo.Create(
+                            DiagnosticDescriptors.InvalidEntityCallback,
+                            methodDecl.Identifier.GetLocation(),
+                            methodDecl.Identifier.Text,
+                            "needs a [ForEachEntity]"
+                        )
+                    );
+                    isValid = false;
+                }
+
+                if (callback is { IsAutoRegistered: true })
+                    autoRegistered.Add(methodDecl.Identifier.Text);
+
                 var iterationType = GetIterationType(methodSymbol);
                 if (iterationType == null)
                     continue;
 
-                // [WrapAsJob] methods are claimed by AutoJobGenerator, not by us.
-                if (IterationAttributeRouting.HasWrapAsJobAttribute(methodSymbol))
+                // Claimed by AutoJobGenerator, not by us.
+                if (IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol))
                 {
                     if (methodDecl.Identifier.Text == "Execute")
                         hasWrapAsJobMethodNamedExecute = true;
@@ -257,7 +275,9 @@ namespace Trecs.SourceGen
                     semanticModel,
                     iterationType.Value
                 );
-                bool hasAnyAttributeCriteria = HasAnyAttributeCriteria(methodSymbol);
+                // A callback runs for the entities of an event only.
+                bool hasAnyAttributeCriteria =
+                    callback == null && HasAnyAttributeCriteria(methodSymbol);
 
                 // Custom params not allowed on methods named Execute
                 if (customParams.Count > 0 && methodName == "Execute")
@@ -335,6 +355,7 @@ namespace Trecs.SourceGen
             {
                 autoSystemInfo = new AutoSystemInfo(
                     IterationMethods: iterationMethods.ToEquatableArray(),
+                    AutoRegisteredCallbacks: autoRegistered.ToEquatableArray(),
                     HasUserDefinedExecute: hasUserDefinedExecute,
                     HasIterationMethodNamedExecute: hasIterationMethodNamedExecute,
                     UserDefinedMethodSignatures: userDefinedMethodSignatures.ToEquatableArray()
@@ -573,7 +594,7 @@ namespace Trecs.SourceGen
                         );
                         builder.AppendLine(1, "{");
 
-                        GenerateInitialize(builder);
+                        GenerateInitialize(builder, model.Info);
                         GenerateWrappers(builder, model.Info);
 
                         // GenerateExecute intentionally removed — systems must define their own Execute
@@ -584,7 +605,7 @@ namespace Trecs.SourceGen
                 .ToString();
         }
 
-        private static void GenerateInitialize(OptimizedStringBuilder sb)
+        private static void GenerateInitialize(OptimizedStringBuilder sb, AutoSystemInfo info)
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "WorldAccessor __world;");
@@ -608,6 +629,8 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Ready()");
             sb.AppendLine(2, "{");
             sb.AppendLine(3, "OnReady();");
+            foreach (var method in info.AutoRegisteredCallbacks)
+                sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}(__world);");
             sb.AppendLine(2, "}");
             sb.AppendLine();
             sb.AppendLine(2, "partial void OnShutdown();");
@@ -731,6 +754,7 @@ namespace Trecs.SourceGen
 
     internal sealed record AutoSystemInfo(
         EquatableArray<IterationMethodInfo> IterationMethods,
+        EquatableArray<string> AutoRegisteredCallbacks,
         bool HasUserDefinedExecute,
         bool HasIterationMethodNamedExecute,
         EquatableArray<string> UserDefinedMethodSignatures
@@ -738,6 +762,7 @@ namespace Trecs.SourceGen
     {
         public static readonly AutoSystemInfo Empty = new(
             EquatableArray<IterationMethodInfo>.Empty,
+            EquatableArray<string>.Empty,
             HasUserDefinedExecute: false,
             HasIterationMethodNamedExecute: false,
             UserDefinedMethodSignatures: EquatableArray<string>.Empty

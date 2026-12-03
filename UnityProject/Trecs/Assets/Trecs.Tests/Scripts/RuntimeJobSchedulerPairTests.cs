@@ -16,7 +16,7 @@ namespace Trecs.Tests
         [Test]
         public void Pair_OrdersWritersAndReaders_UntilThePhaseBoundary()
         {
-            var scheduler = new RuntimeJobScheduler();
+            using var scheduler = new RuntimeJobScheduler();
 
             // Past the first row of groups: the row grows.
             var group = GroupIndex.FromIndex(300);

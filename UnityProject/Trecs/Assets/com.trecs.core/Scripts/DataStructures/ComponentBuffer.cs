@@ -34,6 +34,21 @@ namespace Trecs
         // Public for cross-assembly source-gen access. Hidden from IntelliSense via
         // [EditorBrowsable(Never)].
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
+        internal static int StaticSafetyId
+        {
+            get
+            {
+                if (s_staticSafetyId.Data == 0)
+                {
+                    s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
+                        NativeComponentBufferRead<T>
+                    >();
+                }
+
+                return s_staticSafetyId.Data;
+            }
+        }
+
         [EditorBrowsable(EditorBrowsableState.Never)]
         public NativeComponentBufferRead(NativeBuffer<T> nb, AtomicSafetyHandle safety)
         {
@@ -105,6 +120,32 @@ namespace Trecs
 #endif
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
+        internal static int StaticSafetyId
+        {
+            get
+            {
+                if (s_staticSafetyId.Data == 0)
+                {
+                    s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
+                        NativeComponentBufferWrite<T>
+                    >();
+                }
+
+                return s_staticSafetyId.Data;
+            }
+        }
+
+        internal NativeComponentBufferWrite(
+            NativeBuffer<T> nb,
+            AtomicSafetyHandle safety,
+            int staticSafetyId
+        )
+        {
+            _nb = nb;
+            m_Safety = safety;
+            AtomicSafetyHandle.SetStaticSafetyId(ref m_Safety, staticSafetyId);
+        }
+
         [EditorBrowsable(EditorBrowsableState.Never)]
         public NativeComponentBufferWrite(NativeBuffer<T> nb, AtomicSafetyHandle safety)
         {

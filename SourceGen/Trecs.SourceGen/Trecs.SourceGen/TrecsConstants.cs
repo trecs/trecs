@@ -23,6 +23,8 @@ namespace Trecs.SourceGen
         public const string GlobalIndex = "GlobalIndexAttribute";
         public const string PassThroughArgument = "PassThroughArgumentAttribute";
         public const string WrapAsJob = "WrapAsJobAttribute";
+        public const string OnAdded = "OnAddedAttribute";
+        public const string OnRemoved = "OnRemovedAttribute";
         public const string SourceGenSettings = "TrecsSourceGenSettingsAttribute";
     }
 

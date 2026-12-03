@@ -568,8 +568,8 @@ namespace Trecs
             _systemEnableState.Dispose();
             _heapAllocator.Dispose();
 
-            _componentSlots.Dispose();
             _entitySubmitter.Dispose();
+            _systemRunner.JobScheduler.Dispose();
 
             _structuralOps.MarkDisposed();
 
