@@ -6,7 +6,7 @@ namespace Trecs
     /// Constrains a system to execute after the specified systems within the same update phase.
     /// The system scheduler topologically sorts systems using these constraints; cycles cause an assertion failure.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true)]
     public sealed class ExecuteAfterAttribute : Attribute
     {
         public ExecuteAfterAttribute(params Type[] systems)
@@ -21,7 +21,7 @@ namespace Trecs
     /// Constrains a system to execute before the specified systems within the same update phase.
     /// The system scheduler topologically sorts systems using these constraints; cycles cause an assertion failure.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true)]
     public sealed class ExecuteBeforeAttribute : Attribute
     {
         public ExecuteBeforeAttribute(params Type[] systems)
@@ -36,7 +36,7 @@ namespace Trecs
     /// Assigns a system to a specific <see cref="SystemPhase"/>. Without this attribute, systems
     /// default to <see cref="SystemPhase.Fixed"/>.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false)]
     public sealed class ExecuteInAttribute : Attribute
     {
         public ExecuteInAttribute(SystemPhase phase)
@@ -51,7 +51,7 @@ namespace Trecs
     /// Sets a numeric priority for tie-breaking when topological ordering is ambiguous.
     /// Higher values execute later within the same update phase. Default priority is 0.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false)]
     public sealed class ExecutePriorityAttribute : Attribute
     {
         public ExecutePriorityAttribute(int priority)
@@ -66,7 +66,7 @@ namespace Trecs
     /// Allows multiple instances of the same system type to be registered in a single world.
     /// Without this attribute, adding a duplicate system type causes an error.
     /// </summary>
-    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false)]
     public sealed class AllowMultipleAttribute : Attribute { }
 
     /// <summary>

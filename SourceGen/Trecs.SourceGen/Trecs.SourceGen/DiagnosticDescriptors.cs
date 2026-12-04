@@ -691,6 +691,15 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
+        public static readonly DiagnosticDescriptor InvalidStructSystem = new(
+            id: "TRECS133",
+            title: "A system that is a struct has something that only a class supports",
+            messageFormat: "System '{0}' is a struct, and {1}",
+            category: TrecsCategory,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true
+        );
+
         public static readonly DiagnosticDescriptor GlobalIndexParamMustBeInt = new(
             id: "TRECS117",
             title: "[GlobalIndex] parameter must be int",

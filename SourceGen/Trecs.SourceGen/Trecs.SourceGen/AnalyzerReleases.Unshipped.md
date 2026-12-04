@@ -7,6 +7,7 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 TRECS085 | Trecs | Error | [FromWorld] field sets MatchByComponents, but has tags or is not a lookup
 TRECS132 | Trecs | Error | [OnAdded] or [OnRemoved] method has no [ForEachEntity], cannot register on its own, or has a query or parameter that only a job supports
+TRECS133 | Trecs | Error | A system that is a struct has something that only a class supports
 
 ### Removed Rules
 

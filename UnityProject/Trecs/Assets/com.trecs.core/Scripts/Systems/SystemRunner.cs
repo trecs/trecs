@@ -746,17 +746,27 @@ namespace Trecs.Internal
             // _currentlyExecutingAccessorId field comment. Variable-cadence
             // phases don't have determinism guarantees that service-class
             // accessors could break, so we leave the tracker at 0 for them.
+            // A system that is a struct has its accessor behind a GC handle.
+            var accessor = systemInfo.Accessor ?? ((ISystemInternal)systemInfo.System).World;
             bool trackAccessor = systemInfo.Phase == SystemPhase.Fixed;
             if (trackAccessor)
             {
-                _currentlyExecutingAccessorId = ((ISystemInternal)systemInfo.System).World.Id;
+                _currentlyExecutingAccessorId = accessor.Id;
             }
 
             try
             {
                 using (systemInfo.ExecuteMarker.Auto())
                 {
-                    ((ISystem)systemInfo.System).Execute();
+                    if (systemInfo.System is IStructSystem structSystem)
+                    {
+                        accessor.UpdateSystemWorld();
+                        structSystem.ExecuteInBurst();
+                    }
+                    else
+                    {
+                        systemInfo.System.Execute();
+                    }
                 }
 
                 long now = Stopwatch.GetTimestamp();

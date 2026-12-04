@@ -35,120 +35,96 @@ namespace Trecs.SourceGen.Shared
                 FromWorldFieldKind.NativeComponentLookupWrite => "LookupWrite",
                 FromWorldFieldKind.NativeEntityHandleBuffer => "Handles",
                 FromWorldFieldKind.GroupIndex => "Group",
-                FromWorldFieldKind.NativeWorldAccessor => "World",
+                FromWorldFieldKind.NativeWorldAccessor => "NativeWorld",
                 _ => null,
             };
 
-        // ─── Iteration jobs ─────────────────────────────────────────────────────
+        // ─── Schedule overloads ─────────────────────────────────────────────────
 
-        /// <summary>The overload for the query of the job's own attributes.</summary>
-        internal static void EmitWorldOverload(
+        /// <summary>Of a job that iterates entities.</summary>
+        /// <param name="tagParams">Their declarations, each with a comma before it.</param>
+        internal static void EmitIterationOverloads(
             StringBuilder sb,
             in JobModel model,
             string ind,
-            string signature
+            string tagParams,
+            bool hasOwnQuery
         )
         {
-            var tagParams = GetTagParams(model);
-            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine($"{ind}{signature}");
-            sb.AppendLine($"{ind}{{");
-            string body = ind + "    ";
-            if (HasDefaultTags(tagParams))
+            const string scheduleParams =
+                ", JobHandle extraDeps = default, int innerloopBatchCount = 0";
+            const string schedule = "ScheduleGroups(ref {0}, innerloopBatchCount, extraDeps)";
+            const string run = "RunGroups(ref {0})";
+            var tags = GetRequestTags(GetTagParams(model));
+            if (hasOwnQuery)
             {
-                body = EmitDefaultCondition(sb, body, tagParams);
-                EmitDefaultPlan(
-                    sb,
-                    body,
-                    model,
-                    tagParams,
-                    $"world.Query(){model.AttributeCriteriaChain}.Groups()"
+                Emit(
+                    "JobHandle ScheduleParallel(SystemWorld world",
+                    scheduleParams,
+                    schedule,
+                    "world"
                 );
-                EmitScheduleGroups(sb, body, "world");
-                body = EndDefaultCondition(sb, ind, tagParams);
-                if (tagParams.Count == 0)
-                {
-                    sb.AppendLine($"{ind}}}");
-                    return;
-                }
+                Emit("void Run(SystemWorld world", "", run, "world");
             }
 
-            var args = new List<string> { "world.Query()" };
-            args.AddRange(tagParams.Select(p => p.ScheduleParamName));
-            args.Add("extraDeps");
-            args.Add("innerloopBatchCount");
-            sb.AppendLine($"{body}return ScheduleParallel({string.Join(", ", args)});");
-            sb.AppendLine($"{ind}}}");
+            var query = $"query{model.AttributeCriteriaChain}";
+            Emit("JobHandle ScheduleParallel(SystemQuery query", scheduleParams, schedule, query);
+            Emit("void Run(SystemQuery query", "", run, query);
+
+            void Emit(string signature, string moreParams, string call, string target)
+            {
+                EmitOverload(
+                    sb,
+                    ind,
+                    $"{signature}{tagParams}{moreParams})",
+                    earlyOut: null,
+                    $"new JobScheduleRequest({target}, {tags}).{string.Format(call, GenPrefix + "job")}"
+                );
+            }
         }
 
-        /// <summary>The body of the overload for a query of the caller.</summary>
-        internal static void EmitQueryBody(StringBuilder sb, in JobModel model, string ind)
-        {
-            string body = ind + "    ";
-            sb.AppendLine($"{ind}{{");
-            sb.AppendLine($"{body}var {GenPrefix}builder = builder{model.AttributeCriteriaChain};");
-            sb.AppendLine(
-                $"{body}TrecsDebugAssert.That({GenPrefix}builder.HasAnyCriteria, \"{model.StructName}.ScheduleParallel requires query criteria — pass a builder with at least one tag or component constraint, or specify Tags/MatchByComponents on the [EntityFilter] attribute.\");"
-            );
-            sb.AppendLine($"{body}var {GenPrefix}world = {GenPrefix}builder.World;");
-            sb.AppendLine($"{body}var {GenPrefix}groups = {GenPrefix}builder.Groups();");
-            EmitVariantPlan(sb, body, model, $"{GenPrefix}world", $"{GenPrefix}groups");
-            EmitScheduleGroups(sb, body, $"{GenPrefix}world");
-            sb.AppendLine($"{ind}}}");
-        }
-
-        static void EmitScheduleGroups(StringBuilder sb, string body, string world)
-        {
-            sb.AppendLine($"{body}var {GenPrefix}job = this;");
-            sb.AppendLine(
-                $"{body}return {GenPrefix}plan.ScheduleGroups({world}, ref {GenPrefix}job, innerloopBatchCount, extraDeps);"
-            );
-        }
-
-        // ─── Custom jobs ────────────────────────────────────────────────────────
-
-        /// <param name="scheduleCall">The method of the plan, up to the job argument.</param>
-        /// <param name="scheduleArgs">What goes between the job and the dependency.</param>
-        internal static void EmitCustomBody(
+        /// <summary>Of a job that does not iterate entities.</summary>
+        /// <param name="earlyOut">A whole statement.</param>
+        /// <param name="call">The method of the request, from its name, with {0} for the job.</param>
+        internal static void EmitCustomOverload(
             StringBuilder sb,
             in JobModel model,
             string ind,
-            string? earlyOutCondition,
-            string scheduleMethod,
-            string scheduleArgs
+            string signature,
+            string? earlyOut,
+            string call
+        ) =>
+            EmitOverload(
+                sb,
+                ind,
+                signature,
+                earlyOut,
+                $"new JobScheduleRequest(world, {GetRequestTags(GetTagParams(model))}).{string.Format(call, GenPrefix + "job")}"
+            );
+
+        static void EmitOverload(
+            StringBuilder sb,
+            string ind,
+            string signature,
+            string? earlyOut,
+            string call
         )
         {
-            var tagParams = GetTagParams(model);
             string body = ind + "    ";
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}public {signature}");
             sb.AppendLine($"{ind}{{");
-            if (earlyOutCondition != null)
+            if (earlyOut != null)
             {
-                sb.AppendLine($"{body}if ({earlyOutCondition}) return extraDeps;");
+                sb.AppendLine($"{body}{earlyOut}");
             }
 
-            sb.AppendLine($"{body}JobPlanHandle {GenPrefix}plan;");
             sb.AppendLine($"{body}var {GenPrefix}job = this;");
-            var call =
-                $"return {GenPrefix}plan.{scheduleMethod}(world, ref {GenPrefix}job, {scheduleArgs}extraDeps);";
-            if (HasDefaultTags(tagParams))
-            {
-                body = EmitDefaultCondition(sb, body, tagParams);
-                EmitDefaultPlan(sb, body, model, tagParams, groups: null, isDeclared: true);
-                sb.AppendLine($"{body}{call}");
-                body = EndDefaultCondition(sb, ind, tagParams);
-                if (tagParams.Count == 0)
-                {
-                    sb.AppendLine($"{ind}}}");
-                    return;
-                }
-            }
-
-            EmitVariantPlan(sb, body, model, "world", groups: null, isDeclared: true);
-            sb.AppendLine($"{body}{call}");
+            var result = signature.Contains("JobHandle Schedule") ? "return " : "";
+            sb.AppendLine($"{body}{result}{call};");
             sb.AppendLine($"{ind}}}");
+            sb.AppendLine();
         }
-
-        // ─── Plan lookup ────────────────────────────────────────────────────────
 
         static List<FromWorldFieldEmitModel> GetTagParams(in JobModel model) =>
             model
@@ -157,214 +133,83 @@ namespace Trecs.SourceGen.Shared
                 .OrderBy(f => f.IsOptionalParam)
                 .ToList();
 
-        static bool HasDefaultTags(List<FromWorldFieldEmitModel> tagParams) =>
-            tagParams.All(p => p.IsOptionalParam);
-
-        static string EmitDefaultCondition(
-            StringBuilder sb,
-            string body,
-            List<FromWorldFieldEmitModel> tagParams
-        )
+        static string GetRequestTags(List<FromWorldFieldEmitModel> tagParams)
         {
             if (tagParams.Count == 0)
             {
-                return body;
+                return "default";
             }
 
-            var conditions = tagParams.Select(p => $"{p.ScheduleParamName} == null");
-            sb.AppendLine($"{body}if ({string.Join(" && ", conditions)})");
-            sb.AppendLine($"{body}{{");
-            return body + "    ";
+            var tags = tagParams.Select(p =>
+                p.IsOptionalParam
+                    ? $"{p.ScheduleParamName}.GetValueOrDefault()"
+                    : p.ScheduleParamName
+            );
+            return $"new Unity.Collections.FixedList64Bytes<TagSet> {{ {string.Join(", ", tags)} }}";
         }
 
-        static string EndDefaultCondition(
-            StringBuilder sb,
-            string ind,
-            List<FromWorldFieldEmitModel> tagParams
-        )
-        {
-            string body = ind + "    ";
-            if (tagParams.Count > 0)
-            {
-                sb.AppendLine($"{body}}}");
-            }
+        // ─── Fields of the plan ─────────────────────────────────────────────────
 
-            return body;
-        }
-
-        static void EmitDefaultPlan(
-            StringBuilder sb,
-            string body,
-            in JobModel model,
-            List<FromWorldFieldEmitModel> tagParams,
-            string? groups,
-            bool isDeclared = false
-        )
-        {
-            var declaration = isDeclared ? "" : "var ";
-            sb.AppendLine(
-                $"{body}{declaration}{GenPrefix}plan = world.GetJobPlan<{model.StructName}>();"
-            );
-            sb.AppendLine($"{body}if (!{GenPrefix}plan.IsCreated)");
-            sb.AppendLine($"{body}{{");
-            EmitCreatePlanCall(
-                sb,
-                body + "    ",
-                "world",
-                groups,
-                tagParams.Select(p => p.InlineTagSetExpression)
-            );
-            sb.AppendLine($"{body}    world.SetJobPlan<{model.StructName}>({GenPrefix}plan);");
-            sb.AppendLine($"{body}}}");
-        }
-
-        static void EmitVariantPlan(
-            StringBuilder sb,
-            string body,
-            in JobModel model,
-            string world,
-            string? groups,
-            bool isDeclared = false
-        )
-        {
-            var tagParams = GetTagParams(model);
-            foreach (var p in tagParams)
-            {
-                if (p.IsOptionalParam)
-                {
-                    sb.AppendLine(
-                        $"{body}var {p.TagSetExpression} = {p.ScheduleParamName} == null ? {p.InlineTagSetExpression} : {p.InlineTagSetExpression}.CombineWith({p.ScheduleParamName}.Value);"
-                    );
-                }
-            }
-
-            var tags = string.Join(", ", tagParams.Select(p => p.TagSetExpression));
-            var span = tagParams.Count == 0 ? "default" : $"stackalloc TagSet[] {{ {tags} }}";
-            sb.AppendLine($"{body}System.ReadOnlySpan<TagSet> {GenPrefix}tagKey = {span};");
-
-            var declaration = isDeclared ? "" : "var ";
-            var key = $"{groups ?? "default"}, {GenPrefix}tagKey";
-            sb.AppendLine(
-                $"{body}{declaration}{GenPrefix}plan = {world}.GetJobPlan<{model.StructName}>({key});"
-            );
-            sb.AppendLine($"{body}if (!{GenPrefix}plan.IsCreated)");
-            sb.AppendLine($"{body}{{");
-            EmitCreatePlanCall(
-                sb,
-                body + "    ",
-                world,
-                groups,
-                tagParams.Select(p => p.TagSetExpression)
-            );
-            sb.AppendLine(
-                $"{body}    {world}.SetJobPlan<{model.StructName}>({key}, {GenPrefix}plan);"
-            );
-            sb.AppendLine($"{body}}}");
-        }
-
-        static void EmitCreatePlanCall(
-            StringBuilder sb,
-            string body,
-            string world,
-            string? groups,
-            IEnumerable<string> tags
-        )
-        {
-            var args = new List<string> { world };
-            if (groups != null)
-            {
-                args.Add(groups);
-            }
-
-            args.AddRange(tags);
-            sb.AppendLine(
-                $"{body}{GenPrefix}plan = {JobFieldPrefix}CreatePlan({string.Join(", ", args)});"
-            );
-        }
-
-        // ─── Plan creation ──────────────────────────────────────────────────────
-
-        internal static void EmitCreatePlan(
-            StringBuilder sb,
-            in JobModel model,
-            string ind,
-            string buildMethod
-        )
+        internal static void EmitAddFields(StringBuilder sb, in JobModel model, string ind)
         {
             bool isIteration = model.Kind is JobIterationKind.Aspect or JobIterationKind.Components;
-            EmitCreatePlan(
-                sb,
-                ind,
-                model.StructName,
-                isIteration,
-                GetTagParams(model),
-                isIteration
-                    ? GetIterationFills(
+            var tagParams = GetTagParams(model);
+            var fills = new List<string>();
+            if (isIteration)
+            {
+                var crit = model.IterationCriteria;
+                if (crit.HasTags || crit.MatchByComponents)
+                {
+                    fills.Add($"Iterate(plan.World.Query(){model.AttributeCriteriaChain})");
+                }
+
+                fills.AddRange(
+                    GetIterationFills(
                         model.IterationBuffers,
                         model.NeedsGroupField,
                         model.NeedsGlobalIndexOffset,
                         model.NeedsEntityHandleBuffer
                     )
-                    : new List<string>(),
-                model.FromWorldFields,
-                model.FromSingleEntityFields.Select(f =>
-                    GetSingleFill(f.FieldName, f.IsRef, f.TagTypeDisplays)
-                ),
-                $"{buildMethod}<{model.StructName}>"
-            );
-        }
-
-        /// <param name="tagParams">What the schedule call passes tags for.</param>
-        /// <param name="iterationFills">Calls on the plan builder, as are the single fills.</param>
-        internal static void EmitCreatePlan(
-            StringBuilder sb,
-            string ind,
-            string jobType,
-            bool isIteration,
-            IEnumerable<FromWorldFieldEmitModel> tagParams,
-            IEnumerable<string> iterationFills,
-            IEnumerable<FromWorldFieldEmitModel> worldFields,
-            IEnumerable<string> singleFills,
-            string buildMethod
-        )
-        {
-            var parameters = new List<string> { "WorldAccessor world" };
-            if (isIteration)
-            {
-                parameters.Add(
-                    $"global::Trecs.Collections.ReadOnlyList<GroupIndex> {GenPrefix}groups"
                 );
             }
 
-            parameters.AddRange(tagParams.Select(p => $"TagSet {p.TagSetExpression}"));
-
-            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine(
-                $"{ind}internal static JobPlanHandle {JobFieldPrefix}CreatePlan({string.Join(", ", parameters)})"
-            );
-            sb.AppendLine($"{ind}{{");
-            string body = ind + "    ";
-            sb.AppendLine($"{body}{jobType} {GenPrefix}job = default;");
-            var groupsArg = isIteration ? $", {GenPrefix}groups" : "";
-            sb.AppendLine(
-                $"{body}var {GenPrefix}plan = JobPlanBuilder.Create(world, \"{jobType}\"{groupsArg});"
-            );
-
-            var worldFills = worldFields.Select(f =>
-                GetFill(
-                    GetMethod(f.Kind)!,
-                    f.FieldName,
-                    f.HasScheduleParam ? f.TagSetExpression : f.InlineTagSetExpression
+            fills.AddRange(GetWorldFills(model.FromWorldFields, tagParams));
+            fills.AddRange(
+                model.FromSingleEntityFields.Select(f =>
+                    GetSingleFill(f.FieldName, f.IsRef, f.TagTypeDisplays)
                 )
             );
-            foreach (var fill in iterationFills.Concat(worldFills).Concat(singleFills))
+            EmitAddFields(sb, ind, fills);
+        }
+
+        /// <param name="fills">Calls on the plan builder.</param>
+        internal static void EmitAddFields(StringBuilder sb, string ind, IEnumerable<string> fills)
+        {
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}void IPlannedFields.AddFields(JobPlanBuilder plan)");
+            sb.AppendLine($"{ind}{{");
+            foreach (var fill in fills)
             {
-                sb.AppendLine($"{body}{GenPrefix}plan.{fill};");
+                sb.AppendLine($"{ind}    plan.{fill};");
             }
 
-            sb.AppendLine($"{body}return {GenPrefix}plan.{buildMethod}();");
             sb.AppendLine($"{ind}}}");
         }
+
+        internal static IEnumerable<string> GetWorldFills(
+            IEnumerable<FromWorldFieldEmitModel> fields,
+            List<FromWorldFieldEmitModel> tagParams
+        ) =>
+            fields.Select(f =>
+            {
+                int parameter = tagParams.FindIndex(p => p.FieldName == f.FieldName);
+                var tags =
+                    parameter < 0 ? f.InlineTagSetExpression
+                    : f.InlineTagSetExpression.Length > 0
+                        ? $"plan.Tags({parameter}, {f.InlineTagSetExpression})"
+                    : $"plan.Tags({parameter})";
+                return GetFill(GetMethod(f.Kind)!, f.FieldName, tags);
+            });
 
         internal static List<string> GetIterationFills(
             IReadOnlyList<(string TypeDisplay, bool ReadOnly)> buffers,
@@ -403,7 +248,7 @@ namespace Trecs.SourceGen.Shared
         internal static string GetFill(string method, string field, string tags = "")
         {
             var tagsArg = tags.Length > 0 ? $", {tags}" : "";
-            return $"{method}(ref {GenPrefix}job, ref {GenPrefix}job.{field}{tagsArg})";
+            return $"{method}(ref this, ref this.{field}{tagsArg})";
         }
     }
 }

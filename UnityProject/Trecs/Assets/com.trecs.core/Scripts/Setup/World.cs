@@ -679,17 +679,19 @@ namespace Trecs
 
         void InitializeSystemAccessors()
         {
-#if DEBUG
-            var seen = new HashSet<ISystem>();
-#endif
-            foreach (var system in _systems)
+            for (int i = 0; i < _systems.Count; i++)
             {
+                var system = _systems[i];
 #if DEBUG
-                TrecsDebugAssert.That(
-                    seen.Add(system),
-                    "System {0} was added multiple times to the world",
-                    system.GetType()
-                );
+                // By reference: two systems that are structs can be equal.
+                for (int j = 0; j < i; j++)
+                {
+                    TrecsDebugAssert.That(
+                        !ReferenceEquals(_systems[j], system),
+                        "System {0} was added multiple times to the world",
+                        system.GetType()
+                    );
+                }
 #endif
 
                 var systemInternal = (ISystemInternal)system;

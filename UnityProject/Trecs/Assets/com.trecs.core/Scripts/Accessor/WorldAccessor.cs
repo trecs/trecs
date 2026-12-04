@@ -38,7 +38,9 @@ namespace Trecs
         readonly string _createdAtFile;
         readonly int _createdAtLine;
         readonly EcsHeapAllocator _heapAllocator;
-        readonly JobPlanCache _jobPlans = new();
+
+        // Into the worlds of the scheduler. -1: not among them yet.
+        int _systemWorld = -1;
         NativeHeapResolver _chunkStoreResolver;
 
         internal IAccessRecorder AccessRecorder;
@@ -1118,7 +1120,10 @@ namespace Trecs
 
         [Conditional("DEBUG")]
         void AssertCanWriteComponent<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent
+            where T : unmanaged, IEntityComponent => AssertCanWriteComponent(slot, typeof(T));
+
+        [Conditional("DEBUG")]
+        void AssertCanWriteComponent(ComponentSlot slot, System.Type component)
         {
             var template = slot.Template;
             var dec = slot.Declaration;
@@ -1133,7 +1138,7 @@ namespace Trecs
             TrecsDebugAssert.That(
                 !dec.IsConstant,
                 "Cannot write [Constant] component {0} (context {1}). Constant components are immutable after entity creation — set them via the EntityInitializer at AddEntity time instead.",
-                typeof(T),
+                component,
                 DebugName
             );
 
@@ -1145,7 +1150,7 @@ namespace Trecs
             TrecsDebugAssert.That(
                 !dec.IsInput,
                 "Cannot write [Input] component {0} from {1}-role accessor {2}. Input components are externally driven — values must be supplied via World.AddInput<T>(...) inside an [ExecuteIn(SystemPhase.Input)] system so that recording / playback can replay them deterministically.",
-                typeof(T),
+                component,
                 _role,
                 DebugName
             );
@@ -1155,7 +1160,7 @@ namespace Trecs
                 TrecsDebugAssert.That(
                     !slot.IsVariableUpdateOnly,
                     "Cannot write [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components are render-rate state and can only be touched by Variable-role / Input-system / Unrestricted-role accessors.",
-                    typeof(T),
+                    component,
                     DebugName,
                     template.DebugName,
                     template.VariableUpdateOnly ? " — template-level VUO" : ""
@@ -1166,7 +1171,7 @@ namespace Trecs
                 TrecsDebugAssert.That(
                     slot.IsVariableUpdateOnly,
                     "Cannot write component {0} from {1}-role accessor {2}. Components written outside the Fixed role must be declared [VariableUpdateOnly] on the field or template — they are otherwise treated as simulation state and writing them at render cadence breaks determinism for snapshots and replay.",
-                    typeof(T),
+                    component,
                     _role,
                     DebugName
                 );
@@ -1214,7 +1219,10 @@ namespace Trecs
 
         [Conditional("DEBUG")]
         void AssertCanReadComponent<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent
+            where T : unmanaged, IEntityComponent => AssertCanReadComponent(slot, typeof(T));
+
+        [Conditional("DEBUG")]
+        void AssertCanReadComponent(ComponentSlot slot, System.Type component)
         {
             if (!IsFixed || slot.Declaration == null)
             {
@@ -1225,7 +1233,7 @@ namespace Trecs
             TrecsDebugAssert.That(
                 !slot.IsVariableUpdateOnly,
                 "Cannot read [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components carry non-deterministic render-rate state, so reading them from Fixed would let that non-determinism leak into the simulation.",
-                typeof(T),
+                component,
                 DebugName,
                 template.DebugName,
                 template.VariableUpdateOnly ? " — template-level VUO" : ""
@@ -1302,7 +1310,50 @@ namespace Trecs
 #endif
         }
 
-        internal JobPlanCache JobPlans => _jobPlans;
+        internal SystemWorld ToSystemWorld()
+        {
+            AssertIsCurrentlyExecutingAccessor();
+            return UpdateSystemWorld();
+        }
+
+        /// <summary>With the time of now.</summary>
+        internal SystemWorld UpdateSystemWorld()
+        {
+            if (_systemWorld < 0)
+            {
+                _systemWorld = JobScheduler.Calls.AddWorld(this);
+            }
+
+            JobScheduler.Data.Worlds.ElementAt(_systemWorld).SetTick(GetNativeTick());
+            return new SystemWorld(JobScheduler, _systemWorld);
+        }
+
+        // The role rules hold for the life of the accessor, so the caller keeps the column.
+        internal int GetGlobalColumn(TypeId component, bool isWrite)
+        {
+            TrecsAssert.That(
+                TypeIdReverseLookup.TryGetTypeFromId(component, out var type),
+                "The global entity lacks a component: no template declares it"
+            );
+            var group = _worldInfo.GlobalGroup;
+            var slot = _world.ComponentSlots.Get(component, group);
+            if (isWrite)
+            {
+                AssertCanWriteComponent(slot, type);
+            }
+            else
+            {
+                AssertCanReadComponent(slot, type);
+            }
+
+            int column = JobScheduler.Data.Table.Find(ComponentTypeIndex.Of(component), group);
+            TrecsAssert.That(
+                column != ComponentTable.NoColumn,
+                "The global entity has no component {0}",
+                type
+            );
+            return column;
+        }
 
         // The role rules hold for the life of the accessor, so a plan checks them once.
         internal int GetColumnForJobPlan<T>(GroupIndex group, bool isWrite)
@@ -1319,31 +1370,6 @@ namespace Trecs
             }
 
             return _world.ComponentSlots.GetColumn<T>(group);
-        }
-
-        internal void PrepareSchedule(JobPlanHandle plan)
-        {
-            AssertIsCurrentlyExecutingAccessor();
-            SetTick(plan);
-        }
-
-        internal void PrepareCallback(JobPlanHandle plan)
-        {
-            // Jobs run only at world dispose: a submission completes them first.
-            if (JobScheduler.HasOutstandingJobs)
-            {
-                JobScheduler.CompleteAllOutstanding();
-            }
-
-            SetTick(plan);
-        }
-
-        void SetTick(JobPlanHandle plan)
-        {
-            if (plan.World >= 0)
-            {
-                JobScheduler.Data.Worlds.ElementAt(plan.World).SetTick(GetNativeTick());
-            }
         }
 
         internal void KeepForWorld(System.IDisposable subscription) =>

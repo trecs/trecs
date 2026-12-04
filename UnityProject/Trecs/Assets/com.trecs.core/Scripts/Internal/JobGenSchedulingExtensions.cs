@@ -64,7 +64,7 @@ namespace Trecs.Internal
     /// requiring <c>[InternalsVisibleTo]</c> friend access.
     /// <para>
     /// User code should never call these directly — use the generated
-    /// <c>ScheduleParallel(WorldAccessor)</c> / <c>ScheduleParallel(QueryBuilder)</c>
+    /// <c>ScheduleParallel(World)</c> / <c>ScheduleParallel(World.Query()…)</c>
     /// member methods on a job struct instead.
     /// </para>
     /// </summary>

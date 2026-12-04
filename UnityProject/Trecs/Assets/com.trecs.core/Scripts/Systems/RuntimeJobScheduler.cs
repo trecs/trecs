@@ -29,10 +29,13 @@ namespace Trecs.Internal
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [NoAutoStaticsCleanup]
-    public sealed class RuntimeJobScheduler : IDisposable
+    public sealed unsafe class RuntimeJobScheduler : IDisposable
     {
         readonly AllocatorHelper<LabelledAllocator> _allocator;
-        JobSchedulerData _data;
+
+        // Not a field of this object: Burst code of a struct system keeps its address.
+        readonly JobSchedulerData* _data;
+        readonly SchedulerCalls _calls;
 
         // By ComponentTypeIndex: a lookup for each group list; most types have one or two.
         List<CachedLookup>[] _lookupsByType = new List<CachedLookup>[64];
@@ -55,25 +58,37 @@ namespace Trecs.Internal
             );
             _allocator = new AllocatorHelper<LabelledAllocator>(Allocator.Persistent);
             _allocator.Allocator.Initialize(TrecsMemory.Scheduling);
-            _data = new JobSchedulerData(worldInfo, _allocator.Allocator.Handle);
+            _calls = new SchedulerCalls(this);
+            _data = AllocatorManager.Allocate<JobSchedulerData>(_allocator.Allocator.Handle);
+            *_data = new JobSchedulerData(
+                worldInfo,
+                _calls.ToNative(),
+                _allocator.Allocator.Handle
+            );
         }
 
         public void Dispose()
         {
-            _data.Dispose();
+            _data->Dispose();
+            AllocatorManager.Free(_allocator.Allocator.Handle, _data);
+            _calls.Dispose();
             _allocator.Allocator.Dispose();
             _allocator.Dispose();
         }
 
         internal void SetHandles(in EntityHandleMap handles)
         {
-            _data.HandleMap = handles._entityHandleMap;
-            _data.HandleIdsByGroup = handles._entityIndexToReferenceMap;
+            _data->HandleMap = handles._entityHandleMap;
+            _data->HandleIdsByGroup = handles._entityIndexToReferenceMap;
         }
 
-        internal ref JobSchedulerData Data => ref _data;
+        internal ref JobSchedulerData Data => ref *_data;
 
-        internal ref JobTracker Tracker => ref _data.Tracker;
+        internal ref JobTracker Tracker => ref _data->Tracker;
+
+        internal SchedulerCalls Calls => _calls;
+
+        internal string GetName(int id) => _names[id];
 
         /// <summary>The lookup over these groups, shared by all who ask for it.</summary>
         internal int GetLookup<T>(ReadOnlyList<GroupIndex> groups)
@@ -101,7 +116,7 @@ namespace Trecs.Internal
                 }
             }
 
-            int lookup = _data.AddLookup(typeIndex, groups);
+            int lookup = _data->AddLookup(typeIndex, groups);
             lookups.Add(new CachedLookup(groups.Identity, groups.Count, lookup));
             return lookup;
         }
@@ -123,6 +138,7 @@ namespace Trecs.Internal
                 id = _names.Count;
                 _names.Add(name);
                 _nameIds.Add(name, id);
+                Tracker.WaitMarkers.Add(new TrecsProfilerMarker("Wait: " + name));
             }
 
             _lastName = name;
@@ -243,7 +259,7 @@ namespace Trecs.Internal
         public JobHandle IncludeLookupDeps(JobHandle baseDeps, int lookup, bool isRead)
         {
             Tracker.BeginDependencies(baseDeps);
-            _data.IncludeLookup(lookup, isRead);
+            _data->IncludeLookup(lookup, isRead);
             return Tracker.CombineDependencies();
         }
 
@@ -285,7 +301,7 @@ namespace Trecs.Internal
         public void TrackLookup(JobHandle handle, int lookup, bool isRead, string name = null)
         {
             AssertMainThread();
-            _data.TrackLookup(lookup, isRead, MakeJob(handle, name));
+            _data->TrackLookup(lookup, isRead, MakeJob(handle, name));
         }
 
         /// <summary>
@@ -296,7 +312,7 @@ namespace Trecs.Internal
         public bool SyncMainThreadForRead(ResourceId resourceType, GroupIndex group)
         {
             AssertMainThread();
-            return CompleteWriter(ref GetPending(resourceType, group));
+            return Tracker.CompleteForRead(Tracker.GetSlot(resourceType.Value, group));
         }
 
         /// <summary>
@@ -307,45 +323,13 @@ namespace Trecs.Internal
         public bool SyncMainThread(ResourceId resourceType, GroupIndex group)
         {
             AssertMainThread();
-            ref var pending = ref GetPending(resourceType, group);
-            bool synced =
-                Tracker.HasGlobalReader
-                && !pending.IsExemptFromGlobalPresentationRead
-                && CompleteGlobalReader();
-
-            synced |= CompleteWriter(ref pending);
-
-            if (pending.FirstReader >= 0)
-            {
-                for (int i = pending.FirstReader; i >= 0; i = Tracker.GetReader(i).Next)
-                {
-                    CompleteWithSpan(Tracker.GetReader(i).Job);
-                }
-
-                Tracker.ClearReaders(ref pending);
-                synced = true;
-            }
-
-            return synced;
+            return Tracker.CompleteForWrite(Tracker.GetSlot(resourceType.Value, group));
         }
 
         ref PendingJobs GetPending(ResourceId resource, GroupIndex group)
         {
             ref var tracker = ref Tracker;
             return ref tracker.GetPending(tracker.GetSlot(resource.Value, group));
-        }
-
-        bool CompleteWriter(ref PendingJobs pending)
-        {
-            if (!pending.HasWriter)
-            {
-                return false;
-            }
-
-            CompleteWithSpan(pending.Writer);
-            pending.HasWriter = false;
-            Tracker.OutstandingCount--;
-            return true;
         }
 
         /// <summary>
@@ -371,7 +355,7 @@ namespace Trecs.Internal
         public void TrackGlobalRead(JobHandle handle, string name = null)
         {
             AssertMainThread();
-            CompleteGlobalReader();
+            Tracker.CompleteGlobalReader();
             Tracker.GlobalReader = MakeJob(handle, name);
             Tracker.HasGlobalReader = true;
             Tracker.OutstandingCount++;
@@ -388,19 +372,6 @@ namespace Trecs.Internal
         {
             AssertMainThread();
             GetPending(resourceType, group).IsExemptFromGlobalPresentationRead = true;
-        }
-
-        bool CompleteGlobalReader()
-        {
-            if (!Tracker.HasGlobalReader)
-            {
-                return false;
-            }
-
-            CompleteWithSpan(Tracker.GlobalReader);
-            Tracker.HasGlobalReader = false;
-            Tracker.OutstandingCount--;
-            return true;
         }
 
 #if TRECS_IS_PROFILING
@@ -579,35 +550,6 @@ namespace Trecs.Internal
         PendingJob MakeJob(JobHandle handle, string name) =>
             new() { Handle = handle, NameId = GetNameId(name) };
 
-        // Complete a single entry on a non-CompleteAllOutstanding sync path (no
-        // cross-bucket dedup needed). Adds the per-job span if name is non-null.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        void CompleteWithSpan(PendingJob entry)
-        {
-#if ENABLE_PROFILER
-            if (entry.NameId != 0)
-            {
-                string name = _names[entry.NameId];
-                if (!_waitMarkers.TryGetValue(name, out var marker))
-                {
-                    marker = new TrecsProfilerMarker("Wait: " + name);
-                    _waitMarkers.Add(name, marker);
-                }
-
-                using (marker.Auto())
-                {
-                    entry.Handle.Complete();
-                }
-                return;
-            }
-#endif
-            entry.Handle.Complete();
-        }
-
-#if ENABLE_PROFILER
-        static readonly Dictionary<string, TrecsProfilerMarker> _waitMarkers = new();
-#endif
-
         // Complete an entry during CompleteAllOutstanding, deduping across the
         // writer/reader/untracked buckets via _completedThisCall. Already-completed
         // handles skip both the span and the (no-op) Complete() call.
@@ -620,7 +562,7 @@ namespace Trecs.Internal
             }
 
             _lastCompleted = entry.Handle;
-            CompleteWithSpan(entry);
+            Tracker.Complete(entry);
         }
 
 #if TRECS_IS_PROFILING

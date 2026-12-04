@@ -71,6 +71,9 @@ namespace Trecs.Internal
         /// <summary>Jobs that only have to complete by the next phase boundary.</summary>
         public UnsafeList<PendingJob> Untracked;
 
+        /// <summary>[name id of a job]: around the wait for it.</summary>
+        public UnsafeList<TrecsProfilerMarker> WaitMarkers;
+
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         // Handles of the lookups in jobs since the last phase boundary, for reuse after it.
         UnsafeList<AtomicSafetyHandle> _lookupSafeties;
@@ -119,6 +122,8 @@ namespace Trecs.Internal
             _dependencies = new(64, allocator);
             Touched = new(256, allocator);
             Untracked = new(64, allocator);
+            WaitMarkers = new(256, allocator);
+            WaitMarkers.Add(default);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             _lookupSafeties = new(256, allocator);
             CallbackLookupSafety = AtomicSafetyHandle.Create();
@@ -133,6 +138,7 @@ namespace Trecs.Internal
             _dependencies.Dispose();
             Touched.Dispose();
             Untracked.Dispose();
+            WaitMarkers.Dispose();
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             for (int i = 0; i < _lookupSafeties.Length; i++)
             {
@@ -243,6 +249,75 @@ namespace Trecs.Internal
             CheckCanTrack();
             Untracked.Add(job);
             OutstandingCount++;
+        }
+
+        /// <summary>So that this thread can read the resource and group of the slot.</summary>
+        /// <returns>Something had to complete.</returns>
+        public bool CompleteForRead(int slot)
+        {
+            ref var pending = ref GetPending(slot);
+            if (!pending.HasWriter)
+            {
+                return false;
+            }
+
+            Complete(pending.Writer);
+            pending.HasWriter = false;
+            OutstandingCount--;
+            return true;
+        }
+
+        /// <inheritdoc cref="CompleteForRead"/>
+        public bool CompleteForWrite(int slot)
+        {
+            ref var pending = ref GetPending(slot);
+            bool completed =
+                HasGlobalReader
+                && !pending.IsExemptFromGlobalPresentationRead
+                && CompleteGlobalReader();
+
+            completed |= CompleteForRead(slot);
+
+            if (pending.FirstReader >= 0)
+            {
+                for (int i = pending.FirstReader; i >= 0; i = GetReader(i).Next)
+                {
+                    Complete(GetReader(i).Job);
+                }
+
+                ClearReaders(ref pending);
+                completed = true;
+            }
+
+            return completed;
+        }
+
+        public bool CompleteGlobalReader()
+        {
+            if (!HasGlobalReader)
+            {
+                return false;
+            }
+
+            Complete(GlobalReader);
+            HasGlobalReader = false;
+            OutstandingCount--;
+            return true;
+        }
+
+        public readonly void Complete(in PendingJob job)
+        {
+#if ENABLE_PROFILER
+            if (job.NameId != 0)
+            {
+                using (WaitMarkers[job.NameId].Auto())
+                {
+                    job.Handle.Complete();
+                }
+                return;
+            }
+#endif
+            job.Handle.Complete();
         }
 
         public void ClearReaders(ref PendingJobs pending)

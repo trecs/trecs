@@ -592,7 +592,7 @@ public class JobGeneratorTests
         Assert.That(run.GenErrors, Is.Empty, run.Format());
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        StringAssert.DoesNotContain("JobPlan", generated, run.Format());
+        StringAssert.DoesNotContain("JobScheduleRequest", generated, run.Format());
     }
 
     [Test]

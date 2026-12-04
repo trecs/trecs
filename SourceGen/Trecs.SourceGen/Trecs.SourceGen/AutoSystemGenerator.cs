@@ -13,7 +13,7 @@ using Trecs.SourceGen.Shared;
 namespace Trecs.SourceGen
 {
     /// <summary>
-    /// Source generator for all <c>ISystem</c> classes. Generates explicit interface
+    /// Source generator for all <c>ISystem</c> classes and structs. Generates explicit interface
     /// implementation for <c>Ready</c> (with partial method hook), iteration-method
     /// wrappers, and the World/Shutdown wiring.
     ///
@@ -32,7 +32,7 @@ namespace Trecs.SourceGen
 
             var modelsRaw = context
                 .SyntaxProvider.CreateSyntaxProvider(
-                    predicate: static (s, _) => IsSystemClass(s),
+                    predicate: static (s, _) => IsCandidate(s),
                     transform: static (ctx, _) => BuildModel(ctx)
                 )
                 .Where(static m => m is not null);
@@ -54,16 +54,15 @@ namespace Trecs.SourceGen
             );
         }
 
-        private static bool IsSystemClass(SyntaxNode node)
+        private static bool IsCandidate(SyntaxNode node)
         {
-            return node is ClassDeclarationSyntax classDecl
-                && classDecl.BaseList != null
-                && classDecl.BaseList.Types.Count > 0;
+            return node is ClassDeclarationSyntax or StructDeclarationSyntax
+                && ((TypeDeclarationSyntax)node).BaseList is { Types.Count: > 0 };
         }
 
         private static AutoSystemModel? BuildModel(GeneratorSyntaxContext context)
         {
-            var classDecl = (ClassDeclarationSyntax)context.Node;
+            var classDecl = (TypeDeclarationSyntax)context.Node;
 
             var classSymbol =
                 context.SemanticModel.GetDeclaredSymbol(classDecl) as INamedTypeSymbol;
@@ -115,6 +114,12 @@ namespace Trecs.SourceGen
 
             return new AutoSystemModel(
                 ClassName: classDecl.Identifier.Text,
+                IsStruct: classSymbol.IsValueType,
+                HasBurstCompile: PerformanceCache.HasAttributeByName(
+                    classSymbol,
+                    "BurstCompileAttribute",
+                    "Unity.Burst"
+                ),
                 Namespace: SymbolAnalyzer.GetNamespace(classDecl),
                 HintFileName: SymbolAnalyzer.GetSafeFileName(classSymbol, "AutoSystem"),
                 TypeParameterList: classDecl.TypeParameterList?.ToString() ?? string.Empty,
@@ -179,7 +184,7 @@ namespace Trecs.SourceGen
         }
 
         private static bool ValidateAndCollect(
-            ClassDeclarationSyntax classDec,
+            TypeDeclarationSyntax classDec,
             INamedTypeSymbol classSymbol,
             List<DiagnosticInfo> diagnostics,
             SemanticModel semanticModel,
@@ -198,6 +203,31 @@ namespace Trecs.SourceGen
                         DiagnosticDescriptors.AutoSystemMustBePartial,
                         classDec.Identifier.GetLocation(),
                         className
+                    )
+                );
+                isValid = false;
+            }
+
+            if (classSymbol.IsValueType)
+            {
+                if (!classSymbol.IsUnmanagedType)
+                    ReportInvalidStruct(
+                        "has a field that is not unmanaged, so Burst cannot run it"
+                    );
+                if (classSymbol.ContainingType != null)
+                    ReportInvalidStruct("is inside another type");
+                if (classSymbol.IsGenericType)
+                    ReportInvalidStruct("is generic");
+            }
+
+            void ReportInvalidStruct(string reason)
+            {
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        DiagnosticDescriptors.InvalidStructSystem,
+                        classDec.Identifier.GetLocation(),
+                        className,
+                        reason
                     )
                 );
                 isValid = false;
@@ -234,6 +264,14 @@ namespace Trecs.SourceGen
                 var iterationType = GetIterationType(methodSymbol);
                 if (iterationType == null)
                     continue;
+
+                if (classSymbol.IsValueType && !(callback != null && methodSymbol.IsStatic))
+                {
+                    ReportInvalidStruct(
+                        $"its method '{methodDecl.Identifier.Text}' needs a class: {(callback == null ? "write a job instead" : "make the callback static")}"
+                    );
+                    continue;
+                }
 
                 // Claimed by AutoJobGenerator, not by us.
                 if (IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol))
@@ -588,13 +626,27 @@ namespace Trecs.SourceGen
                     model.Namespace,
                     (builder) =>
                     {
-                        builder.AppendLine(
-                            1,
-                            $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{model.ConstraintClauses}"
-                        );
+                        if (model.IsStruct)
+                        {
+                            if (!model.HasBurstCompile)
+                                builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
+                            builder.AppendLine(
+                                1,
+                                $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal, Trecs.Internal.IStructSystem"
+                            );
+                        }
+                        else
+                        {
+                            builder.AppendLine(
+                                1,
+                                $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{model.ConstraintClauses}"
+                            );
+                        }
                         builder.AppendLine(1, "{");
 
-                        GenerateInitialize(builder, model.Info);
+                        GenerateInitialize(builder, model);
+                        if (model.IsStruct)
+                            GenerateExecuteInBurst(builder, model.ClassName);
                         GenerateWrappers(builder, model.Info);
 
                         // GenerateExecute intentionally removed — systems must define their own Execute
@@ -605,21 +657,46 @@ namespace Trecs.SourceGen
                 .ToString();
         }
 
-        private static void GenerateInitialize(OptimizedStringBuilder sb, AutoSystemInfo info)
+        private static void GenerateExecuteInBurst(OptimizedStringBuilder sb, string systemName)
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, "WorldAccessor __world;");
+            sb.AppendLine(2, "void Trecs.Internal.IStructSystem.ExecuteInBurst()");
+            sb.AppendLine(2, "{");
+            // The system itself is in a box, which the garbage collector may move.
+            sb.AppendLine(3, "var system = this;");
+            sb.AppendLine(3, "try { ExecuteInBurst(JobData.Of(ref system)); }");
+            // Burst code that fails can throw too, but knows less about why.
+            sb.AppendLine(3, "finally { system.__world.ThrowIfFailed(); }");
+            sb.AppendLine(3, "this = system;");
+            sb.AppendLine(2, "}");
             sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, "public WorldAccessor World => __world;");
+            sb.AppendLine(2, "[Unity.Burst.BurstCompile]");
+            sb.AppendLine(
+                2,
+                $"static void ExecuteInBurst(in JobData system) => system.As<{systemName}>().Execute();"
+            );
+            sb.AppendLine();
+        }
+
+        private static void GenerateInitialize(OptimizedStringBuilder sb, AutoSystemModel model)
+        {
+            var info = model.Info;
+            var worldType = model.IsStruct ? "SystemWorld" : "WorldAccessor";
+            var accessor = model.IsStruct ? "__world.Accessor" : "__world";
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, $"{worldType} __world;");
+            sb.AppendLine();
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, $"public {worldType} World => __world;");
             sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "WorldAccessor Trecs.Internal.ISystemInternal.World");
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "get => __world;");
+            sb.AppendLine(3, $"get => {accessor};");
             sb.AppendLine(
                 3,
-                "set { TrecsDebugAssert.That(__world == null, \"World has already been set\"); __world = value; }"
+                $"set {{ TrecsDebugAssert.That({accessor} == null, \"World has already been set\"); __world = value; }}"
             );
             sb.AppendLine(2, "}");
             sb.AppendLine();
@@ -630,7 +707,7 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "{");
             sb.AppendLine(3, "OnReady();");
             foreach (var method in info.AutoRegisteredCallbacks)
-                sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}(__world);");
+                sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}({accessor});");
             sb.AppendLine(2, "}");
             sb.AppendLine();
             sb.AppendLine(2, "partial void OnShutdown();");
@@ -697,6 +774,8 @@ namespace Trecs.SourceGen
     /// </summary>
     internal sealed record AutoSystemModel(
         string ClassName,
+        bool IsStruct,
+        bool HasBurstCompile,
         string Namespace,
         string HintFileName,
         string TypeParameterList,

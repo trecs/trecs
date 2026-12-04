@@ -1039,8 +1039,7 @@ namespace Trecs.Internal
                         bool hasAll = true;
                         foreach (var compId in key.PositiveComponents.Components)
                         {
-                            var type = TypeId.ToType(new TypeId(compId.Value));
-                            if (!resolvedTemplate.HasComponent(type))
+                            if (!HasComponent(resolvedTemplate, compId))
                             {
                                 hasAll = false;
                                 break;
@@ -1055,8 +1054,7 @@ namespace Trecs.Internal
                         bool hasNegative = false;
                         foreach (var compId in key.NegativeComponents.Components)
                         {
-                            var type = TypeId.ToType(new TypeId(compId.Value));
-                            if (resolvedTemplate.HasComponent(type))
+                            if (HasComponent(resolvedTemplate, compId))
                             {
                                 hasNegative = true;
                                 break;
@@ -1072,6 +1070,10 @@ namespace Trecs.Internal
 
             return resultList;
         }
+
+        // Burst code can ask for a type that C# never saw: no template declares it.
+        static bool HasComponent(ResolvedTemplate template, TypeId id) =>
+            TypeIdReverseLookup.TryGetTypeFromId(id, out var type) && template.HasComponent(type);
 
         public ReadOnlyList<GroupIndex> GetGroupsWithComponents<T1>()
             where T1 : unmanaged, IEntityComponent

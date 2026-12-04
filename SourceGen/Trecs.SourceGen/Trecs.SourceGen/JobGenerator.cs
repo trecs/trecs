@@ -2050,24 +2050,13 @@ namespace Trecs.SourceGen
             if (isPlanned)
             {
                 sb.AppendLine($"{ind}#if !SVKJ_IS_PROFILING");
-                if (hasAnyAttributeCriteria)
-                {
-                    JobPlanEmitter.EmitWorldOverload(
-                        sb,
-                        model,
-                        ind,
-                        $"public JobHandle ScheduleParallel(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
-                    );
-                    sb.AppendLine();
-                }
-
-                sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-                sb.AppendLine(
-                    $"{ind}public JobHandle ScheduleParallel(QueryBuilder builder{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
+                JobPlanEmitter.EmitIterationOverloads(
+                    sb,
+                    model,
+                    ind,
+                    fromWorldParamDecl,
+                    hasAnyAttributeCriteria
                 );
-                JobPlanEmitter.EmitQueryBody(sb, model, ind);
-                sb.AppendLine();
-                JobPlanEmitter.EmitCreatePlan(sb, model, ind, "BuildParallel");
                 sb.AppendLine($"{ind}#else");
             }
 
@@ -2110,6 +2099,16 @@ namespace Trecs.SourceGen
             sb.AppendLine();
 
             EmitSparseShim(sb, model, ind);
+            sb.AppendLine();
+            EmitAddFields(sb, model, ind, isPlanned);
+        }
+
+        static void EmitAddFields(StringBuilder sb, in JobModel model, string ind, bool isPlanned)
+        {
+            if (isPlanned)
+                JobPlanEmitter.EmitAddFields(sb, model, ind);
+            else
+                JobPlanEmitter.EmitAddFields(sb, ind, Enumerable.Empty<string>());
         }
 
         static void EmitDenseScheduleOverload(
@@ -2257,7 +2256,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{body}#endif");
 
             sb.AppendLine(
-                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
+                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldForJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
             sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
@@ -2409,7 +2408,7 @@ namespace Trecs.SourceGen
                 $"{body}var {FromWorldEmitter.GenPrefix}shim = new {FromWorldEmitter.JobFieldPrefix}SparseShim {{ Inner = {FromWorldEmitter.GenPrefix}job, Indices = {FromWorldEmitter.GenPrefix}indices }};"
             );
             sb.AppendLine(
-                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}shim, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
+                $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldForJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}shim, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
             sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
@@ -2441,17 +2440,34 @@ namespace Trecs.SourceGen
             var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
             var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
 
+            bool isPlanned = JobPlanEmitter.CanPlan(model);
+            EmitAddFields(sb, model, ind, isPlanned);
+            sb.AppendLine();
+            if (isPlanned)
+            {
+                JobPlanEmitter.EmitCustomOverload(
+                    sb,
+                    model,
+                    ind,
+                    $"JobHandle Schedule(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default)",
+                    earlyOut: null,
+                    "Schedule(ref {0}, extraDeps)"
+                );
+                JobPlanEmitter.EmitCustomOverload(
+                    sb,
+                    model,
+                    ind,
+                    $"void Run(SystemWorld world{fromWorldParamDecl})",
+                    earlyOut: null,
+                    "Run(ref {0})"
+                );
+                return;
+            }
+
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
                 $"{ind}public JobHandle Schedule(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default)"
             );
-            if (JobPlanEmitter.CanPlan(model))
-            {
-                JobPlanEmitter.EmitCustomBody(sb, model, ind, null, "Schedule", "");
-                EmitCustomCreatePlan(sb, model, ind, "BuildOnce");
-                return;
-            }
-
             EmitCustomScheduleBody(
                 sb,
                 model,
@@ -2475,16 +2491,19 @@ namespace Trecs.SourceGen
             var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
             var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
             bool isPlanned = JobPlanEmitter.CanPlan(model);
+            var world = isPlanned ? "SystemWorld" : "WorldAccessor";
+            EmitAddFields(sb, model, ind, isPlanned);
+            sb.AppendLine();
 
             Emit(
-                $"JobHandle ScheduleParallel(WorldAccessor world, int count{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)",
+                $"JobHandle ScheduleParallel({world} world, int count{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)",
                 "count",
                 "count <= 0"
             );
             // The batch size is the caller's: a default needs a count nobody has yet.
             sb.AppendLine();
             Emit(
-                $"JobHandle ScheduleParallel<TCount>(WorldAccessor world, Unity.Collections.NativeList<TCount> forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default) where TCount : unmanaged",
+                $"JobHandle ScheduleParallel<TCount>({world} world, Unity.Collections.NativeList<TCount> forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default) where TCount : unmanaged",
                 "forEachCount",
                 null
             );
@@ -2492,53 +2511,54 @@ namespace Trecs.SourceGen
             {
                 sb.AppendLine();
                 Emit(
-                    $"unsafe JobHandle ScheduleParallel(WorldAccessor world, int* forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default)",
+                    $"unsafe JobHandle ScheduleParallel({world} world, int* forEachCount, int innerloopBatchCount{fromWorldParamDecl}, JobHandle extraDeps = default)",
                     "forEachCount",
                     null
                 );
             }
 
             if (isPlanned)
-                EmitCustomCreatePlan(sb, model, ind, "BuildParallel");
+            {
+                sb.AppendLine();
+                JobPlanEmitter.EmitCustomOverload(
+                    sb,
+                    model,
+                    ind,
+                    $"void Run(SystemWorld world, int count{fromWorldParamDecl})",
+                    "if (count <= 0) return;",
+                    "Run(ref {0}, count)"
+                );
+            }
 
             void Emit(string signature, string count, string? earlyOutCondition)
             {
-                sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-                sb.AppendLine($"{ind}public {signature}");
                 if (isPlanned)
                 {
-                    JobPlanEmitter.EmitCustomBody(
+                    JobPlanEmitter.EmitCustomOverload(
                         sb,
                         model,
                         ind,
-                        earlyOutCondition,
-                        "ScheduleParallel",
-                        $"{count}, innerloopBatchCount, "
+                        signature,
+                        earlyOutCondition == null
+                            ? null
+                            : $"if ({earlyOutCondition}) return extraDeps;",
+                        $"ScheduleParallel(ref {{0}}, {count}, innerloopBatchCount, extraDeps)"
                     );
                 }
                 else
                 {
+                    sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+                    sb.AppendLine($"{ind}public {signature}");
                     EmitCustomScheduleBody(
                         sb,
                         model,
                         ind,
                         orderedEmits,
                         earlyOutCondition,
-                        $"WorldJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {count}, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps)"
+                        $"WorldForJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {count}, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps)"
                     );
                 }
             }
-        }
-
-        static void EmitCustomCreatePlan(
-            StringBuilder sb,
-            in JobModel model,
-            string ind,
-            string buildMethod
-        )
-        {
-            sb.AppendLine();
-            JobPlanEmitter.EmitCreatePlan(sb, model, ind, buildMethod);
         }
 
         // Body of a custom job's schedule overload: wires world and singleton fields into a
@@ -2614,6 +2634,8 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{innerInd}public {model.StructName} Inner;");
             sb.AppendLine($"{innerInd}public JobSparseIndices Indices;");
+            sb.AppendLine();
+            JobPlanEmitter.EmitAddFields(sb, innerInd, Enumerable.Empty<string>());
             sb.AppendLine();
             sb.AppendLine($"{innerInd}public void Execute(int i)");
             sb.AppendLine($"{innerInd}{{");

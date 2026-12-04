@@ -1,0 +1,213 @@
+using Trecs.Internal;
+
+namespace Trecs.Internal
+{
+    internal enum QueryTermKind
+    {
+        Tag,
+        NoTag,
+        Component,
+        NoComponent,
+
+        // Of a TagSet or a ComponentTypeIdSet.
+        Tags,
+        NoTags,
+        Components,
+        NoComponents,
+    }
+
+    /// <summary>
+    /// What a query asks for, in the order that the code says it. Fixed buffers, not a FixedList:
+    /// Mono runs a FixedList call in dozens of calls.
+    /// </summary>
+    internal unsafe struct QueryTerms
+    {
+        const int Capacity = 15;
+
+        fixed byte _kinds[Capacity];
+        fixed int _ids[Capacity];
+        byte _count;
+
+        public readonly bool Equals(in QueryTerms other)
+        {
+            if (_count != other._count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _count; i++)
+            {
+                if (_kinds[i] != other._kinds[i] || _ids[i] != other._ids[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public override readonly int GetHashCode()
+        {
+            int hash = _count;
+            for (int i = 0; i < _count; i++)
+            {
+                hash = (hash * 397 ^ _kinds[i]) * 397 ^ _ids[i];
+            }
+
+            return hash;
+        }
+
+        public void Add(QueryTermKind kind, int id)
+        {
+            TrecsAssert.That(_count < Capacity, "A query has at most {0} terms", Capacity);
+            _kinds[_count] = (byte)kind;
+            _ids[_count] = id;
+            _count++;
+        }
+
+        public readonly QueryBuilder ToBuilder(WorldAccessor world)
+        {
+            var builder = world.Query();
+            for (int i = 0; i < _count; i++)
+            {
+                int id = _ids[i];
+                builder = (QueryTermKind)_kinds[i] switch
+                {
+                    QueryTermKind.Tag => builder.WithTags(TagSet.FromTags(new Tag(id))),
+                    QueryTermKind.NoTag => builder.WithoutTags(TagSet.FromTags(new Tag(id))),
+                    QueryTermKind.Component => builder.WithComponents(MakeComponents(id)),
+                    QueryTermKind.NoComponent => builder.WithoutComponents(MakeComponents(id)),
+                    QueryTermKind.Tags => builder.WithTags(new TagSet(id)),
+                    QueryTermKind.NoTags => builder.WithoutTags(new TagSet(id)),
+                    QueryTermKind.Components => builder.WithComponents(
+                        new ComponentTypeIdSet(new TypeIdSet(id))
+                    ),
+                    _ => builder.WithoutComponents(new ComponentTypeIdSet(new TypeIdSet(id))),
+                };
+            }
+
+            return builder;
+        }
+
+        static ComponentTypeIdSet MakeComponents(int id) =>
+            new(TypeIdSet.FromMember(new TypeId(id)));
+    }
+}
+
+namespace Trecs
+{
+    /// <summary>
+    /// Like <see cref="QueryBuilder"/>, for Burst code on the main thread, to schedule a job over
+    /// or to count. Obtained from <see cref="SystemWorld.Query"/>. A QueryBuilder converts to it.
+    /// </summary>
+    public struct SystemQuery
+    {
+        internal readonly SystemWorld World;
+
+        internal QueryTerms Terms;
+
+        internal SystemQuery(SystemWorld world, QueryTerms terms)
+        {
+            World = world;
+            Terms = terms;
+        }
+
+        public static implicit operator SystemQuery(QueryBuilder query) => query.ToSystemQuery();
+
+        public SystemQuery WithTags<T1>()
+            where T1 : struct, ITag => With(QueryTermKind.Tag, TypeId<T1>.Value.Value);
+
+        public SystemQuery WithTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => WithTags<T1>().WithTags<T2>();
+
+        public SystemQuery WithTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => WithTags<T1, T2>().WithTags<T3>();
+
+        public SystemQuery WithTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => WithTags<T1, T2, T3>().WithTags<T4>();
+
+        public SystemQuery WithTags(TagSet tags) => With(QueryTermKind.Tags, tags.Id);
+
+        public SystemQuery WithoutTags<T1>()
+            where T1 : struct, ITag => With(QueryTermKind.NoTag, TypeId<T1>.Value.Value);
+
+        public SystemQuery WithoutTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => WithoutTags<T1>().WithoutTags<T2>();
+
+        public SystemQuery WithoutTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => WithoutTags<T1, T2>().WithoutTags<T3>();
+
+        public SystemQuery WithoutTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => WithoutTags<T1, T2, T3>().WithoutTags<T4>();
+
+        public SystemQuery WithoutTags(TagSet tags) => With(QueryTermKind.NoTags, tags.Id);
+
+        public SystemQuery WithComponents<T1>()
+            where T1 : unmanaged, IEntityComponent =>
+            With(QueryTermKind.Component, TypeId<T1>.Value.Value);
+
+        public SystemQuery WithComponents<T1, T2>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent => WithComponents<T1>().WithComponents<T2>();
+
+        public SystemQuery WithComponents<T1, T2, T3>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent
+            where T3 : unmanaged, IEntityComponent => WithComponents<T1, T2>().WithComponents<T3>();
+
+        public SystemQuery WithComponents<T1, T2, T3, T4>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent
+            where T3 : unmanaged, IEntityComponent
+            where T4 : unmanaged, IEntityComponent =>
+            WithComponents<T1, T2, T3>().WithComponents<T4>();
+
+        public SystemQuery WithoutComponents<T1>()
+            where T1 : unmanaged, IEntityComponent =>
+            With(QueryTermKind.NoComponent, TypeId<T1>.Value.Value);
+
+        public SystemQuery WithoutComponents<T1, T2>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent =>
+            WithoutComponents<T1>().WithoutComponents<T2>();
+
+        public SystemQuery WithoutComponents<T1, T2, T3>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent
+            where T3 : unmanaged, IEntityComponent =>
+            WithoutComponents<T1, T2>().WithoutComponents<T3>();
+
+        public SystemQuery WithoutComponents<T1, T2, T3, T4>()
+            where T1 : unmanaged, IEntityComponent
+            where T2 : unmanaged, IEntityComponent
+            where T3 : unmanaged, IEntityComponent
+            where T4 : unmanaged, IEntityComponent =>
+            WithoutComponents<T1, T2, T3>().WithoutComponents<T4>();
+
+        public readonly int Count()
+        {
+            int count = JobPlanScheduler.CountEntities(ref World.Data, World.Index, Terms);
+            World.ThrowIfFailed();
+            return count;
+        }
+
+        internal readonly SystemQuery With(QueryTermKind kind, int id)
+        {
+            var query = this;
+            query.Terms.Add(kind, id);
+            return query;
+        }
+    }
+}

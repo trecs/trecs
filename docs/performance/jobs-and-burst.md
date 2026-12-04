@@ -68,6 +68,38 @@ new RaycastJob().ScheduleParallel(World, extraDeps: default, innerloopBatchCount
 
 `0` (the default) means "choose for me". Deferred-count jobs have no default and take the batch size as a required argument — see [Advanced Job Features](../advanced/advanced-jobs.md).
 
+### Running a job at once
+
+`Run` takes the same arguments as the schedule call, waits for the jobs it depends on, and does the work on the main thread, in Burst:
+
+```csharp
+new MoveJob { DeltaTime = World.DeltaTime }.Run(World);
+```
+
+## Systems in Burst
+
+A system that is a `partial struct` runs its `Execute` in Burst. This suits a system that schedules jobs:
+
+```csharp
+public partial struct ParticleJobSystem : ISystem
+{
+    readonly float _speed;
+
+    public ParticleJobSystem(float speed) : this() => _speed = speed;
+
+    public void Execute()
+    {
+        new MoveJob { DeltaTime = World.DeltaTime * _speed }.ScheduleParallel(World);
+    }
+}
+```
+
+- Its fields must be unmanaged, and it cannot be nested or generic (TRECS133).
+- `World` is a `SystemWorld`. It schedules jobs, counts queries, gives the time, and reads and writes components of the global entity. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: `OnReady` and `OnShutdown` run in C#.
+- It has no `[ForEachEntity]` methods of its own. Write a job and `Run` or schedule it. [Entity callbacks](../entity-management/entity-events.md) must be `static`.
+- The world keeps the system that you register as a copy. Other systems cannot read its state: share that through a container or a component.
+- In the editor, an exception in Burst code reaches C#. In a build, it ends the program.
+
 ## Per-iteration `EntityHandle`
 
 A `[ForEachEntity]` callback inside a job can take an `EntityHandle` parameter alongside its components — works in both `[WrapAsJob]` and manual job structs:

@@ -6,6 +6,51 @@ using UnityEngine;
 
 namespace Trecs.Internal
 {
+    internal struct JobPlanKey : IEquatable<JobPlanKey>
+    {
+        public int World;
+        public int JobType;
+
+        // JobSchedulerData.OwnQuery: of the job's own attributes.
+        public int Query;
+
+        // As the schedule call passes them.
+        public FixedList64Bytes<TagSet> Tags;
+
+        public readonly bool Equals(JobPlanKey other) =>
+            World == other.World
+            && JobType == other.JobType
+            && Query == other.Query
+            && Tags == other.Tags;
+
+        public override readonly int GetHashCode() =>
+            ((Tags.GetHashCode() * 397 ^ World) * 397 ^ JobType) * 397 ^ Query;
+    }
+
+    internal struct QueryKey : IEquatable<QueryKey>
+    {
+        public int World;
+        public QueryTerms Terms;
+
+        public readonly bool Equals(QueryKey other) =>
+            World == other.World && Terms.Equals(other.Terms);
+
+        public override readonly int GetHashCode() => Terms.GetHashCode() * 397 ^ World;
+    }
+
+    internal struct GlobalColumnKey : IEquatable<GlobalColumnKey>
+    {
+        public int World;
+        public TypeId Component;
+        public byte IsWrite;
+
+        public readonly bool Equals(GlobalColumnKey other) =>
+            World == other.World && Component == other.Component && IsWrite == other.IsWrite;
+
+        public override readonly int GetHashCode() =>
+            (Component.GetHashCode() * 397 ^ World) * 2 + IsWrite;
+    }
+
     /// <summary>A component across a fixed list of groups, for lookups in jobs.</summary>
     internal struct JobLookup
     {
@@ -18,11 +63,13 @@ namespace Trecs.Internal
 
     /// <summary>
     /// All that schedules the jobs of a world, for Burst code: what is where, which jobs are
-    /// pending, and what the job plans say to fill. Plans and lookups only get added.
+    /// pending, and what the job plans say to fill. Plans, queries and lookups only get added.
     /// Main thread only.
     /// </summary>
     internal struct JobSchedulerData : IDisposable
     {
+        public const int OwnQuery = -1;
+
         readonly AllocatorManager.AllocatorHandle _allocator;
 
         public ComponentTable Table;
@@ -32,26 +79,51 @@ namespace Trecs.Internal
         public NativeList<EntityHandleMapElement> HandleMap;
         public NativeList<UnsafeList<int>> HandleIdsByGroup;
 
-        // One per accessor that schedules a plan with a NativeWorldAccessor, and keeps its time up to
-        // date. The rest of it is fixed, or shared with the world.
+        // One per accessor that schedules or runs a struct system, and keeps its time up to date.
+        // The rest of it is fixed, or shared with the world.
         public UnsafeList<NativeWorldAccessor> Worlds;
+
+        public UnsafeList<JobPlan> Plans;
+        public UnsafeHashMap<JobPlanKey, int> PlanIndices;
+
+        // Into Groups.
+        public UnsafeList<RangeInt> Queries;
+        public UnsafeHashMap<QueryKey, int> QueryIndices;
+
+        public UnsafeHashMap<GlobalColumnKey, int> GlobalColumns;
 
         public UnsafeList<JobLookup> Lookups;
 
-        // Of all plans and lookups. Each of them has a range.
+        // Of all plans, queries and lookups. Each of them has a range.
         public UnsafeList<JobField> Fields;
         public UnsafeList<JobPlanGroup> Groups;
         public UnsafeList<int> ColumnIndices;
 
+        public readonly NativeSchedulerCalls Calls;
+
+        // A failure that C# did not throw yet. A byte, as in JobTracker.
+        byte _hasFailed;
+
         /// <param name="worldInfo">Null: no component belongs to a column.</param>
-        public JobSchedulerData(WorldInfo worldInfo, AllocatorManager.AllocatorHandle allocator)
+        public JobSchedulerData(
+            WorldInfo worldInfo,
+            NativeSchedulerCalls calls,
+            AllocatorManager.AllocatorHandle allocator
+        )
         {
             _allocator = allocator;
+            Calls = calls;
+            _hasFailed = 0;
             Table = worldInfo == null ? default : new ComponentTable(worldInfo, allocator);
             HandleMap = default;
             HandleIdsByGroup = default;
             Worlds = new(64, allocator);
             Tracker = new JobTracker(Table, allocator);
+            Plans = new(256, allocator);
+            PlanIndices = new(256, allocator);
+            Queries = new(64, allocator);
+            QueryIndices = new(64, allocator);
+            GlobalColumns = new(64, allocator);
             Lookups = new(128, allocator);
             Fields = new(1024, allocator);
             Groups = new(256, allocator);
@@ -65,6 +137,11 @@ namespace Trecs.Internal
                 Lookups.ElementAt(i).ColumnByGroup.Dispose();
             }
 
+            Plans.Dispose();
+            PlanIndices.Dispose();
+            Queries.Dispose();
+            QueryIndices.Dispose();
+            GlobalColumns.Dispose();
             Lookups.Dispose();
             Fields.Dispose();
             Groups.Dispose();
@@ -76,6 +153,111 @@ namespace Trecs.Internal
                 Table.Dispose();
             }
         }
+
+        public bool HasFailed
+        {
+            readonly get => _hasFailed != 0;
+            set => _hasFailed = (byte)(value ? 1 : 0);
+        }
+
+        /// <returns>False: it failed.</returns>
+        public bool TryGetPlan(in JobScheduleRequest request, out JobPlan plan)
+        {
+            plan = default;
+            var key = new JobPlanKey
+            {
+                World = request.World,
+                JobType = request.JobType,
+                Query = OwnQuery,
+                Tags = request.Tags,
+            };
+            if (request.HasQuery && !TryGetQuery(request.World, request.Query, out key.Query))
+            {
+                return false;
+            }
+
+            if (!PlanIndices.TryGetValue(key, out int index))
+            {
+                index = Calls.MakePlan(key);
+                if (index < 0)
+                {
+                    return false;
+                }
+
+                PlanIndices.Add(key, index);
+            }
+
+            plan = Plans[index];
+            return true;
+        }
+
+        /// <returns>False: it failed.</returns>
+        public bool TryGetQuery(int world, in QueryTerms terms, out int query)
+        {
+            var key = new QueryKey { World = world, Terms = terms };
+            if (!QueryIndices.TryGetValue(key, out query))
+            {
+                query = Calls.MakeQuery(key);
+                if (query < 0)
+                {
+                    return false;
+                }
+
+                QueryIndices.Add(key, query);
+            }
+
+            return true;
+        }
+
+        public int AddQuery(ReadOnlyList<GroupIndex> groups)
+        {
+            var range = new RangeInt(Groups.Length, groups.Count);
+            foreach (var group in groups)
+            {
+                Groups.Add(
+                    new JobPlanGroup { Group = group, CountColumn = Table.FindFirst(group) }
+                );
+            }
+
+            Queries.Add(range);
+            return Queries.Length - 1;
+        }
+
+        public readonly int CountEntities(int query)
+        {
+            var range = Queries[query];
+            int count = 0;
+            for (int g = range.start; g < range.end; g++)
+            {
+                int column = Groups[g].CountColumn;
+                count += column == ComponentTable.NoColumn ? 0 : Table.Columns[column].Count;
+            }
+
+            return count;
+        }
+
+        /// <returns>The column of a component of the global entity. NoColumn: it failed.</returns>
+        public int GetGlobalColumn(int world, TypeId component, bool isWrite)
+        {
+            var key = new GlobalColumnKey
+            {
+                World = world,
+                Component = component,
+                IsWrite = (byte)(isWrite ? 1 : 0),
+            };
+            if (!GlobalColumns.TryGetValue(key, out int column))
+            {
+                column = Calls.FindGlobalColumn(key);
+                if (column != ComponentTable.NoColumn)
+                {
+                    GlobalColumns.Add(key, column);
+                }
+            }
+
+            return column;
+        }
+
+        public readonly void Fail(JobPlanError error, in JobPlan plan) => Calls.Fail(error, plan);
 
         public int AddLookup(int resource, ReadOnlyList<GroupIndex> groups)
         {

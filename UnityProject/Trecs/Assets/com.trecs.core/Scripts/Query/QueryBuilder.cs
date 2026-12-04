@@ -371,6 +371,32 @@ namespace Trecs
             return true;
         }
 
+        internal readonly SystemQuery ToSystemQuery()
+        {
+            var terms = new QueryTerms();
+            if (!_positiveTags.IsNull)
+            {
+                terms.Add(QueryTermKind.Tags, _positiveTags.Id);
+            }
+
+            if (!_negativeTags.IsNull)
+            {
+                terms.Add(QueryTermKind.NoTags, _negativeTags.Id);
+            }
+
+            if (!_positiveComps.IsNull)
+            {
+                terms.Add(QueryTermKind.Components, _positiveComps.Id);
+            }
+
+            if (!_negativeComps.IsNull)
+            {
+                terms.Add(QueryTermKind.NoComponents, _negativeComps.Id);
+            }
+
+            return new SystemQuery(_world, terms);
+        }
+
         readonly void AssertHasAnyCriteria()
         {
             TrecsAssert.That(

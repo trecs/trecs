@@ -63,7 +63,7 @@ namespace Trecs.Internal
     }
 
     /// <summary>
-    /// What one accessor needs to schedule one type of job. Never stale: groups, templates and
+    /// What one accessor needs to schedule one type of job over one query. Never stale: groups, templates and
     /// columns are fixed for the life of the world, and columns and lookups update in place.
     /// </summary>
     internal struct JobPlan
@@ -76,7 +76,7 @@ namespace Trecs.Internal
 
         public int NameId;
 
-        // -1: the plan fills no NativeWorldAccessor.
+        // Into the worlds of the scheduler.
         public int World;
 
         /// <summary>Not a job: an entity callback.</summary>
@@ -102,7 +102,7 @@ namespace Trecs.Internal
             where T : unmanaged => ref *(T*)_start;
 
         /// <param name="job">On the stack.</param>
-        internal static JobData Of<T>(ref T job)
+        public static JobData Of<T>(ref T job)
             where T : struct => new(UnsafeUtility.AddressOf(ref job));
 
         internal ref T Field<T>(int offset)
@@ -181,13 +181,16 @@ namespace Trecs.Internal
         public readonly JobHandle Schedule(
             in JobData job,
             IntPtr reflectionData,
-            JobHandle dependency
+            JobHandle dependency,
+            bool isRun
         )
         {
             var parameters = job.MakeParameters(
                 reflectionData,
                 dependency,
-                _mode == JobCountMode.Once ? ScheduleMode.Single : ScheduleMode.Parallel
+                isRun ? ScheduleMode.Run
+                    : _mode == JobCountMode.Once ? ScheduleMode.Single
+                    : ScheduleMode.Parallel
             );
             void* listSafety = null;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
@@ -223,7 +226,8 @@ namespace Trecs.Internal
 
     /// <summary>
     /// Schedules any type of job from its plan: computes the dependencies, fills the fields,
-    /// starts the job and tracks it. One Burst call per schedule, for all groups.
+    /// starts the job and tracks it. One Burst call per schedule, for all groups. What fails says
+    /// so to <see cref="JobSchedulerData.Fail"/>, since Burst code cannot throw to C#.
     /// </summary>
     [BurstCompile]
     internal static class JobPlanScheduler
@@ -231,18 +235,16 @@ namespace Trecs.Internal
         /// <param name="job">Filled in place.</param>
         /// <param name="dependency">In: what the jobs wait for. Out: the jobs.</param>
         [BurstCompile]
-        public static JobPlanError ScheduleGroups(
+        public static void ScheduleGroups(
             ref JobSchedulerData data,
-            in JobPlan plan,
+            in JobScheduleRequest request,
             in JobData job,
-            int batchSize,
             ref JobHandle dependency
         )
         {
-            var error = Resolve(ref data, plan);
-            if (error != JobPlanError.None)
+            if (!data.TryGetPlan(request, out var plan) || !Resolve(ref data, plan))
             {
-                return error;
+                return;
             }
 
             data.Tracker.BeginDependencies(dependency);
@@ -264,25 +266,26 @@ namespace Trecs.Internal
                 }
 
                 data.Tracker.BeginOwnDependencies(ownDependencies);
-                error = IncludeGroup(ref data, plan, g);
-                if (error != JobPlanError.None)
+                if (!IncludeGroup(ref data, plan, g))
                 {
-                    return error;
+                    return;
                 }
 
                 FillGroup(ref data, plan, g, offset, job);
                 offset += count;
 
-                var parameters = job.MakeParameters(
-                    plan.ReflectionData,
-                    data.Tracker.CombineDependencies(ownDependencies),
-                    ScheduleMode.Parallel
+                var handle = Schedule(
+                    request,
+                    plan,
+                    job,
+                    JobCount.Of(count, request.BatchSize),
+                    data.Tracker.CombineDependencies(ownDependencies)
                 );
-                var handle = JobsUtility.ScheduleParallelFor(
-                    ref parameters,
-                    count,
-                    batchSize > 0 ? batchSize : JobsUtil.ChooseBatchSize(count)
-                );
+                if (request.IsRun)
+                {
+                    continue;
+                }
+
                 TrackGroup(ref data, plan, g, MakePending(plan, handle));
                 all = hasScheduled ? JobHandle.CombineDependencies(all, handle) : handle;
                 hasScheduled = true;
@@ -293,62 +296,86 @@ namespace Trecs.Internal
                 TrackShared(ref data, plan, MakePending(plan, all), isOneJob: false);
                 dependency = all;
             }
-
-            return JobPlanError.None;
         }
 
         /// <inheritdoc cref="ScheduleGroups"/>
         [BurstCompile]
-        public static JobPlanError ScheduleOne(
+        public static void ScheduleOne(
             ref JobSchedulerData data,
-            in JobPlan plan,
+            in JobScheduleRequest request,
             in JobData job,
-            in JobCount count,
             ref JobHandle dependency
         )
         {
-            var error = Resolve(ref data, plan);
-            if (error != JobPlanError.None)
+            if (!data.TryGetPlan(request, out var plan) || !Resolve(ref data, plan))
             {
-                return error;
+                return;
             }
 
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: true);
             FillShared(ref data, plan, job);
             FillLookups(ref data, plan, job);
-            dependency = count.Schedule(
+            var handle = Schedule(
+                request,
+                plan,
                 job,
-                plan.ReflectionData,
+                request.Count,
                 data.Tracker.CombineDependencies()
             );
-            TrackShared(ref data, plan, MakePending(plan, dependency), isOneJob: true);
-            return JobPlanError.None;
+            if (!request.IsRun)
+            {
+                TrackShared(ref data, plan, MakePending(plan, handle), isOneJob: true);
+                dependency = handle;
+            }
         }
+
+        /// <summary>In Burst also for C#: Mono runs the hash map slowly.</summary>
+        /// <returns>0 also where it failed.</returns>
+        [BurstCompile]
+        public static int CountEntities(
+            ref JobSchedulerData data,
+            int world,
+            in QueryTerms terms
+        ) => data.TryGetQuery(world, terms, out int query) ? data.CountEntities(query) : 0;
 
         /// <summary>For the entities of one group. No job may run.</summary>
         [BurstCompile]
-        public static JobPlanError FillCallback(
+        public static void FillCallback(
             ref JobSchedulerData data,
-            in JobPlan plan,
+            int plan,
             in JobData callback,
             int group
         )
         {
-            var error = Resolve(ref data, plan);
-            if (error == JobPlanError.None)
+            var found = data.Plans[plan];
+            if (Resolve(ref data, found))
             {
-                FillShared(ref data, plan, callback);
-                FillGroup(ref data, plan, group, 0, callback);
+                FillShared(ref data, found, callback);
+                FillGroup(ref data, found, group, 0, callback);
+            }
+        }
+
+        static JobHandle Schedule(
+            in JobScheduleRequest request,
+            in JobPlan plan,
+            in JobData job,
+            in JobCount count,
+            JobHandle dependency
+        )
+        {
+            if (request.IsRun)
+            {
+                dependency.Complete();
             }
 
-            return error;
+            return count.Schedule(job, plan.ReflectionData, dependency, request.IsRun);
         }
 
         static PendingJob MakePending(in JobPlan plan, JobHandle handle) =>
             new() { Handle = handle, NameId = plan.NameId };
 
-        static JobPlanError Resolve(ref JobSchedulerData data, in JobPlan plan)
+        static bool Resolve(ref JobSchedulerData data, in JobPlan plan)
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
             {
@@ -358,12 +385,13 @@ namespace Trecs.Internal
                     field.Found = FindSingle(ref data, field.Columns);
                     if (field.Found == ComponentTable.NoColumn)
                     {
-                        return JobPlanError.NotSingle;
+                        data.Fail(JobPlanError.NotSingle, plan);
+                        return false;
                     }
                 }
             }
 
-            return JobPlanError.None;
+            return true;
         }
 
         static int FindSingle(ref JobSchedulerData data, RangeInt columns)
@@ -435,7 +463,7 @@ namespace Trecs.Internal
             }
         }
 
-        static JobPlanError IncludeGroup(ref JobSchedulerData data, in JobPlan plan, int group)
+        static bool IncludeGroup(ref JobSchedulerData data, in JobPlan plan, int group)
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
             {
@@ -445,7 +473,8 @@ namespace Trecs.Internal
                     int column = GetColumn(ref data, field, group);
                     if (column == ComponentTable.NoColumn)
                     {
-                        return JobPlanError.MissingComponent;
+                        data.Fail(JobPlanError.MissingComponent, plan);
+                        return false;
                     }
 
                     if (field.Kind == JobFieldKind.IterationRead)
@@ -463,7 +492,7 @@ namespace Trecs.Internal
                 }
             }
 
-            return JobPlanError.None;
+            return true;
         }
 
         static void TrackGroup(

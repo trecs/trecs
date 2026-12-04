@@ -75,7 +75,7 @@ namespace Trecs
     ///     public void Execute(int i) { /* ... */ }
     /// }
     ///
-    /// // Generated: ScheduleParallel(WorldAccessor world, int count, TagSet? fishPositionsTags = null, ...)
+    /// // Generated: ScheduleParallel(SystemWorld world, int count, TagSet? fishPositionsTags = null, ...)
     /// // Use inline tags only:
     /// new ScatterJob().ScheduleParallel(World, count: n);
     /// // Combine with extra tags at schedule time:
@@ -94,7 +94,7 @@ namespace Trecs
     ///     void Execute(in Fish fish) { /* ... */ }
     /// }
     ///
-    /// // Generated: ScheduleParallel(WorldAccessor world, TagSet allPositionsTags, ...)
+    /// // Generated: ScheduleParallel(SystemWorld world, TagSet allPositionsTags, ...)
     /// </code>
     /// </example>
     [AttributeUsage(

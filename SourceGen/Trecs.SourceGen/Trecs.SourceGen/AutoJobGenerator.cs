@@ -77,8 +77,8 @@ namespace Trecs.SourceGen
 
         /// <summary>
         /// Syntax-level predicate: the method must have <c>[ForEachEntity]</c> and either
-        /// <c>[WrapAsJob]</c>, <c>[OnAdded]</c> or <c>[OnRemoved]</c>, and be inside a class (not
-        /// struct).
+        /// <c>[WrapAsJob]</c>, <c>[OnAdded]</c> or <c>[OnRemoved]</c>, and be inside a class, or
+        /// for an entity callback a struct.
         /// </summary>
         static bool IsCandidateMethod(SyntaxNode node)
         {
@@ -87,8 +87,7 @@ namespace Trecs.SourceGen
             if (method.AttributeLists.Count == 0)
                 return false;
 
-            // Must be inside a class, not a struct.
-            if (method.Parent is not ClassDeclarationSyntax)
+            if (method.Parent is not (ClassDeclarationSyntax or StructDeclarationSyntax))
                 return false;
 
             bool hasMarker = false;
@@ -100,10 +99,11 @@ namespace Trecs.SourceGen
                 {
                     var name = IterationCriteriaParser.ExtractAttributeName(attr.Name.ToString());
                     if (
-                        name
-                        is TrecsAttributeNames.WrapAsJob
-                            or TrecsAttributeNames.OnAdded
-                            or TrecsAttributeNames.OnRemoved
+                        name is TrecsAttributeNames.OnAdded or TrecsAttributeNames.OnRemoved
+                        || (
+                            name == TrecsAttributeNames.WrapAsJob
+                            && method.Parent is ClassDeclarationSyntax
+                        )
                     )
                         hasMarker = true;
                     else if (name == TrecsAttributeNames.ForEachEntity)
@@ -125,7 +125,7 @@ namespace Trecs.SourceGen
         static AutoJobModel? BuildModel(GeneratorSyntaxContext context)
         {
             var methodDecl = (MethodDeclarationSyntax)context.Node;
-            var classDecl = methodDecl.Parent as ClassDeclarationSyntax;
+            var classDecl = methodDecl.Parent as TypeDeclarationSyntax;
             if (classDecl == null)
                 return null;
 
@@ -1223,6 +1223,7 @@ namespace Trecs.SourceGen
             {
                 return new AutoJobModel(
                     ClassName: className,
+                    IsInStruct: classSymbol.IsValueType,
                     Namespace: ns,
                     ContainingTypes: containingTypes,
                     HintFileName: hintFileName,
@@ -1373,6 +1374,7 @@ namespace Trecs.SourceGen
 
             return new AutoJobModel(
                 ClassName: className,
+                IsInStruct: classSymbol.IsValueType,
                 Namespace: ns,
                 ContainingTypes: containingTypes,
                 HintFileName: hintFileName,
@@ -1502,7 +1504,9 @@ namespace Trecs.SourceGen
             }
 
             string ind = new(' ', indent * 4);
-            sb.AppendLine($"{ind}partial class {model.ClassName}");
+            sb.AppendLine(
+                $"{ind}partial {(model.IsInStruct ? "struct" : "class")} {model.ClassName}"
+            );
             sb.AppendLine($"{ind}{{");
             indent++;
             ind = new string(' ', indent * 4);
@@ -1546,11 +1550,11 @@ namespace Trecs.SourceGen
         static void EmitJobStruct(StringBuilder sb, in AutoJobModel model, string ind)
         {
             var jobStructName = $"_{model.MethodName}_AutoJob";
-            var jobInterface = model.Callback == null ? " : IJobParallelForBatch" : "";
+            var jobInterface = model.Callback == null ? "IJobParallelForBatch" : "IPlannedFields";
 
             sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
-            sb.AppendLine($"{ind}private partial struct {jobStructName}{jobInterface}");
+            sb.AppendLine($"{ind}private partial struct {jobStructName} : {jobInterface}");
             sb.AppendLine($"{ind}{{");
 
             string fieldInd = ind + "    ";
@@ -1706,25 +1710,26 @@ namespace Trecs.SourceGen
                 model.NeedsEntityHandleBuffer
             );
             if (model.HasNativeWorldAccessor)
-                fills.Add(JobPlanEmitter.GetFill("World", $"{FromWorldEmitter.JobFieldPrefix}nwa"));
+                fills.Add(
+                    JobPlanEmitter.GetFill("NativeWorld", $"{FromWorldEmitter.JobFieldPrefix}nwa")
+                );
 
-            JobPlanEmitter.EmitCreatePlan(
-                sb,
-                ind,
-                structName,
-                isIteration: true,
-                tagParams: Enumerable.Empty<FromWorldFieldEmitModel>(),
-                fills,
-                model.FromWorldFields,
+            fills.AddRange(
+                JobPlanEmitter.GetWorldFills(
+                    model.FromWorldFields,
+                    new List<FromWorldFieldEmitModel>()
+                )
+            );
+            fills.AddRange(
                 model.FromSingleEntityFields.Select(f =>
                     JobPlanEmitter.GetSingleFill(
                         f.JobFieldAssignmentLhs,
                         f.IsComponentWrite,
                         f.TagTypeDisplays
                     )
-                ),
-                "BuildCallback"
+                )
             );
+            JobPlanEmitter.EmitAddFields(sb, ind, fills);
         }
 
         static void EmitRegister(StringBuilder sb, in AutoJobModel model, string ind)
@@ -1738,7 +1743,6 @@ namespace Trecs.SourceGen
             );
             var arguments =
                 $"new {structName} {{ {string.Join(", ", fields)} }}, "
-                + $"{structName}.{FromWorldEmitter.JobFieldPrefix}CreatePlan(world, {GenPrefix}groups), "
                 + $"static (in JobData data, int start, int end) => {structName}.Run(data, start, end)";
             var lines = model.Callback!.Value.GetRegisterLines(
                 model.MethodName,
@@ -2444,12 +2448,12 @@ namespace Trecs.SourceGen
 
         sealed class AutoJobData
         {
-            public ClassDeclarationSyntax ClassDecl { get; }
+            public TypeDeclarationSyntax ClassDecl { get; }
             public MethodDeclarationSyntax MethodDecl { get; }
             public IMethodSymbol MethodSymbol { get; }
 
             public AutoJobData(
-                ClassDeclarationSyntax classDecl,
+                TypeDeclarationSyntax classDecl,
                 MethodDeclarationSyntax methodDecl,
                 IMethodSymbol methodSymbol
             )
@@ -2725,7 +2729,7 @@ namespace Trecs.SourceGen
         sealed class AutoJobInfo
         {
             public INamedTypeSymbol ClassSymbol { get; }
-            public ClassDeclarationSyntax ClassDecl { get; }
+            public TypeDeclarationSyntax ClassDecl { get; }
             public IMethodSymbol MethodSymbol { get; }
             public MethodDeclarationSyntax MethodDecl { get; }
             public string MethodName { get; }
@@ -2767,7 +2771,7 @@ namespace Trecs.SourceGen
 
             public AutoJobInfo(
                 INamedTypeSymbol classSymbol,
-                ClassDeclarationSyntax classDecl,
+                TypeDeclarationSyntax classDecl,
                 IMethodSymbol methodSymbol,
                 MethodDeclarationSyntax methodDecl,
                 string methodName,

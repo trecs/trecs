@@ -142,6 +142,12 @@ internal static class TrecsStubs
         // these views would silently still pass).
         namespace Unity.Collections
         {
+            public struct FixedList64Bytes<T> : System.Collections.IEnumerable where T : unmanaged
+            {
+                public void Add(in T item) { }
+                public System.Collections.IEnumerator GetEnumerator() => throw new System.Exception();
+            }
+
             [Unity.Collections.LowLevel.Unsafe.NativeContainer]
             public struct NativeArray<T> : System.IDisposable where T : struct
             {
@@ -731,6 +737,35 @@ internal static class TrecsStubs
                 public int End => 0;
             }
 
+            public readonly struct SystemWorld
+            {
+                public WorldAccessor Accessor => default!;
+                public SystemQuery Query() => default;
+                public void ThrowIfFailed() { }
+                public static implicit operator SystemWorld(WorldAccessor world) => default;
+            }
+
+            public struct SystemQuery
+            {
+                public static implicit operator SystemQuery(QueryBuilder query) => default;
+                public SystemQuery WithTags<T1>() where T1 : struct, ITag => this;
+                public SystemQuery WithTags<T1, T2>() where T1 : struct, ITag where T2 : struct, ITag => this;
+                public SystemQuery WithTags<T1, T2, T3>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag => this;
+                public SystemQuery WithTags<T1, T2, T3, T4>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag where T4 : struct, ITag => this;
+                public SystemQuery WithTags(TagSet tags) => this;
+
+                public SystemQuery WithoutTags<T1>() where T1 : struct, ITag => this;
+                public SystemQuery WithoutTags<T1, T2>() where T1 : struct, ITag where T2 : struct, ITag => this;
+                public SystemQuery WithoutTags<T1, T2, T3>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag => this;
+                public SystemQuery WithoutTags<T1, T2, T3, T4>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag where T4 : struct, ITag => this;
+                public SystemQuery WithoutTags(TagSet tags) => this;
+
+                public SystemQuery WithComponents<T1>() where T1 : unmanaged, IEntityComponent => this;
+                public SystemQuery WithComponents<T1, T2>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent => this;
+                public SystemQuery WithComponents<T1, T2, T3>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent where T3 : unmanaged, IEntityComponent => this;
+                public SystemQuery WithComponents<T1, T2, T3, T4>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent where T3 : unmanaged, IEntityComponent where T4 : unmanaged, IEntityComponent => this;
+            }
+
             // QueryBuilder — the fluent DSL aspects wrap into their per-aspect AspectQuery.
             // Arity 1..4 on WithTags / WithoutTags / WithComponents matches the runtime.
             public ref struct QueryBuilder
@@ -1112,6 +1147,8 @@ internal static class TrecsStubs
                 void Shutdown();
             }
 
+            public interface IStructSystem { void ExecuteInBurst(); }
+
             // TrecsDebugAssert.That — generated code (e.g. AutoSystemGenerator's World setter, aspect
             // Query DSLs) uses this for runtime invariants. Real signature lives at
             // com.trecs.core/Scripts/Util/TrecsDebugAssert.cs.
@@ -1162,12 +1199,16 @@ internal static class TrecsStubs
                 public static TypeId Value => default;
             }
 
-            public interface IWorldJob { void Execute(); }
-            public interface IWorldJobFor { void Execute(int index); }
-            public static unsafe class WorldJobs
+            public interface IPlannedFields { void AddFields(JobPlanBuilder plan); }
+            public interface IWorldJob : IPlannedFields { void Execute(); }
+            public interface IWorldJobFor : IPlannedFields { void Execute(int index); }
+            public static class WorldJobs
             {
                 public static Unity.Jobs.JobHandle Schedule<T>(ref T job, Unity.Jobs.JobHandle dependency)
                     where T : struct, IWorldJob => default;
+            }
+            public static unsafe class WorldForJobs
+            {
                 public static Unity.Jobs.JobHandle ScheduleParallel<T>(
                     ref T job, int count, int batchSize, Unity.Jobs.JobHandle dependency
                 ) where T : struct, IWorldJobFor => default;
@@ -1182,11 +1223,9 @@ internal static class TrecsStubs
             // Job plans: the fields to fill, named once, then one call per schedule.
             public sealed class JobPlanBuilder
             {
-                public static JobPlanBuilder Create(
-                    WorldAccessor world, string name,
-                    Trecs.Collections.ReadOnlyList<GroupIndex> groups
-                ) => default!;
-                public static JobPlanBuilder Create(WorldAccessor world, string name) => default!;
+                public WorldAccessor World => default!;
+                public void Iterate(QueryBuilder own) { }
+                public TagSet Tags(int parameter, TagSet own = default) => default;
                 public void IterationRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field)
                     where T : unmanaged, IEntityComponent { }
                 public void IterationWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field)
@@ -1208,14 +1247,12 @@ internal static class TrecsStubs
                     where T : unmanaged, IEntityComponent { }
                 public void LookupWrite<TJob, T>(ref TJob job, ref NativeComponentLookupWrite<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void World<TJob>(ref TJob job, ref NativeWorldAccessor field) { }
-                public JobPlanHandle BuildCallback() => default;
-                public JobPlanHandle BuildOnce<TJob>() where TJob : struct, IWorldJob => default;
-                public JobPlanHandle BuildParallel<TJob>() where TJob : struct, IWorldJobFor => default;
+                public void NativeWorld<TJob>(ref TJob job, ref NativeWorldAccessor field) { }
             }
 
             public readonly struct JobData
             {
+                public static JobData Of<T>(ref T job) where T : struct => default;
                 public ref T As<T>() where T : unmanaged => throw new System.Exception();
             }
             public delegate void EntityCallbackRun(in JobData data, int start, int end);
@@ -1236,50 +1273,38 @@ internal static class TrecsStubs
                     Trecs.Collections.ReadOnlyList<GroupIndex> groups,
                     int priority,
                     EntityCallbackEvents events,
-                    in T callback,
-                    JobPlanHandle plan,
+                    T callback,
                     EntityCallbackRun run
-                ) where T : unmanaged => throw new System.Exception();
+                ) where T : unmanaged, IPlannedFields => throw new System.Exception();
             }
 
-            public readonly struct JobPlanHandle
+            public struct JobScheduleRequest
             {
-                public bool IsCreated => false;
-                public Unity.Jobs.JobHandle ScheduleGroups<TJob>(
-                    WorldAccessor world, ref TJob job, int batchSize, Unity.Jobs.JobHandle dependency
-                ) where TJob : struct => default;
-                public Unity.Jobs.JobHandle Schedule<TJob>(
-                    WorldAccessor world, ref TJob job, Unity.Jobs.JobHandle dependency
-                ) where TJob : struct => default;
-                public Unity.Jobs.JobHandle ScheduleParallel<TJob>(
-                    WorldAccessor world, ref TJob job, int count, int batchSize,
-                    Unity.Jobs.JobHandle dependency
-                ) where TJob : struct => default;
-                public Unity.Jobs.JobHandle ScheduleParallel<TJob, TCount>(
-                    WorldAccessor world, ref TJob job, Unity.Collections.NativeList<TCount> count,
-                    int batchSize, Unity.Jobs.JobHandle dependency
-                ) where TJob : struct where TCount : unmanaged => default;
-                public unsafe Unity.Jobs.JobHandle ScheduleParallel<TJob>(
-                    WorldAccessor world, ref TJob job, int* count, int batchSize,
-                    Unity.Jobs.JobHandle dependency
-                ) where TJob : struct => default;
-            }
-
-            public static class JobPlanExtensions
-            {
-                public static JobPlanHandle GetJobPlan<TJob>(this WorldAccessor world) => default;
-                public static void SetJobPlan<TJob>(this WorldAccessor world, JobPlanHandle plan) { }
-                public static JobPlanHandle GetJobPlan<TJob>(
-                    this WorldAccessor world,
-                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
-                    System.ReadOnlySpan<TagSet> tags
-                ) => default;
-                public static void SetJobPlan<TJob>(
-                    this WorldAccessor world,
-                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
-                    System.ReadOnlySpan<TagSet> tags,
-                    JobPlanHandle plan
+                public JobScheduleRequest(
+                    SystemWorld world, Unity.Collections.FixedList64Bytes<TagSet> tags
                 ) { }
+                public JobScheduleRequest(
+                    SystemQuery query, Unity.Collections.FixedList64Bytes<TagSet> tags
+                ) { }
+                public Unity.Jobs.JobHandle ScheduleGroups<TJob>(
+                    ref TJob job, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct, IWorldJobFor => default;
+                public Unity.Jobs.JobHandle Schedule<TJob>(
+                    ref TJob job, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct, IWorldJob => default;
+                public Unity.Jobs.JobHandle ScheduleParallel<TJob>(
+                    ref TJob job, int count, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct, IWorldJobFor => default;
+                public Unity.Jobs.JobHandle ScheduleParallel<TJob, TCount>(
+                    ref TJob job, Unity.Collections.NativeList<TCount> count, int batchSize,
+                    Unity.Jobs.JobHandle dependency
+                ) where TJob : struct, IWorldJobFor where TCount : unmanaged => default;
+                public unsafe Unity.Jobs.JobHandle ScheduleParallel<TJob>(
+                    ref TJob job, int* count, int batchSize, Unity.Jobs.JobHandle dependency
+                ) where TJob : struct, IWorldJobFor => default;
+                public void RunGroups<TJob>(ref TJob job) where TJob : struct, IWorldJobFor { }
+                public void Run<TJob>(ref TJob job) where TJob : struct, IWorldJob { }
+                public void Run<TJob>(ref TJob job, int count) where TJob : struct, IWorldJobFor { }
             }
 
             public class JobScheduler

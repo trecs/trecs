@@ -45,7 +45,6 @@ namespace Trecs.Internal
         }
 
         /// <summary>A callback in Burst.</summary>
-        /// <param name="plan">Over the same groups.</param>
         /// <param name="run">Calls the Burst function of the callback.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static EntityEventsSubscription RegisterCallback<T>(
@@ -54,11 +53,12 @@ namespace Trecs.Internal
             int priority,
             EntityCallbackEvents events,
             T callback,
-            JobPlanHandle plan,
             EntityCallbackRun run
         )
-            where T : unmanaged
+            where T : unmanaged, IPlannedFields
         {
+            var scheduler = world.JobScheduler;
+            int plan = MakePlan<T>(world, scheduler.Data.AddQuery(groups));
             var planGroups = new int[world.WorldInfo.AllGroups.Count];
             for (int i = 0; i < groups.Count; i++)
             {
@@ -75,10 +75,31 @@ namespace Trecs.Internal
                 {
                     var filled = callback;
                     var data = JobData.Of(ref filled);
-                    plan.FillCallback(world, data, planGroups[group.Index]);
+                    // Jobs run only at world dispose: a submission completes them first.
+                    if (scheduler.HasOutstandingJobs)
+                    {
+                        scheduler.CompleteAllOutstanding();
+                    }
+
+                    var systemWorld = world.UpdateSystemWorld();
+                    JobPlanScheduler.FillCallback(
+                        ref scheduler.Data,
+                        plan,
+                        data,
+                        planGroups[group.Index]
+                    );
+                    systemWorld.ThrowIfFailed();
                     run(data, range.Start, range.End);
                 }
             );
+        }
+
+        static int MakePlan<T>(WorldAccessor world, int query)
+            where T : unmanaged, IPlannedFields
+        {
+            var builder = new JobPlanBuilder(world, typeof(T).Name, query, tags: default);
+            JobType<T>.AddFields(builder);
+            return builder.BuildCallback();
         }
     }
 }

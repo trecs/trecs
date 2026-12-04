@@ -318,7 +318,7 @@ namespace Trecs.SourceGen.Shared
         /// Gets the namespace of a class declaration by walking up to the nearest
         /// <see cref="BaseNamespaceDeclarationSyntax"/> parent.
         /// </summary>
-        public static string GetNamespace(ClassDeclarationSyntax classNode)
+        public static string GetNamespace(TypeDeclarationSyntax classNode)
         {
             // Walk up the syntax tree so nested classes resolve to the enclosing namespace.
             // The immediate parent of a nested class is a TypeDeclarationSyntax, not a

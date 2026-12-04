@@ -85,6 +85,64 @@ public class AutoSystemGeneratorTests
     }
 
     [Test]
+    public void StructSystem_CompilesCleanly()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct MySystem : Trecs.ISystem
+                {
+                    public int Count;
+
+                    partial void OnReady() => Count = World.Accessor == null ? 0 : 1;
+
+                    public void Execute() => Count++;
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(new AutoSystemGenerator(), source);
+
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+    }
+
+    [Test]
+    public void StructSystem_WithWhatOnlyAClassSupports_EmitsTrecs133()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public struct CValue : Trecs.IEntityComponent { }
+                public struct SomeTag : Trecs.ITag { }
+
+                public partial struct ManagedSystem : Trecs.ISystem
+                {
+                    public string Name;
+                    public void Execute() { }
+                }
+
+                public partial struct GenericSystem<T> : Trecs.ISystem where T : unmanaged
+                {
+                    public void Execute() { }
+                }
+
+                public partial struct IteratingSystem : Trecs.ISystem
+                {
+                    [Trecs.ForEachEntity(typeof(SomeTag))]
+                    void Visit(in CValue value) { }
+
+                    public void Execute() { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(new AutoSystemGenerator(), source);
+
+        Assert.That(run.GenErrors.Count(d => d.Id == "TRECS133"), Is.EqualTo(3), run.Format());
+    }
+
+    [Test]
     public void EmitsOnShutdownPartialAndInterfaceImpl()
     {
         // The generator must emit both the user-facing `partial void OnShutdown()` and

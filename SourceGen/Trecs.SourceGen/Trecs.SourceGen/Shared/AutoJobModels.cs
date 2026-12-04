@@ -94,6 +94,7 @@ namespace Trecs.SourceGen.Shared
     /// </summary>
     internal readonly record struct AutoJobModel(
         string ClassName,
+        bool IsInStruct,
         string Namespace,
         EquatableArray<ContainingTypeInfo> ContainingTypes,
         string HintFileName,

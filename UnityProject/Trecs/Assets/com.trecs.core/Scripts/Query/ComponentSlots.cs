@@ -51,6 +51,9 @@ namespace Trecs.Internal
             return Get(ComponentTypeIndex<T>.Value, TypeId<T>.Value, group);
         }
 
+        public ComponentSlot Get(TypeId id, GroupIndex group) =>
+            Get(ComponentTypeIndex.Of(id), id, group);
+
         /// <summary>The slots of a group, in the order of its component arrays.</summary>
         public ComponentSlot[] GetGroupSlots(GroupIndex group)
         {
@@ -65,7 +68,7 @@ namespace Trecs.Internal
             for (int k = 0; k < slots.Length; k++)
             {
                 var id = arrays.UnsafeKeys[k].Key;
-                slots[k] = Get(ComponentTypeIndex.Of(id), id, group);
+                slots[k] = Get(id, group);
             }
 
             _slotsByGroup[group.Index] = slots;
