@@ -266,7 +266,7 @@ namespace Trecs
                 componentBytes,
                 &hdr->SetMask,
                 _layoutEntriesPtr,
-                _layoutHeadersPtr + gIdx,
+                in _layoutHeadersPtr[gIdx],
                 _typeIdToCi,
                 (long)gIdx << 32,
                 reservedRef

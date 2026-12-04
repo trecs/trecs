@@ -25,7 +25,9 @@ namespace Trecs
         readonly byte* _slotComponentBytes;
         readonly TemplateComponentMask* _setMaskPtr;
         readonly NativeComponentLayoutEntry* _layoutEntriesBase;
-        readonly NativeTemplateLayoutHeader* _layout;
+        readonly int _firstEntryIndex;
+        readonly int _componentCount;
+        readonly TemplateComponentMask _requiredMask;
         readonly UnsafeHashMap<long, int> _typeIdToCi;
         readonly long _groupKeyPrefix;
         readonly EntityHandle _handle;
@@ -34,7 +36,7 @@ namespace Trecs
             byte* slotComponentBytes,
             TemplateComponentMask* setMaskPtr,
             NativeComponentLayoutEntry* layoutEntriesBase,
-            NativeTemplateLayoutHeader* layout,
+            in NativeTemplateLayoutHeader layout,
             UnsafeHashMap<long, int> typeIdToCi,
             long groupKeyPrefix,
             EntityHandle handle
@@ -43,7 +45,9 @@ namespace Trecs
             _slotComponentBytes = slotComponentBytes;
             _setMaskPtr = setMaskPtr;
             _layoutEntriesBase = layoutEntriesBase;
-            _layout = layout;
+            _firstEntryIndex = layout.FirstComponentIndex;
+            _componentCount = layout.ComponentCount;
+            _requiredMask = layout.RequiredMask;
             _typeIdToCi = typeIdToCi;
             _groupKeyPrefix = groupKeyPrefix;
             _handle = handle;
@@ -63,7 +67,7 @@ namespace Trecs
                     "Component type not found in template layout for AddEntity"
                 );
             }
-            var entry = _layoutEntriesBase[_layout->FirstComponentIndex + ci];
+            var entry = _layoutEntriesBase[_firstEntryIndex + ci];
             *(T*)(_slotComponentBytes + entry.ByteOffset) = component;
             TemplateComponentMask.SetUnsafe(_setMaskPtr, ci);
             return this;
@@ -75,11 +79,11 @@ namespace Trecs
         public NativeEntityInitializer AssertComplete()
         {
 #if DEBUG && !TRECS_IS_PROFILING
-            for (int ci = 0; ci < _layout->ComponentCount; ci++)
+            for (int ci = 0; ci < _componentCount; ci++)
             {
-                if (_layout->RequiredMask.IsSet(ci) && !_setMaskPtr->IsSet(ci))
+                if (_requiredMask.IsSet(ci) && !_setMaskPtr->IsSet(ci))
                 {
-                    int typeId = _layoutEntriesBase[_layout->FirstComponentIndex + ci].TypeIdValue;
+                    int typeId = _layoutEntriesBase[_firstEntryIndex + ci].TypeIdValue;
                     var message = (FixedString64Bytes)"AddEntity: component not set, type id ";
                     message.Append(typeId);
                     UnityEngine.Debug.LogError(message);

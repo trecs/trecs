@@ -35,15 +35,14 @@ namespace Trecs.Internal
         int* _slotSizes;
 
         // 1 once any cell has a slot, so a submit skips the scan of every cell. Writers race to store the same value.
-        [NoAlias]
-        [NativeDisableUnsafePtrRestriction]
-        int* _hasSlots;
+        [NativeDisableContainerSafetyRestriction]
+        NativeReference<int> _hasSlots;
 
         AllocatorManager.AllocatorHandle _allocator;
 
         public int ThreadSlotCount => _threadsCount;
         public int GroupCount => _groupsCount;
-        public readonly bool HasSlots => *_hasSlots != 0;
+        public readonly bool HasSlots => _hasSlots.Value != 0;
 
         // slotSizes[i] is the per-entity byte count for groupIdx i. Must be > 0 for
         // every group that will ever receive a Burst-path AddEntity call. Copied into
@@ -81,8 +80,7 @@ namespace Trecs.Internal
                 result._slotSizes[g] = slotSizes[g];
             }
 
-            result._hasSlots = (int*)UnsafeUtility.Malloc(sizeof(int), 4, allocator.ToAllocator);
-            *result._hasSlots = 0;
+            result._hasSlots = new NativeReference<int>(0, allocator);
 
             return result;
         }
@@ -129,7 +127,7 @@ namespace Trecs.Internal
             ref var cell = ref GetCell(threadIdx, groupIdx);
             int prevLength = cell.Length;
             cell.Resize(prevLength + slotSize, NativeArrayOptions.UninitializedMemory);
-            *_hasSlots = 1;
+            _hasSlots.Value = 1;
             return cell.Ptr + prevLength;
         }
 
@@ -147,7 +145,7 @@ namespace Trecs.Internal
                 );
                 cell.Clear();
             }
-            *_hasSlots = 0;
+            _hasSlots.Value = 0;
         }
 
         public void Dispose()
@@ -166,10 +164,9 @@ namespace Trecs.Internal
             }
             UnsafeUtility.Free(_cells, _allocator.ToAllocator);
             UnsafeUtility.Free(_slotSizes, _allocator.ToAllocator);
-            UnsafeUtility.Free(_hasSlots, _allocator.ToAllocator);
+            _hasSlots.Dispose();
             _cells = null;
             _slotSizes = null;
-            _hasSlots = null;
         }
     }
 }

@@ -14,8 +14,8 @@ namespace Trecs
     internal unsafe struct EntityHandleMap : IDisposable
     {
         // Native, so a copy can claim ids, such as Burst code on the main thread.
-        [NativeDisableUnsafePtrRestriction]
-        internal int* _nextFree;
+        [NativeDisableContainerSafetyRestriction]
+        internal NativeReference<int> _nextFree;
 
         [NativeDisableContainerSafetyRestriction]
         internal NativeList<EntityHandleMapElement> _entityHandleMap;
@@ -65,7 +65,7 @@ namespace Trecs
             // Phase 1: drain free list (recycle slots)
             while (filled < count)
             {
-                int tempFreeIndex = *_nextFree;
+                int tempFreeIndex = _nextFree.Value;
 
                 if (tempFreeIndex >= _entityHandleMap.Length)
                 {
@@ -75,7 +75,7 @@ namespace Trecs
                 ref var element = ref _entityHandleMap.ElementAt(tempFreeIndex);
                 int newFreeIndex = element.Index;
                 int version = element.Version;
-                *_nextFree = newFreeIndex;
+                _nextFree.Value = newFreeIndex;
 
 #if TRECS_INTERNAL_CHECKS && DEBUG
                 _entityHandleMap[tempFreeIndex] = new EntityHandleMapElement(
@@ -91,8 +91,8 @@ namespace Trecs
             if (filled < count)
             {
                 int remaining = count - filled;
-                int baseIndex = *_nextFree;
-                *_nextFree = baseIndex + remaining;
+                int baseIndex = _nextFree.Value;
+                _nextFree.Value = baseIndex + remaining;
                 for (int i = 0; i < remaining; i++)
                 {
                     refs[filled + i] = new EntityHandle(baseIndex + i + 1, 0);
@@ -104,7 +104,7 @@ namespace Trecs
 
         internal EntityHandle ClaimId()
         {
-            int tempFreeIndex = *_nextFree;
+            int tempFreeIndex = _nextFree.Value;
             int newFreeIndex;
             int version;
             if (tempFreeIndex >= _entityHandleMap.Length)
@@ -120,7 +120,7 @@ namespace Trecs
                 newFreeIndex = element.Index;
                 version = element.Version;
             }
-            *_nextFree = newFreeIndex;
+            _nextFree.Value = newFreeIndex;
 
 #if TRECS_INTERNAL_CHECKS && DEBUG
             if (tempFreeIndex < _entityHandleMap.Length)
@@ -232,11 +232,11 @@ namespace Trecs
 
             // Invalidate by bumping version and linking the slot into the free list.
             ref var entityHandleMapElement = ref _entityHandleMap.ElementAt(id - 1);
-            entityHandleMapElement.Index = *_nextFree; // free-list link
+            entityHandleMapElement.Index = _nextFree.Value; // free-list link
             entityHandleMapElement.GroupIndex = default;
             entityHandleMapElement.BumpVersion();
 
-            *_nextFree = id - 1;
+            _nextFree.Value = id - 1;
         }
 
         /// <summary>
@@ -353,10 +353,10 @@ namespace Trecs
             groupList[tailSlot] = 0;
 
             ref var element = ref _entityHandleMap.ElementAt(id - 1);
-            element.Index = *_nextFree;
+            element.Index = _nextFree.Value;
             element.GroupIndex = default;
             element.BumpVersion();
-            *_nextFree = id - 1;
+            _nextFree.Value = id - 1;
         }
 
         /// <summary>
@@ -515,8 +515,7 @@ namespace Trecs
 
         internal void InitEntityHandleMap(int groupCount)
         {
-            _nextFree = AllocatorManager.Allocate<int>(Allocator.Persistent);
-            *_nextFree = 0;
+            _nextFree = new NativeReference<int>(0, Allocator.Persistent);
             _entityHandleMap = new NativeList<EntityHandleMapElement>(0, Allocator.Persistent);
             _entityIndexToReferenceMap = new NativeList<UnsafeList<int>>(
                 groupCount,
@@ -536,7 +535,7 @@ namespace Trecs
 
         public void Dispose()
         {
-            AllocatorManager.Free(Allocator.Persistent, _nextFree);
+            _nextFree.Dispose();
             _entityHandleMap.Dispose();
 
             for (int i = 0; i < _entityIndexToReferenceMap.Length; i++)

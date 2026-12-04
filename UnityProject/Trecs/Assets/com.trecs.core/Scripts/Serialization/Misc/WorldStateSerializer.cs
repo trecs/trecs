@@ -238,7 +238,7 @@ namespace Trecs
             WriteEntityIndexToReferenceMap(entityHandlesMap._entityIndexToReferenceMap, writer);
             writer.PopScope();
 
-            int nextFreeIndex = *entityHandlesMap._nextFree;
+            int nextFreeIndex = entityHandlesMap._nextFree.Value;
             writer.Write("NextFreeIndex", nextFreeIndex);
         }
 
@@ -572,7 +572,7 @@ namespace Trecs
             var nextFreeIndex = reader.Read<int>("NextFreeIndex");
             TrecsDebugAssert.That(nextFreeIndex >= 0);
 
-            *entityHandlesMap._nextFree = nextFreeIndex;
+            entityHandlesMap._nextFree.Value = nextFreeIndex;
         }
 
         void ReadGroupEntityComponentsDB(ISerializationReader reader)
