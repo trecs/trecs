@@ -203,10 +203,11 @@ namespace Trecs.Internal
             return _mode switch
             {
                 JobCountMode.Once => JobsUtility.Schedule(ref parameters),
+                // Unity runs a job (Run) as one batch.
                 JobCountMode.Known => JobsUtility.ScheduleParallelFor(
                     ref parameters,
                     _count,
-                    _batchSize
+                    isRun ? Math.Max(_count, 1) : _batchSize
                 ),
                 _ => JobsUtility.ScheduleParallelForDeferArraySize(
                     ref parameters,

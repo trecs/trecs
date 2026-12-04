@@ -153,6 +153,31 @@ namespace Trecs.Tests
             result.Value.Dispose(a);
         }
 
+        partial struct CountInRunJob
+        {
+            public NativeReference<int> Count;
+
+            [ForEachEntity(typeof(TestAlpha))]
+            void Execute(in TestInt value) => Count.Value++;
+        }
+
+        [Test]
+        public void Run_GroupLargerThanABatch_VisitsEveryEntity()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
+            var a = env.Accessor;
+            for (int i = 0; i < 1000; i++)
+            {
+                a.AddEntity<TestAlpha>().Set(new TestInt());
+            }
+            a.Submit();
+            using var count = new NativeReference<int>(Allocator.TempJob);
+
+            new CountInRunJob { Count = count }.Run(a);
+
+            NAssert.AreEqual(1000, count.Value);
+        }
+
         [Test]
         public void NativeAccessor_AssertComplete_ThrowsForUnsetComponentWithoutDefault()
         {
