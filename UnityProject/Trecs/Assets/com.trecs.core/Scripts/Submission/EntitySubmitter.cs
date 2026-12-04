@@ -1721,7 +1721,7 @@ namespace Trecs.Internal
         {
             return HasAnyNonEmpty(_nativeRemoveOperationQueue)
                 || HasAnyNonEmpty(_nativeMoveOperationQueue)
-                || HasAnyFastAddSlots(_perGroupAddBags)
+                || _perGroupAddBags.HasSlots
                 || _managedTagOps.Count > 0;
 
             static bool HasAnyNonEmpty(AtomicNativeBags queue)
@@ -1730,21 +1730,6 @@ namespace Trecs.Internal
                 {
                     if (!queue.GetBag(i).IsEmpty)
                         return true;
-                }
-                return false;
-            }
-
-            static bool HasAnyFastAddSlots(PerGroupAddBags bags)
-            {
-                int threads = bags.ThreadSlotCount;
-                int groups = bags.GroupCount;
-                for (int t = 0; t < threads; t++)
-                {
-                    for (int g = 0; g < groups; g++)
-                    {
-                        if (bags.GetCell(t, g).Length > 0)
-                            return true;
-                    }
                 }
                 return false;
             }
@@ -2107,6 +2092,11 @@ namespace Trecs.Internal
         unsafe void DrainFastAddBags()
         {
             var bags = _perGroupAddBags;
+            if (!bags.HasSlots)
+            {
+                return;
+            }
+
             int groupCount = bags.GroupCount;
             int threadCount = bags.ThreadSlotCount;
             var layouts = _worldInfo.ComponentLayouts;

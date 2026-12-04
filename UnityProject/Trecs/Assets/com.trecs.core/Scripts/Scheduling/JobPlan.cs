@@ -250,7 +250,7 @@ namespace Trecs.Internal
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: false);
             int ownDependencies = data.Tracker.EndSharedDependencies();
-            FillShared(ref data, plan, job);
+            FillShared(ref data, plan, job, request.IsRun);
 
             JobHandle all = default;
             bool hasScheduled = false;
@@ -314,7 +314,7 @@ namespace Trecs.Internal
 
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: true);
-            FillShared(ref data, plan, job);
+            FillShared(ref data, plan, job, request.IsRun);
             FillLookups(ref data, plan, job);
             var handle = Schedule(
                 request,
@@ -351,7 +351,7 @@ namespace Trecs.Internal
             var found = data.Plans[plan];
             if (Resolve(ref data, found))
             {
-                FillShared(ref data, found, callback);
+                FillShared(ref data, found, callback, isRun: false);
                 FillGroup(ref data, found, group, 0, callback);
             }
         }
@@ -565,7 +565,12 @@ namespace Trecs.Internal
             }
         }
 
-        static void FillShared(ref JobSchedulerData data, in JobPlan plan, in JobData job)
+        static void FillShared(
+            ref JobSchedulerData data,
+            in JobPlan plan,
+            in JobData job,
+            bool isRun
+        )
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
             {
@@ -598,6 +603,11 @@ namespace Trecs.Internal
                         if (plan.IsCallback)
                         {
                             filled.SetRemovedStarts(data.Table.RemovedStarts);
+                        }
+
+                        if (isRun)
+                        {
+                            filled.MarkOnMainThread();
                         }
 
                         break;

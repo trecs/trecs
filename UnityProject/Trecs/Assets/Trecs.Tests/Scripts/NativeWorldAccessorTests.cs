@@ -10,7 +10,7 @@ using NAssert = NUnit.Framework.Assert;
 namespace Trecs.Tests
 {
     [TestFixture]
-    public class NativeWorldAccessorTests
+    public partial class NativeWorldAccessorTests
     {
         #region AddEntity
 
@@ -125,6 +125,32 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, first.Component<TestInt>(a).Read.Value);
             NAssert.AreEqual(2, last.Component<TestInt>(a).Read.Value);
             NAssert.Less(first.ToIndex(a).Index, last.ToIndex(a).Index);
+        }
+
+        partial struct AllocInRunJob
+        {
+            public NativeReference<TrecsList<int>> Result;
+
+            [FromWorld]
+            NativeWorldAccessor _world;
+
+            [ForEachEntity(typeof(TestAlpha))]
+            void Execute(in TestInt value) => Result.Value = TrecsList.Alloc<int>(_world, 4);
+        }
+
+        [Test]
+        public void Run_JobOnMainThread_AllocatesHeapList()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
+            var a = env.Accessor;
+            a.AddEntity<TestAlpha>().Set(new TestInt());
+            a.Submit();
+            using var result = new NativeReference<TrecsList<int>>(Allocator.TempJob);
+
+            new AllocInRunJob { Result = result }.Run(a);
+
+            NAssert.IsFalse(result.Value.IsNull);
+            result.Value.Dispose(a);
         }
 
         [Test]

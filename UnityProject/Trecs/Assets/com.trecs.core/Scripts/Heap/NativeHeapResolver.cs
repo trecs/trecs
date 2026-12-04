@@ -123,6 +123,9 @@ namespace Trecs.Internal
         // because it's only consumed by already-gated internal paths.
         readonly byte _canMutateHeap;
 
+        // Of a job that runs on the main thread (Run): it allocates as main-thread code does.
+        readonly byte _isOnMainThread;
+
         // Internal: only NativeHeap constructs the raw resolver. Role-aware
         // copies for the user-facing surface go through the (in source, bool)
         // overload below.
@@ -134,29 +137,38 @@ namespace Trecs.Internal
             _chunkDirectory = chunkDirectory;
             _detachLog = detachLog;
             _canMutateHeap = 1;
+            _isOnMainThread = 0;
         }
 
         // Role-aware copy: same backing directory, override the mutation bit.
         // Used by WorldAccessor and NativeWorldAccessor to produce a Variable-role
         // resolver that fails fast at Write-open time inside Burst jobs.
-        internal unsafe NativeHeapResolver(in NativeHeapResolver source, bool canMutateHeap)
+        internal unsafe NativeHeapResolver(
+            in NativeHeapResolver source,
+            bool canMutateHeap,
+            bool isOnMainThread = false
+        )
         {
             _chunkDirectory = source._chunkDirectory;
             _detachLog = source._detachLog;
             _canMutateHeap = canMutateHeap ? (byte)1 : (byte)0;
+            _isOnMainThread = isOnMainThread ? (byte)1 : (byte)0;
         }
+
+        internal NativeHeapResolver OnMainThread() =>
+            new(this, _canMutateHeap == 1, isOnMainThread: true);
 
         internal unsafe NativeHeapDetachLog* DetachLog => _detachLog;
 
-        /// <summary>To allocate and free: outside jobs only, from a role that may mutate.</summary>
+        /// <summary>To allocate and free: on the main thread only, from a role that may mutate.</summary>
         internal unsafe ref NativeHeap.State MutableHeap
         {
             get
             {
                 AssertCanMutateHeap();
                 TrecsAssert.That(
-                    !JobsUtility.IsExecutingJob,
-                    "A job cannot allocate or free heap containers: allocate on the main thread or in an entity callback"
+                    _isOnMainThread == 1 || !JobsUtility.IsExecutingJob,
+                    "A job on a worker thread cannot allocate or free heap containers: allocate on the main thread, in an entity callback or in a job that runs there (Run)"
                 );
                 return ref _detachLog->Heap;
             }

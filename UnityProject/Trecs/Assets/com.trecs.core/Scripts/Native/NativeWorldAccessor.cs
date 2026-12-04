@@ -94,7 +94,7 @@ namespace Trecs
         readonly NativeWorldAccessorFlags _flags;
         readonly NativeSharedPtrResolver _sharedPtrResolver;
         readonly InputNativeSharedPtrResolver _inputSharedPtrResolver;
-        readonly NativeHeapResolver _chunkStoreResolver;
+        NativeHeapResolver _chunkStoreResolver;
 
         [NativeDisableContainerSafetyRestriction]
         readonly NativeHashMap<SetId, NativeSetDeferredQueues> _deferredQueues;
@@ -217,6 +217,9 @@ namespace Trecs
             _removedStarts = default;
             _tick = tickInfo;
         }
+
+        internal void MarkOnMainThread() =>
+            _chunkStoreResolver = _chunkStoreResolver.OnMainThread();
 
         internal void SetRemovedStarts(UnsafeList<int> removedStarts)
         {
