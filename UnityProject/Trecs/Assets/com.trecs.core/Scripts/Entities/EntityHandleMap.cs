@@ -11,9 +11,11 @@ namespace Trecs
     // Bidirectional map between stable EntityHandles and transient EntityIndex values.
     // EntityHandle ids are reused via a free list; the Version field distinguishes
     // generations so stale handles are detected.
-    internal struct EntityHandleMap : IDisposable
+    internal unsafe struct EntityHandleMap : IDisposable
     {
-        internal int _nextFreeIndex;
+        // Native, so a copy can claim ids, such as Burst code on the main thread.
+        [NativeDisableUnsafePtrRestriction]
+        internal int* _nextFree;
 
         [NativeDisableContainerSafetyRestriction]
         internal NativeList<EntityHandleMapElement> _entityHandleMap;
@@ -39,9 +41,9 @@ namespace Trecs
         internal NativeList<UnsafeList<int>> _entityIndexToReferenceMap;
 
         // Free-list note: unused slots in _entityHandleMap form a linked list
-        // rooted at _nextFreeIndex, where each free element's Index field
+        // rooted at _nextFree, where each free element's Index field
         // points to the next free slot (and the chain terminates once
-        // _nextFreeIndex reaches _entityHandleMap.Length, at which point we
+        // _nextFree reaches _entityHandleMap.Length, at which point we
         // bulk-allocate fresh sequential ids past the high-water mark). This
         // keeps free-list bookkeeping in the same memory the live entries
         // occupy.
@@ -63,7 +65,7 @@ namespace Trecs
             // Phase 1: drain free list (recycle slots)
             while (filled < count)
             {
-                int tempFreeIndex = _nextFreeIndex;
+                int tempFreeIndex = *_nextFree;
 
                 if (tempFreeIndex >= _entityHandleMap.Length)
                 {
@@ -73,7 +75,7 @@ namespace Trecs
                 ref var element = ref _entityHandleMap.ElementAt(tempFreeIndex);
                 int newFreeIndex = element.Index;
                 int version = element.Version;
-                _nextFreeIndex = newFreeIndex;
+                *_nextFree = newFreeIndex;
 
 #if TRECS_INTERNAL_CHECKS && DEBUG
                 _entityHandleMap[tempFreeIndex] = new EntityHandleMapElement(
@@ -89,8 +91,8 @@ namespace Trecs
             if (filled < count)
             {
                 int remaining = count - filled;
-                int baseIndex = _nextFreeIndex;
-                _nextFreeIndex = baseIndex + remaining;
+                int baseIndex = *_nextFree;
+                *_nextFree = baseIndex + remaining;
                 for (int i = 0; i < remaining; i++)
                 {
                     refs[filled + i] = new EntityHandle(baseIndex + i + 1, 0);
@@ -102,7 +104,7 @@ namespace Trecs
 
         internal EntityHandle ClaimId()
         {
-            int tempFreeIndex = _nextFreeIndex;
+            int tempFreeIndex = *_nextFree;
             int newFreeIndex;
             int version;
             if (tempFreeIndex >= _entityHandleMap.Length)
@@ -118,7 +120,7 @@ namespace Trecs
                 newFreeIndex = element.Index;
                 version = element.Version;
             }
-            _nextFreeIndex = newFreeIndex;
+            *_nextFree = newFreeIndex;
 
 #if TRECS_INTERNAL_CHECKS && DEBUG
             if (tempFreeIndex < _entityHandleMap.Length)
@@ -136,7 +138,7 @@ namespace Trecs
         internal void SetEntityHandle(EntityHandle reference, EntityIndex entityIndex)
         {
             // BatchClaimIds can hand out handle ids whose slot index sits past the
-            // current map length (the bulk-allocate phase advances _nextFreeIndex
+            // current map length (the bulk-allocate phase advances _nextFree
             // past _entityHandleMap.Length, deferring the actual resize to first
             // use). Resize here on demand to cover that case.
 
@@ -230,11 +232,11 @@ namespace Trecs
 
             // Invalidate by bumping version and linking the slot into the free list.
             ref var entityHandleMapElement = ref _entityHandleMap.ElementAt(id - 1);
-            entityHandleMapElement.Index = _nextFreeIndex; // free-list link
+            entityHandleMapElement.Index = *_nextFree; // free-list link
             entityHandleMapElement.GroupIndex = default;
             entityHandleMapElement.BumpVersion();
 
-            _nextFreeIndex = id - 1;
+            *_nextFree = id - 1;
         }
 
         /// <summary>
@@ -351,10 +353,10 @@ namespace Trecs
             groupList[tailSlot] = 0;
 
             ref var element = ref _entityHandleMap.ElementAt(id - 1);
-            element.Index = _nextFreeIndex;
+            element.Index = *_nextFree;
             element.GroupIndex = default;
             element.BumpVersion();
-            _nextFreeIndex = id - 1;
+            *_nextFree = id - 1;
         }
 
         /// <summary>
@@ -513,7 +515,8 @@ namespace Trecs
 
         internal void InitEntityHandleMap(int groupCount)
         {
-            _nextFreeIndex = 0;
+            _nextFree = AllocatorManager.Allocate<int>(Allocator.Persistent);
+            *_nextFree = 0;
             _entityHandleMap = new NativeList<EntityHandleMapElement>(0, Allocator.Persistent);
             _entityIndexToReferenceMap = new NativeList<UnsafeList<int>>(
                 groupCount,
@@ -533,6 +536,7 @@ namespace Trecs
 
         public void Dispose()
         {
+            AllocatorManager.Free(Allocator.Persistent, _nextFree);
             _entityHandleMap.Dispose();
 
             for (int i = 0; i < _entityIndexToReferenceMap.Length; i++)

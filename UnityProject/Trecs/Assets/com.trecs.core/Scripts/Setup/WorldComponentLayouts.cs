@@ -32,6 +32,9 @@ namespace Trecs.Internal
         public int TotalEntityBytes;
         public int DefaultBytesOffset;
         public TemplateComponentMask ZeroDefaultMask;
+
+        // Components without a default: an add sets them.
+        public TemplateComponentMask RequiredMask;
     }
 
     // Built once at WorldInfo construction. Captures every group's per-entity slot
@@ -122,6 +125,7 @@ namespace Trecs.Internal
                     var decls = template.ComponentDeclarations;
                     int slotOffset = 0;
                     var zeroMask = default(TemplateComponentMask);
+                    var requiredMask = default(TemplateComponentMask);
                     int headerFirstEntry = entryCursor;
                     int headerDefaultBytesOffset = byteCursor;
 
@@ -146,6 +150,10 @@ namespace Trecs.Internal
                         {
                             zeroMask.Set(ci);
                         }
+                        if (decl.TryGetDefaultValue() == null)
+                        {
+                            requiredMask.Set(ci);
+                        }
                         slotOffset += size;
                         byteCursor += size;
                     }
@@ -157,6 +165,7 @@ namespace Trecs.Internal
                         TotalEntityBytes = slotOffset,
                         DefaultBytesOffset = headerDefaultBytesOffset,
                         ZeroDefaultMask = zeroMask,
+                        RequiredMask = requiredMask,
                     };
                 }
             }

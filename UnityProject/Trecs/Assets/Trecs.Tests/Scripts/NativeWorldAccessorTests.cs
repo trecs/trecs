@@ -1,5 +1,10 @@
+using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Trecs.Internal;
 using Unity.Collections;
+using UnityEngine;
+using UnityEngine.TestTools;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -104,6 +109,43 @@ namespace Trecs.Tests
             NAssert.AreEqual(100, a.Component<TestInt>(new EntityIndex(0, group)).Read.Value);
             NAssert.AreEqual(200, a.Component<TestInt>(new EntityIndex(1, group)).Read.Value);
             NAssert.AreEqual(300, a.Component<TestInt>(new EntityIndex(2, group)).Read.Value);
+        }
+
+        [Test]
+        public void NativeAccessor_AddEntity_MainThread_ClaimsHandleAndKeepsCallOrder()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
+            var a = env.Accessor;
+            var nativeEcs = a.ToNative();
+
+            var first = nativeEcs.AddEntity<TestAlpha>().Set(new TestInt { Value = 1 }).Handle;
+            var last = nativeEcs.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 2 }).Handle;
+            a.Submit();
+
+            NAssert.AreEqual(1, first.Component<TestInt>(a).Read.Value);
+            NAssert.AreEqual(2, last.Component<TestInt>(a).Read.Value);
+            NAssert.Less(first.ToIndex(a).Index, last.ToIndex(a).Index);
+        }
+
+        [Test]
+        public void NativeAccessor_AssertComplete_ThrowsForUnsetComponentWithoutDefault()
+        {
+            var template = new Template(
+                debugName: "TestRequired",
+                localBaseTemplates: Array.Empty<Template>(),
+                partitions: Array.Empty<TagSet>(),
+                localComponentDeclarations: new IComponentDeclaration[]
+                {
+                    new ComponentDeclaration<TestInt>(null, null, null, null, null, null),
+                },
+                localTags: new Tag[] { TestTags.Alpha }
+            );
+            using var env = EcsTestHelper.CreateEnvironment(template);
+            var nativeEcs = env.Accessor.ToNative();
+
+            nativeEcs.AddEntity<TestAlpha>().Set(new TestInt()).AssertComplete();
+            LogAssert.Expect(LogType.Error, new Regex("not set"));
+            NAssert.Throws<TrecsException>(() => nativeEcs.AddEntity<TestAlpha>().AssertComplete());
         }
 
         [Test]

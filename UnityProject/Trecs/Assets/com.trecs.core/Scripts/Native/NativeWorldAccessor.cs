@@ -249,17 +249,7 @@ namespace Trecs
         )
         {
             AssertStructuralChangesAllowed();
-
-            if (!_tagSetToGroup.TryGetValue(tags.Id, out var groupIndex))
-            {
-                throw new TrecsException(
-                    "AddEntity: TagSet does not resolve to a unique registered group"
-                );
-            }
-
-            int gIdx = groupIndex.Index;
-            var layoutHeader = _layoutHeadersPtr[gIdx];
-
+            int gIdx = GroupOf(tags);
             byte* slotPtr = _fastAddBags.AppendSlot(_threadIndex, gIdx);
 
             var hdr = (FastAddSlotHeader*)slotPtr;
@@ -273,7 +263,7 @@ namespace Trecs
                 componentBytes,
                 &hdr->SetMask,
                 _layoutEntriesPtr,
-                layoutHeader.FirstComponentIndex,
+                _layoutHeadersPtr + gIdx,
                 _typeIdToCi,
                 (long)gIdx << 32,
                 reservedRef
@@ -334,15 +324,7 @@ namespace Trecs
         public readonly unsafe NativeAnonymousEntityInitializer AddEntity(TagSet tags, uint sortKey)
         {
             AssertStructuralChangesAllowed();
-
-            if (!_tagSetToGroup.TryGetValue(tags.Id, out var groupIndex))
-            {
-                throw new TrecsException(
-                    "AddEntity: TagSet does not resolve to a unique registered group"
-                );
-            }
-
-            int gIdx = groupIndex.Index;
+            int gIdx = GroupOf(tags);
             var layoutHeader = _layoutHeadersPtr[gIdx];
 
             byte* slotPtr = _fastAddBags.AppendSlot(_threadIndex, gIdx);
@@ -389,6 +371,55 @@ namespace Trecs
             where T3 : struct, ITag
             where T4 : struct, ITag =>
             AddEntity(TagSet.BurstableFromTags<T1, T2, T3, T4>(), sortKey);
+
+        /// <summary>
+        /// Main thread, in Burst code that is not in a job, such as a struct system or a static
+        /// entity callback. Claims the handle now. The adds of one accessor keep the order of
+        /// the calls.
+        /// </summary>
+        public readonly NativeEntityInitializer AddEntity(TagSet tags)
+        {
+            TrecsDebugAssert.That(
+                _threadIndex == 0,
+                "AddEntity without a sort key runs on the main thread only"
+            );
+            int group = GroupOf(tags);
+            int callOrder = _fastAddBags.GetCell(0, group).Length / _fastAddBags.SlotSize(group);
+            return AddEntity(tags, (uint)callOrder, _entityIds.ClaimId());
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly NativeEntityInitializer AddEntity<T1>()
+            where T1 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1>());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly NativeEntityInitializer AddEntity<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2>());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly NativeEntityInitializer AddEntity<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3>());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly NativeEntityInitializer AddEntity<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3, T4>());
+
+        readonly int GroupOf(TagSet tags)
+        {
+            if (!_tagSetToGroup.TryGetValue(tags.Id, out var group))
+            {
+                throw new TrecsException(
+                    "AddEntity: TagSet does not resolve to a unique registered group"
+                );
+            }
+            return group.Index;
+        }
 
         [Conditional("DEBUG")]
         readonly void AssertStructuralChangesAllowed()

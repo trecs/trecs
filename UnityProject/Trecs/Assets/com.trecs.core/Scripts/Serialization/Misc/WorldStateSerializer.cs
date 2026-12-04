@@ -228,7 +228,7 @@ namespace Trecs
             }
         }
 
-        void WriteEntityHandlesMap(ISerializationWriter writer)
+        unsafe void WriteEntityHandlesMap(ISerializationWriter writer)
         {
             ref var entityHandlesMap = ref _world.GetEntityQuerier()._entityLocator;
 
@@ -238,7 +238,7 @@ namespace Trecs
             WriteEntityIndexToReferenceMap(entityHandlesMap._entityIndexToReferenceMap, writer);
             writer.PopScope();
 
-            int nextFreeIndex = entityHandlesMap._nextFreeIndex;
+            int nextFreeIndex = *entityHandlesMap._nextFree;
             writer.Write("NextFreeIndex", nextFreeIndex);
         }
 
@@ -562,7 +562,7 @@ namespace Trecs
             }
         }
 
-        void ReadEntityHandlesMap(ISerializationReader reader)
+        unsafe void ReadEntityHandlesMap(ISerializationReader reader)
         {
             ref var entityHandlesMap = ref _world.GetEntityQuerier()._entityLocator;
 
@@ -572,7 +572,7 @@ namespace Trecs
             var nextFreeIndex = reader.Read<int>("NextFreeIndex");
             TrecsDebugAssert.That(nextFreeIndex >= 0);
 
-            entityHandlesMap._nextFreeIndex = nextFreeIndex;
+            *entityHandlesMap._nextFree = nextFreeIndex;
         }
 
         void ReadGroupEntityComponentsDB(ISerializationReader reader)

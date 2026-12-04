@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
@@ -24,7 +25,7 @@ namespace Trecs
         readonly byte* _slotComponentBytes;
         readonly TemplateComponentMask* _setMaskPtr;
         readonly NativeComponentLayoutEntry* _layoutEntriesBase;
-        readonly int _firstEntryIndex;
+        readonly NativeTemplateLayoutHeader* _layout;
         readonly UnsafeHashMap<long, int> _typeIdToCi;
         readonly long _groupKeyPrefix;
         readonly EntityHandle _handle;
@@ -33,7 +34,7 @@ namespace Trecs
             byte* slotComponentBytes,
             TemplateComponentMask* setMaskPtr,
             NativeComponentLayoutEntry* layoutEntriesBase,
-            int firstEntryIndex,
+            NativeTemplateLayoutHeader* layout,
             UnsafeHashMap<long, int> typeIdToCi,
             long groupKeyPrefix,
             EntityHandle handle
@@ -42,7 +43,7 @@ namespace Trecs
             _slotComponentBytes = slotComponentBytes;
             _setMaskPtr = setMaskPtr;
             _layoutEntriesBase = layoutEntriesBase;
-            _firstEntryIndex = firstEntryIndex;
+            _layout = layout;
             _typeIdToCi = typeIdToCi;
             _groupKeyPrefix = groupKeyPrefix;
             _handle = handle;
@@ -62,12 +63,33 @@ namespace Trecs
                     "Component type not found in template layout for AddEntity"
                 );
             }
-            var entry = _layoutEntriesBase[_firstEntryIndex + ci];
+            var entry = _layoutEntriesBase[_layout->FirstComponentIndex + ci];
             *(T*)(_slotComponentBytes + entry.ByteOffset) = component;
             TemplateComponentMask.SetUnsafe(_setMaskPtr, ci);
             return this;
         }
 
         public EntityHandle Handle => _handle;
+
+        /// <summary>Throws if a component without a default is not set. Debug only.</summary>
+        public NativeEntityInitializer AssertComplete()
+        {
+#if DEBUG && !TRECS_IS_PROFILING
+            for (int ci = 0; ci < _layout->ComponentCount; ci++)
+            {
+                if (_layout->RequiredMask.IsSet(ci) && !_setMaskPtr->IsSet(ci))
+                {
+                    int typeId = _layoutEntriesBase[_layout->FirstComponentIndex + ci].TypeIdValue;
+                    var message = (FixedString64Bytes)"AddEntity: component not set, type id ";
+                    message.Append(typeId);
+                    UnityEngine.Debug.LogError(message);
+                    throw new TrecsException(
+                        "AddEntity: a component without a default was not set"
+                    );
+                }
+            }
+#endif
+            return this;
+        }
     }
 }
