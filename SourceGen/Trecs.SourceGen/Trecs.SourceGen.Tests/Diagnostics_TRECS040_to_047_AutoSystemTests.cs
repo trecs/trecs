@@ -90,9 +90,9 @@ public class Diagnostics_TRECS040_to_047_AutoSystemTests
     [Test]
     public void TRECS047_SystemHasIterationsButNoExecute()
     {
-        // If a class has [ForEachEntity] methods but no entry point — neither a
-        // user-defined Execute() nor an iteration method named Execute — the generated
-        // ISystem.Execute() has nothing to dispatch to.
+        // If a class has a [ForEachEntity] loop but no entry point — neither a
+        // user-defined Execute() nor an iteration method named Execute — the
+        // loop never runs.
         const string source = """
             namespace Sample
             {

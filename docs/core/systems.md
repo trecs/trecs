@@ -74,11 +74,13 @@ Beyond component refs or an aspect, a method can also receive any of these:
 
 ### The Execute method
 
-A system has exactly one method named `Execute`. It takes one of three forms:
+A system has at most one method named `Execute`, which runs once per frame in the system's phase. It takes one of three forms:
 
 - **`[ForEachEntity]`** — source-generated iteration. The most common form.
 - **Plain `void Execute()`** — manual entry point where you write your own queries and loops. Required when a system has multiple `[ForEachEntity]` methods, so you can call them in order from Execute.
 - **`[WrapAsJob]` static method** — a `[ForEachEntity]` method that runs as a Burst-compiled parallel job. See [Jobs & Burst](../performance/jobs-and-burst.md).
+
+A system without `Execute` only orders other systems through `[ExecuteAfter]`/`[ExecuteBefore]`, or handles entity events and `OnReady`/`OnShutdown`. It is left out of the per-frame run, and enabling or pausing it does nothing.
 
 ```csharp
 // Manual Execute

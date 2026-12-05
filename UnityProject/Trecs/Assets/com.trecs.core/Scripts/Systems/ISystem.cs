@@ -4,20 +4,15 @@ namespace Trecs
 {
     /// <summary>
     /// Core interface implemented by all user systems. Source generation adds a
-    /// <c>World</c> property and lifecycle wiring; user code only needs
-    /// to implement <see cref="Execute"/>. A class runs in C#, with a <see cref="WorldAccessor"/>
+    /// <c>World</c> property and lifecycle wiring. A system with a parameterless <c>Execute</c>
+    /// runs it once per frame in its update phase. A system without one only orders other
+    /// systems or handles entity events and <c>OnReady</c>/<c>OnShutdown</c>, and enabling or
+    /// pausing it does nothing. A class runs in C#, with a <see cref="WorldAccessor"/>
     /// as its World. A struct runs in Burst, with a <see cref="SystemWorld"/>. By default systems run in the
     /// <see cref="SystemPhase.Fixed"/> phase — apply <see cref="ExecuteInAttribute"/>
     /// to change the phase.
     /// </summary>
-    public interface ISystem
-    {
-        /// <summary>
-        /// Called once per frame in the system's assigned update phase. Access the ECS
-        /// world through the source-generated <c>World</c> property.
-        /// </summary>
-        void Execute();
-    }
+    public interface ISystem { }
 }
 
 namespace Trecs.Internal
@@ -34,11 +29,17 @@ namespace Trecs.Internal
         void Shutdown();
     }
 
-    /// <summary>Source generation adds this to a system that is a struct.</summary>
+    /// <summary>Source generation adds this to a struct system that has an <c>Execute</c>.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public interface IStructSystem
+    public interface IExecuteInBurst
     {
-        /// <summary>Execute in Burst.</summary>
         void ExecuteInBurst();
+    }
+
+    /// <summary>Source generation adds this to a class system that has an <c>Execute</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public interface IExecuteInCSharp
+    {
+        void ExecuteInCSharp();
     }
 }

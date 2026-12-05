@@ -121,6 +121,9 @@ namespace Trecs.SourceGen
                     "Unity.Burst"
                 ),
                 Namespace: SymbolAnalyzer.GetNamespace(classDecl),
+                ContainingTypes: SymbolAnalyzer
+                    .GetContainingTypeChainInfo(classSymbol)
+                    .ToEquatableArray(),
                 HintFileName: SymbolAnalyzer.GetSafeFileName(classSymbol, "AutoSystem"),
                 TypeParameterList: classDecl.TypeParameterList?.ToString() ?? string.Empty,
                 ConstraintClauses: classDecl.ConstraintClauses.Count > 0
@@ -235,6 +238,7 @@ namespace Trecs.SourceGen
 
             // Find all iteration methods in the class
             var hasWrapAsJobMethodNamedExecute = false;
+            var hasLoopMethod = false;
             var iterationMethods = new List<IterationMethodInfo>();
             var autoRegistered = new List<string>();
 
@@ -313,6 +317,7 @@ namespace Trecs.SourceGen
                     semanticModel,
                     iterationType.Value
                 );
+                hasLoopMethod |= callback == null;
                 // A callback runs for the entities of an event only.
                 bool hasAnyAttributeCriteria =
                     callback == null && HasAnyAttributeCriteria(methodSymbol);
@@ -371,13 +376,13 @@ namespace Trecs.SourceGen
                 isValid = false;
             }
 
-            // TRECS047: system has iteration methods but no Execute entry point
-            if (
-                iterationMethods.Count > 0
-                && !hasUserDefinedExecute
-                && !hasIterationMethodNamedExecute
-                && !hasWrapAsJobMethodNamedExecute
-            )
+            var hasExecute =
+                hasUserDefinedExecute
+                || hasIterationMethodNamedExecute
+                || hasWrapAsJobMethodNamedExecute;
+
+            // TRECS047: a [ForEachEntity] loop that is not a callback runs only from Execute.
+            if (hasLoopMethod && !hasExecute)
             {
                 diagnostics.Add(
                     DiagnosticInfo.Create(
@@ -394,8 +399,7 @@ namespace Trecs.SourceGen
                 autoSystemInfo = new AutoSystemInfo(
                     IterationMethods: iterationMethods.ToEquatableArray(),
                     AutoRegisteredCallbacks: autoRegistered.ToEquatableArray(),
-                    HasUserDefinedExecute: hasUserDefinedExecute,
-                    HasIterationMethodNamedExecute: hasIterationMethodNamedExecute,
+                    HasExecute: hasExecute,
                     UserDefinedMethodSignatures: userDefinedMethodSignatures.ToEquatableArray()
                 );
             }
@@ -624,43 +628,53 @@ namespace Trecs.SourceGen
 
             return sb.WrapInNamespace(
                     model.Namespace,
-                    (builder) =>
-                    {
-                        if (model.IsStruct)
-                        {
-                            if (!model.HasBurstCompile)
-                                builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
-                            builder.AppendLine(
-                                1,
-                                $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal, Trecs.Internal.IStructSystem"
-                            );
-                        }
-                        else
-                        {
-                            builder.AppendLine(
-                                1,
-                                $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{model.ConstraintClauses}"
-                            );
-                        }
-                        builder.AppendLine(1, "{");
-
-                        GenerateInitialize(builder, model);
-                        if (model.IsStruct)
-                            GenerateExecuteInBurst(builder, model.ClassName);
-                        GenerateWrappers(builder, model.Info);
-
-                        // GenerateExecute intentionally removed — systems must define their own Execute
-
-                        builder.AppendLine(1, "}");
-                    }
+                    (outer) =>
+                        outer.WrapInContainingTypes(
+                            model.ContainingTypes.ToArray(),
+                            1,
+                            (builder, _) => GenerateSystem(builder, model)
+                        )
                 )
                 .ToString();
+        }
+
+        private static void GenerateSystem(OptimizedStringBuilder builder, AutoSystemModel model)
+        {
+            var hasExecute = model.Info.HasExecute;
+            if (model.IsStruct)
+            {
+                if (!model.HasBurstCompile)
+                    builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
+                var execute = hasExecute ? ", Trecs.Internal.IExecuteInBurst" : "";
+                builder.AppendLine(
+                    1,
+                    $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal{execute}"
+                );
+            }
+            else
+            {
+                var execute = hasExecute ? ", Trecs.Internal.IExecuteInCSharp" : "";
+                builder.AppendLine(
+                    1,
+                    $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{execute}{model.ConstraintClauses}"
+                );
+            }
+            builder.AppendLine(1, "{");
+
+            GenerateInitialize(builder, model);
+            if (hasExecute && model.IsStruct)
+                GenerateExecuteInBurst(builder, model.ClassName);
+            else if (hasExecute)
+                GenerateExecuteInCSharp(builder);
+            GenerateWrappers(builder, model.Info);
+
+            builder.AppendLine(1, "}");
         }
 
         private static void GenerateExecuteInBurst(OptimizedStringBuilder sb, string systemName)
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, "void Trecs.Internal.IStructSystem.ExecuteInBurst()");
+            sb.AppendLine(2, "void Trecs.Internal.IExecuteInBurst.ExecuteInBurst()");
             sb.AppendLine(2, "{");
             // The system itself is in a box, which the garbage collector may move.
             sb.AppendLine(3, "var system = this;");
@@ -675,6 +689,16 @@ namespace Trecs.SourceGen
             sb.AppendLine(
                 2,
                 $"static void ExecuteInBurst(in JobData system) => system.As<{systemName}>().Execute();"
+            );
+            sb.AppendLine();
+        }
+
+        private static void GenerateExecuteInCSharp(OptimizedStringBuilder sb)
+        {
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(
+                2,
+                "void Trecs.Internal.IExecuteInCSharp.ExecuteInCSharp() => Execute();"
             );
             sb.AppendLine();
         }
@@ -777,6 +801,7 @@ namespace Trecs.SourceGen
         bool IsStruct,
         bool HasBurstCompile,
         string Namespace,
+        EquatableArray<ContainingTypeInfo> ContainingTypes,
         string HintFileName,
         string TypeParameterList,
         string ConstraintClauses,
@@ -834,16 +859,14 @@ namespace Trecs.SourceGen
     internal sealed record AutoSystemInfo(
         EquatableArray<IterationMethodInfo> IterationMethods,
         EquatableArray<string> AutoRegisteredCallbacks,
-        bool HasUserDefinedExecute,
-        bool HasIterationMethodNamedExecute,
+        bool HasExecute,
         EquatableArray<string> UserDefinedMethodSignatures
     )
     {
         public static readonly AutoSystemInfo Empty = new(
             EquatableArray<IterationMethodInfo>.Empty,
             EquatableArray<string>.Empty,
-            HasUserDefinedExecute: false,
-            HasIterationMethodNamedExecute: false,
+            HasExecute: false,
             UserDefinedMethodSignatures: EquatableArray<string>.Empty
         );
     }

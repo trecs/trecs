@@ -505,6 +505,42 @@ public class JobGeneratorTests
     }
 
     [Test]
+    public void SystemsWithoutExecute_GetNoExecuteEntry()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                public partial class Marker : Trecs.ISystem { }
+
+                public partial class ClassHandler : Trecs.ISystem
+                {
+                    [Trecs.OnAdded]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    void Log(in CPos pos) { }
+                }
+
+                public partial struct StructHandler : Trecs.ISystem
+                {
+                    [Trecs.OnRemoved]
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    static void Log(in CPos pos) { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(CallbackGenerators(), source);
+
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
+        StringAssert.Contains("RegisterLog(__world);", generated, run.Format());
+        StringAssert.DoesNotContain("IExecuteIn", generated, run.Format());
+    }
+
+    [Test]
     public void EntityCallback_ThatCannotRegister_Reports()
     {
         const string source = """

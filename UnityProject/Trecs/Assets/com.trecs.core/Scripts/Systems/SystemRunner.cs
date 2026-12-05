@@ -35,13 +35,19 @@ namespace Trecs.Internal
 
         SystemEnableState _enableState;
         List<SystemEntry> _systems;
-        List<SystemRuntimeInfo> _systemRuntimeInfos;
         List<int> _sortedInputSystems;
         List<int> _sortedFixedSystems;
         List<int> _sortedEarlyPresentationSystems;
         List<int> _sortedPresentationSystems;
         List<int> _sortedLatePresentationSystems;
         int[] _systemSortIndex;
+
+        // The sorted systems that have an Execute.
+        List<int> _inputRun;
+        List<int> _fixedRun;
+        List<int> _earlyPresentationRun;
+        List<int> _presentationRun;
+        List<int> _latePresentationRun;
         int _lastTickFrame;
 
         // Batched jobs start only on a kick or a Complete. A kick that wakes idle workers costs
@@ -486,8 +492,6 @@ namespace Trecs.Internal
             _enableState = enableState;
             TrecsDebugAssert.IsNull(_systems);
             _systems = new List<SystemEntry>(loadInfo.Systems.Count);
-            TrecsDebugAssert.IsNull(_systemRuntimeInfos);
-            _systemRuntimeInfos = new List<SystemRuntimeInfo>(loadInfo.Systems.Count);
             TrecsDebugAssert.IsNull(_sortedInputSystems);
             _sortedInputSystems = loadInfo.SortedInputSystems;
             TrecsDebugAssert.IsNull(_sortedFixedSystems);
@@ -516,11 +520,16 @@ namespace Trecs.Internal
             IndexPhase(_sortedPresentationSystems);
             IndexPhase(_sortedLatePresentationSystems);
 
-            for (int i = 0; i < loadInfo.Systems.Count; i++)
-            {
-                _systemRuntimeInfos.Add(new SystemRuntimeInfo());
-                _systems.Add(loadInfo.Systems[i]);
-            }
+            _systems.AddRange(loadInfo.Systems);
+
+            List<int> GetRun(List<int> sorted) =>
+                sorted.FindAll(i => _systems[i].System is IExecuteInBurst or IExecuteInCSharp);
+
+            _inputRun = GetRun(_sortedInputSystems);
+            _fixedRun = GetRun(_sortedFixedSystems);
+            _earlyPresentationRun = GetRun(_sortedEarlyPresentationSystems);
+            _presentationRun = GetRun(_sortedPresentationSystems);
+            _latePresentationRun = GetRun(_sortedLatePresentationSystems);
 
             _log.Debug(
                 "SystemRunner initialization complete. Loaded {0} trecs systems in total",
@@ -598,7 +607,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("Input Tick"))
                 {
-                    ExecuteSystemGroup(_sortedInputSystems);
+                    ExecuteSystemGroup(_inputRun);
 
                     SyncJobsAndFlushWrites();
                 }
@@ -632,7 +641,7 @@ namespace Trecs.Internal
                     TrecsDebugAssert.That(!_isExecutingSystems);
                     _isExecutingSystems = true;
 
-                    ExecuteSystemGroup(_sortedFixedSystems);
+                    ExecuteSystemGroup(_fixedRun);
 
                     _currentFixedFrameCount += 1;
                     _fixedCurrentFrameChangeEvent.Invoke(_currentFixedFrameCount);
@@ -733,9 +742,6 @@ namespace Trecs.Internal
             TrecsDebugAssert.That(!_hasDisposed);
 
             var systemInfo = _systems[globalIndex];
-            var systemRuntimeInfo = _systemRuntimeInfos[globalIndex];
-
-            systemRuntimeInfo.LastUpdateFrame = _variableFrameCount;
 
             if (_enableState.ShouldSkipSystem(globalIndex))
             {
@@ -758,14 +764,14 @@ namespace Trecs.Internal
             {
                 using (systemInfo.ExecuteMarker.Auto())
                 {
-                    if (systemInfo.System is IStructSystem structSystem)
+                    if (systemInfo.System is IExecuteInBurst burstSystem)
                     {
                         accessor.UpdateSystemWorld();
-                        structSystem.ExecuteInBurst();
+                        burstSystem.ExecuteInBurst();
                     }
                     else
                     {
-                        systemInfo.System.Execute();
+                        ((IExecuteInCSharp)systemInfo.System).ExecuteInCSharp();
                     }
                 }
 
@@ -926,7 +932,7 @@ namespace Trecs.Internal
             {
                 using (TrecsProfiling.Start("Early Presentation"))
                 {
-                    ExecuteSystemGroup(_sortedEarlyPresentationSystems);
+                    ExecuteSystemGroup(_earlyPresentationRun);
                 }
 
                 // Drives the Input + Fixed loop, running 0..N times based on
@@ -940,7 +946,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("Presentation"))
                 {
-                    ExecuteSystemGroup(_sortedPresentationSystems);
+                    ExecuteSystemGroup(_presentationRun);
                 }
             }
             finally
@@ -969,7 +975,7 @@ namespace Trecs.Internal
 
             try
             {
-                ExecuteSystemGroup(_sortedLatePresentationSystems);
+                ExecuteSystemGroup(_latePresentationRun);
             }
             finally
             {
@@ -1002,11 +1008,6 @@ namespace Trecs.Internal
             // Note that deserialization updates the State so need to trigger those callbacks too
             _fixedCurrentFrameChangeEvent.Invoke(_currentFixedFrameCount);
             _fixedElapsedTimeChangeEvent.Invoke(_elapsedFixedTime);
-        }
-
-        class SystemRuntimeInfo
-        {
-            public int LastUpdateFrame;
         }
 
         const int MinVariableFramesBetweenSpiralOfDeathWarnings = 300;
