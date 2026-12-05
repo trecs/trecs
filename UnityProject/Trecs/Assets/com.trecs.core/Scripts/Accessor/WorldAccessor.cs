@@ -1329,13 +1329,18 @@ namespace Trecs
         }
 
         // The role rules hold for the life of the accessor, so the caller keeps the column.
-        internal int GetGlobalColumn(TypeId component, bool isWrite)
+        /// <param name="group">Null: the global entity's group.</param>
+        internal int GetAccessColumn(GroupIndex group, TypeId component, bool isWrite)
         {
             TrecsAssert.That(
                 TypeIdReverseLookup.TryGetTypeFromId(component, out var type),
-                "The global entity lacks a component: no template declares it"
+                "No template declares the component"
             );
-            var group = _worldInfo.GlobalGroup;
+            if (group.IsNull)
+            {
+                group = _worldInfo.GlobalGroup;
+            }
+
             var slot = _world.ComponentSlots.Get(component, group);
             if (isWrite)
             {
@@ -1349,7 +1354,8 @@ namespace Trecs
             int column = JobScheduler.Data.Table.Find(ComponentTypeIndex.Of(component), group);
             TrecsAssert.That(
                 column != ComponentTable.NoColumn,
-                "The global entity has no component {0}",
+                "Group {0} has no component {1}",
+                group,
                 type
             );
             return column;

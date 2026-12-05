@@ -13,7 +13,7 @@ namespace Trecs.Internal
     {
         MakePlan,
         MakeQuery,
-        FindGlobalColumn,
+        FindColumn,
         Fail,
     }
 
@@ -22,7 +22,7 @@ namespace Trecs.Internal
         public SchedulerCallKind Kind;
         public JobPlanKey Plan;
         public QueryKey Query;
-        public GlobalColumnKey GlobalColumn;
+        public ColumnKey Column;
         public JobPlanError Error;
         public int NameId;
     }
@@ -51,10 +51,8 @@ namespace Trecs.Internal
         public int MakeQuery(in QueryKey key) =>
             Call(new SchedulerCall { Kind = SchedulerCallKind.MakeQuery, Query = key });
 
-        public int FindGlobalColumn(in GlobalColumnKey key) =>
-            Call(
-                new SchedulerCall { Kind = SchedulerCallKind.FindGlobalColumn, GlobalColumn = key }
-            );
+        public int FindColumn(in ColumnKey key) =>
+            Call(new SchedulerCall { Kind = SchedulerCallKind.FindColumn, Column = key });
 
         public void Fail(JobPlanError error, in JobPlan plan) =>
             Call(
@@ -149,11 +147,12 @@ namespace Trecs.Internal
                     return _scheduler.Data.AddQuery(
                         call.Query.Terms.ToBuilder(_worlds[call.Query.World]).Groups()
                     );
-                case SchedulerCallKind.FindGlobalColumn:
-                    return _worlds[call.GlobalColumn.World]
-                        .GetGlobalColumn(
-                            call.GlobalColumn.Component,
-                            call.GlobalColumn.IsWrite != 0
+                case SchedulerCallKind.FindColumn:
+                    return _worlds[call.Column.World]
+                        .GetAccessColumn(
+                            call.Column.Group,
+                            call.Column.Component,
+                            call.Column.IsWrite != 0
                         );
                 default:
                     Throw(call.Error, _scheduler.GetName(call.NameId));

@@ -485,6 +485,10 @@ namespace Trecs
             in NativeWorldAccessor nativeWorld
         ) => Read(nativeWorld.ChunkStoreResolver);
 
+        /// <summary>Opens a read view for Burst code on the main thread.</summary>
+        public readonly NativeTrecsDictionaryRead<TKey, TValue> Read(SystemWorld world) =>
+            Read(world.ToNative());
+
         internal readonly NativeTrecsDictionaryWrite<TKey, TValue> Write(
             in NativeWorldAccessor nativeWorld
         )

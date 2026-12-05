@@ -49,8 +49,16 @@ namespace Trecs
         public SystemQuery Query() => new(this, default);
 
         /// <inheritdoc cref="WorldAccessor.GlobalComponent"/>
-        public SystemGlobalComponent<T> GlobalComponent<T>()
-            where T : unmanaged, IEntityComponent => new(this);
+        public SystemComponent<T> GlobalComponent<T>()
+            where T : unmanaged, IEntityComponent => new(this, GroupIndex.Null, 0);
+
+        /// <inheritdoc cref="EntityIndex.Component{T}(WorldAccessor)"/>
+        public SystemComponent<T> Component<T>(EntityIndex entity)
+            where T : unmanaged, IEntityComponent => new(this, entity.GroupIndex, entity.Index);
+
+        /// <inheritdoc cref="EntityHandle.Component{T}(WorldAccessor)"/>
+        public SystemComponent<T> Component<T>(EntityHandle entity)
+            where T : unmanaged, IEntityComponent => Component<T>(entity.ToIndex(ToNative()));
 
         /// <summary>The job completes at the next phase boundary, like one that Trecs scheduled.</summary>
         public void TrackExternalJob(JobHandle handle) =>
@@ -69,17 +77,23 @@ namespace Trecs
     }
 
     /// <summary>
-    /// Like <see cref="ComponentAccessor{T}"/>, of the global entity, for Burst code on the main
-    /// thread: waits for the jobs that use the component.
+    /// Like <see cref="ComponentAccessor{T}"/>, for Burst code on the main thread: waits for the
+    /// jobs that use the component.
     /// </summary>
-    public readonly struct SystemGlobalComponent<T>
+    public readonly struct SystemComponent<T>
         where T : unmanaged, IEntityComponent
     {
         readonly SystemWorld _world;
 
-        internal SystemGlobalComponent(SystemWorld world)
+        // Null: the global entity's group.
+        readonly GroupIndex _group;
+        readonly int _index;
+
+        internal SystemComponent(SystemWorld world, GroupIndex group, int index)
         {
             _world = world;
+            _group = group;
+            _index = index;
         }
 
         public ref readonly T Read
@@ -106,17 +120,30 @@ namespace Trecs
 
         int FindColumn(bool isWrite)
         {
-            int column = _world.Data.GetGlobalColumn(_world.Index, TypeId<T>.Value, isWrite);
+            int column = _world.Data.GetAccessColumn(
+                _world.Index,
+                _group,
+                TypeId<T>.Value,
+                isWrite
+            );
             _world.ThrowIfFailed();
 
             // Only Burst code gets here after a failure, and has no value to go on with.
             TrecsAssert.That(
                 column != ComponentTable.NoColumn,
-                "The global entity lacks the component, or this system may not use it"
+                "The entity lacks the component, or this system may not use it"
             );
             return column;
         }
 
-        ref T GetValue(int column) => ref _world.Data.Table[column].Values.Reinterpret<T>()[0];
+        ref T GetValue(int column)
+        {
+            ref var values = ref _world.Data.Table[column];
+            TrecsAssert.That(
+                (uint)_index < (uint)values.ReadableCount,
+                "The entity index is past the end of its group"
+            );
+            return ref values.Values.Reinterpret<T>()[_index];
+        }
     }
 }

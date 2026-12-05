@@ -38,17 +38,23 @@ namespace Trecs.Internal
         public override readonly int GetHashCode() => Terms.GetHashCode() * 397 ^ World;
     }
 
-    internal struct GlobalColumnKey : IEquatable<GlobalColumnKey>
+    internal struct ColumnKey : IEquatable<ColumnKey>
     {
         public int World;
+
+        // Null: the global entity's group.
+        public GroupIndex Group;
         public TypeId Component;
         public byte IsWrite;
 
-        public readonly bool Equals(GlobalColumnKey other) =>
-            World == other.World && Component == other.Component && IsWrite == other.IsWrite;
+        public readonly bool Equals(ColumnKey other) =>
+            World == other.World
+            && Group == other.Group
+            && Component == other.Component
+            && IsWrite == other.IsWrite;
 
         public override readonly int GetHashCode() =>
-            (Component.GetHashCode() * 397 ^ World) * 2 + IsWrite;
+            ((Component.GetHashCode() * 397 ^ Group.GetHashCode()) * 397 ^ World) * 2 + IsWrite;
     }
 
     /// <summary>A component across a fixed list of groups, for lookups in jobs.</summary>
@@ -90,7 +96,8 @@ namespace Trecs.Internal
         public UnsafeList<RangeInt> Queries;
         public UnsafeHashMap<QueryKey, int> QueryIndices;
 
-        public UnsafeHashMap<GlobalColumnKey, int> GlobalColumns;
+        // Of main-thread component access. A world's role rules hold for its life, so a column found once stays allowed.
+        public UnsafeHashMap<ColumnKey, int> AccessColumns;
 
         public UnsafeList<JobLookup> Lookups;
 
@@ -123,7 +130,7 @@ namespace Trecs.Internal
             PlanIndices = new(256, allocator);
             Queries = new(64, allocator);
             QueryIndices = new(64, allocator);
-            GlobalColumns = new(64, allocator);
+            AccessColumns = new(64, allocator);
             Lookups = new(128, allocator);
             Fields = new(1024, allocator);
             Groups = new(256, allocator);
@@ -141,7 +148,7 @@ namespace Trecs.Internal
             PlanIndices.Dispose();
             Queries.Dispose();
             QueryIndices.Dispose();
-            GlobalColumns.Dispose();
+            AccessColumns.Dispose();
             Lookups.Dispose();
             Fields.Dispose();
             Groups.Dispose();
@@ -236,21 +243,23 @@ namespace Trecs.Internal
             return count;
         }
 
-        /// <returns>The column of a component of the global entity. NoColumn: it failed.</returns>
-        public int GetGlobalColumn(int world, TypeId component, bool isWrite)
+        /// <param name="group">Null: the global entity's group.</param>
+        /// <returns>The column of a component in a group. NoColumn: it failed.</returns>
+        public int GetAccessColumn(int world, GroupIndex group, TypeId component, bool isWrite)
         {
-            var key = new GlobalColumnKey
+            var key = new ColumnKey
             {
                 World = world,
+                Group = group,
                 Component = component,
                 IsWrite = (byte)(isWrite ? 1 : 0),
             };
-            if (!GlobalColumns.TryGetValue(key, out int column))
+            if (!AccessColumns.TryGetValue(key, out int column))
             {
-                column = Calls.FindGlobalColumn(key);
+                column = Calls.FindColumn(key);
                 if (column != ComponentTable.NoColumn)
                 {
-                    GlobalColumns.Add(key, column);
+                    AccessColumns.Add(key, column);
                 }
             }
 

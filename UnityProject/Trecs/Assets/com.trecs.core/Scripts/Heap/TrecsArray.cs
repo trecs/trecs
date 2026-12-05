@@ -192,6 +192,8 @@ namespace Trecs
         public readonly TrecsArrayRead<T> Read(in NativeWorldAccessor nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
+        public readonly TrecsArrayRead<T> Read(SystemWorld world) => Read(world.ToNative());
+
         /// <summary>
         /// Burst-compatible read view. Pass a resolver obtained via
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or

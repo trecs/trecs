@@ -294,6 +294,9 @@ namespace Trecs
         public readonly NativeTrecsListRead<T> Read(in NativeWorldAccessor nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
+        /// <summary>Opens a read view for Burst code on the main thread.</summary>
+        public readonly NativeTrecsListRead<T> Read(SystemWorld world) => Read(world.ToNative());
+
         internal readonly NativeTrecsListWrite<T> Write(in NativeWorldAccessor nativeWorld)
         {
             nativeWorld.AssertCanMutateHeap();

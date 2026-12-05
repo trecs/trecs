@@ -142,6 +142,10 @@ namespace Trecs
             return accessor.GetEntityHandle(this);
         }
 
+        /// <inheritdoc cref="ToHandle(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public EntityHandle ToHandle(SystemWorld world) => ToHandle(world.ToNative());
+
         /// <inheritdoc/>
         public int CompareTo(object obj)
         {
@@ -216,6 +220,11 @@ namespace Trecs
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ComponentAccessor<T> Component<T>(WorldAccessor world)
+            where T : unmanaged, IEntityComponent => world.Component<T>(this);
+
+        /// <inheritdoc cref="Component{T}(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public SystemComponent<T> Component<T>(SystemWorld world)
             where T : unmanaged, IEntityComponent => world.Component<T>(this);
 
         /// <summary>

@@ -1,4 +1,5 @@
 using Trecs.Internal;
+using UnityEngine;
 
 namespace Trecs.Internal
 {
@@ -57,6 +58,8 @@ namespace Trecs.Internal
             return hash;
         }
 
+        public readonly bool IsEmpty => _count == 0;
+
         public void Add(QueryTermKind kind, int id)
         {
             TrecsAssert.That(_count < Capacity, "A query has at most {0} terms", Capacity);
@@ -97,8 +100,9 @@ namespace Trecs.Internal
 namespace Trecs
 {
     /// <summary>
-    /// Like <see cref="QueryBuilder"/>, for Burst code on the main thread, to schedule a job over
-    /// or to count. Obtained from <see cref="SystemWorld.Query"/>. A QueryBuilder converts to it.
+    /// Like <see cref="QueryBuilder"/>, for Burst code on the main thread: to schedule a job over,
+    /// to count or to iterate. Obtained from <see cref="SystemWorld.Query"/>. A QueryBuilder
+    /// converts to it.
     /// </summary>
     public struct SystemQuery
     {
@@ -203,11 +207,113 @@ namespace Trecs
             return count;
         }
 
+        /// <inheritdoc cref="QueryBuilder.Indices"/>
+        public readonly SystemIndexIterator Indices()
+        {
+            TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
+            bool found = World.Data.TryGetQuery(World.Index, Terms, out int query);
+            World.ThrowIfFailed();
+            return new SystemIndexIterator(World, found ? World.Data.Queries[query] : default);
+        }
+
+        /// <inheritdoc cref="QueryBuilder.Handles"/>
+        public readonly SystemHandleIterator Handles() => new(Indices(), World);
+
+        /// <inheritdoc cref="QueryBuilder.SingleIndex"/>
+        public readonly EntityIndex SingleIndex()
+        {
+            bool found = TrySingleIndex(out var entity);
+            TrecsAssert.That(found, "Query matched no entity, or more than one");
+            return entity;
+        }
+
+        /// <inheritdoc cref="QueryBuilder.TrySingleIndex"/>
+        public readonly bool TrySingleIndex(out EntityIndex entity)
+        {
+            var iterator = Indices();
+            entity = iterator.MoveNext() ? iterator.Current : default;
+            return !entity.IsNull && !iterator.MoveNext();
+        }
+
+        /// <inheritdoc cref="QueryBuilder.SingleHandle"/>
+        public readonly EntityHandle SingleHandle() => SingleIndex().ToHandle(World.ToNative());
+
+        /// <inheritdoc cref="QueryBuilder.TrySingleHandle"/>
+        public readonly bool TrySingleHandle(out EntityHandle entity)
+        {
+            bool found = TrySingleIndex(out var index);
+            entity = found ? index.ToHandle(World.ToNative()) : default;
+            return found;
+        }
+
         internal readonly SystemQuery With(QueryTermKind kind, int id)
         {
             var query = this;
             query.Terms.Add(kind, id);
             return query;
         }
+    }
+
+    /// <summary>Like <see cref="IndexQueryIterator"/>, for Burst code on the main thread.</summary>
+    public struct SystemIndexIterator
+    {
+        readonly SystemWorld _world;
+
+        // Into the world's query groups.
+        readonly RangeInt _groups;
+        int _group;
+        int _count;
+        int _index;
+
+        internal SystemIndexIterator(SystemWorld world, RangeInt groups)
+        {
+            _world = world;
+            _groups = groups;
+            _group = groups.start - 1;
+            _count = 0;
+            _index = 0;
+        }
+
+        public readonly EntityIndex Current => new(_index, _world.Data.Groups[_group].Group);
+
+        public readonly SystemIndexIterator GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            _index++;
+            while (_index >= _count)
+            {
+                if (++_group >= _groups.end)
+                {
+                    return false;
+                }
+
+                ref var data = ref _world.Data;
+                int column = data.Groups[_group].CountColumn;
+                _count = column == ComponentTable.NoColumn ? 0 : data.Table[column].Count;
+                _index = 0;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Like <see cref="HandleQueryIterator"/>, for Burst code on the main thread.</summary>
+    public struct SystemHandleIterator
+    {
+        SystemIndexIterator _indices;
+        readonly SystemWorld _world;
+
+        internal SystemHandleIterator(SystemIndexIterator indices, SystemWorld world)
+        {
+            _indices = indices;
+            _world = world;
+        }
+
+        public readonly EntityHandle Current => _indices.Current.ToHandle(_world.ToNative());
+
+        public readonly SystemHandleIterator GetEnumerator() => this;
+
+        public bool MoveNext() => _indices.MoveNext();
     }
 }

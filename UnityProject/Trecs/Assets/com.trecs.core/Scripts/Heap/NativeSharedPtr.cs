@@ -132,6 +132,9 @@ namespace Trecs
             return world.NativeSharedHeap.Read(in this);
         }
 
+        /// <summary>Opens a read view for Burst code on the main thread.</summary>
+        public readonly NativeSharedRead<T> Read(SystemWorld world) => Read(world.ToNative());
+
         public readonly NativeSharedRead<T> Read(in NativeWorldAccessor world)
         {
             var entry = world.SharedPtrResolver.ResolveEntryWithSlotPtr<T>(Handle, out var slotPtr);

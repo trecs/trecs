@@ -164,6 +164,10 @@ namespace Trecs
             return Read(world.NativeUniqueChunkStore.Resolver);
         }
 
+        /// <summary>Opens a read view for Burst code on the main thread.</summary>
+        public readonly NativeUniqueRead<T> Read(SystemWorld world) =>
+            Read(world.ToNative().ChunkStoreResolver);
+
         // Public Write overloads live on NativeUniquePtrExtensions as
         // `this ref NativeUniquePtr<T>` extension methods (bottom of file). The
         // implementation here is `internal readonly` — extensions delegate to it,

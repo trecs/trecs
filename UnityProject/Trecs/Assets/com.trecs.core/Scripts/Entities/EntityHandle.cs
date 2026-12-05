@@ -162,6 +162,15 @@ namespace Trecs
             return TryToIndex(accessor.World.EntityQuerier, out entityIndex);
         }
 
+        /// <inheritdoc cref="ToIndex(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public EntityIndex ToIndex(SystemWorld world) => ToIndex(world.ToNative());
+
+        /// <inheritdoc cref="TryToIndex(WorldAccessor, out EntityIndex)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool TryToIndex(SystemWorld world, out EntityIndex entityIndex) =>
+            TryToIndex(world.ToNative(), out entityIndex);
+
         /// <summary>
         /// Resolves this stable reference to a transient <see cref="EntityIndex"/> using a native accessor.
         /// </summary>
@@ -293,6 +302,11 @@ namespace Trecs
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ComponentAccessor<T> Component<T>(WorldAccessor world)
+            where T : unmanaged, IEntityComponent => world.Component<T>(this);
+
+        /// <inheritdoc cref="Component{T}(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public SystemComponent<T> Component<T>(SystemWorld world)
             where T : unmanaged, IEntityComponent => world.Component<T>(this);
 
         /// <summary>
