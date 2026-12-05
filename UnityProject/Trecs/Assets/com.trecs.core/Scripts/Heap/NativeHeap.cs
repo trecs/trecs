@@ -1116,26 +1116,12 @@ namespace Trecs.Internal
                 generations.Dispose();
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-                for (int n = 0; n < numLiveEntries; n++)
+                new CreateSafetyHandlesJob
                 {
-                    var slotIdx = Heap.DenseSlotIndices[n];
-                    TrecsDebugAssert.That(
-                        slotIdx > 0 && slotIdx < sideTableLength,
-                        "Deserialize: slotIdx {0} out of range [1, {1})",
-                        slotIdx,
-                        sideTableLength
-                    );
-                    var entry = GetEntry(slotIdx);
-                    var payload = Heap.DensePayloads[n];
-                    TrecsDebugAssert.That(
-                        entry.Address != IntPtr.Zero,
-                        "Deserialize: live entry references reclaimed page {0}",
-                        payload.PageId
-                    );
-                    entry.Safety = AtomicSafetyHandle.Create();
-                    AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(entry.Safety, true);
-                    SetEntry(slotIdx, entry);
-                }
+                    DenseSlotIndices = Heap.DenseSlotIndices,
+                    ChunkDirectory = _chunkDirectory,
+                    SideTableLength = sideTableLength,
+                }.Run();
 #endif
             }
 
@@ -1210,12 +1196,11 @@ namespace Trecs.Internal
                 // dropping the side-table chunk's bytes leaves Unity's safety-handle
                 // slots dangling otherwise. Iterates the dense list (O(liveCount))
                 // rather than scanning the full side table.
-                for (int n = 0; n < Heap.DenseSlotIndices.Length; n++)
+                new ReleaseSafetyHandlesJob
                 {
-                    var entry = GetEntry(Heap.DenseSlotIndices[n]);
-                    AtomicSafetyHandle.CheckDeallocateAndThrow(entry.Safety);
-                    AtomicSafetyHandle.Release(entry.Safety);
-                }
+                    DenseSlotIndices = Heap.DenseSlotIndices,
+                    ChunkDirectory = _chunkDirectory,
+                }.Run();
             }
 #endif
 #if DEBUG
@@ -1970,13 +1955,75 @@ namespace Trecs.Internal
                     InUse = 1,
                 };
 
-                var chunkIdx = slotIdx >> NativeHeapResolver.ChunkSizeBits;
-                var chunkPtr = (NativeHeapEntry*)ChunkDirectory[chunkIdx].ToPointer();
-                chunkPtr[slotIdx & NativeHeapResolver.ChunkIndexMask] = entry;
+                Entry(ChunkDirectory, slotIdx) = entry;
 
                 SparseToDense[slotIdx] = n;
             }
         }
+
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+        // Burst: a snapshot load creates one safety handle per live allocation.
+        [BurstCompile]
+        unsafe struct CreateSafetyHandlesJob : IJob
+        {
+            [ReadOnly]
+            public NativeList<int> DenseSlotIndices;
+
+            [ReadOnly]
+            public NativeArray<IntPtr> ChunkDirectory;
+
+            public int SideTableLength;
+
+            public void Execute()
+            {
+                for (int n = 0; n < DenseSlotIndices.Length; n++)
+                {
+                    var slotIdx = DenseSlotIndices[n];
+                    TrecsDebugAssert.That(
+                        slotIdx > 0 && slotIdx < SideTableLength,
+                        "Deserialize: slotIdx {0} out of range [1, {1})",
+                        slotIdx,
+                        SideTableLength
+                    );
+                    ref var entry = ref Entry(ChunkDirectory, slotIdx);
+                    TrecsDebugAssert.That(
+                        entry.Address != IntPtr.Zero,
+                        "Deserialize: live entry {0} references a reclaimed page",
+                        slotIdx
+                    );
+                    entry.Safety = AtomicSafetyHandle.Create();
+                    AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(entry.Safety, true);
+                }
+            }
+        }
+
+        // Burst: a snapshot load releases the safety handle of every live allocation.
+        [BurstCompile]
+        unsafe struct ReleaseSafetyHandlesJob : IJob
+        {
+            [ReadOnly]
+            public NativeList<int> DenseSlotIndices;
+
+            [ReadOnly]
+            public NativeArray<IntPtr> ChunkDirectory;
+
+            public void Execute()
+            {
+                for (int n = 0; n < DenseSlotIndices.Length; n++)
+                {
+                    var safety = Entry(ChunkDirectory, DenseSlotIndices[n]).Safety;
+                    AtomicSafetyHandle.CheckDeallocateAndThrow(safety);
+                    AtomicSafetyHandle.Release(safety);
+                }
+            }
+        }
+#endif
+
+        static unsafe ref NativeHeapEntry Entry(NativeArray<IntPtr> chunkDirectory, int slotIdx) =>
+            ref (
+                (NativeHeapEntry*)
+                    chunkDirectory[slotIdx >> NativeHeapResolver.ChunkSizeBits].ToPointer()
+            )[slotIdx & NativeHeapResolver.ChunkIndexMask];
     }
 
     /// <summary>
