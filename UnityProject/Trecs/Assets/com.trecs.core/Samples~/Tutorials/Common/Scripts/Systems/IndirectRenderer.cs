@@ -102,7 +102,7 @@ namespace Trecs.Samples
             _renderables.Add(info);
         }
 
-        partial void OnReady()
+        public void OnReady()
         {
             var groupsProcessed = new HashSet<GroupIndex>();
 
@@ -127,7 +127,7 @@ namespace Trecs.Samples
             }
         }
 
-        partial void OnShutdown()
+        public void OnShutdown()
         {
             foreach (var info in _renderables)
             {

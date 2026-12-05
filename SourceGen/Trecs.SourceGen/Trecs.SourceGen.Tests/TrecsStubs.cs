@@ -560,7 +560,7 @@ internal static class TrecsStubs
 
             // ISystem contract — see Packages/com.trecs.core/Scripts/Systems/ISystem.cs.
             // Used by AutoSystemGenerator to detect classes that need ISystemInternal wiring.
-            public interface ISystem { }
+            public interface ISystem { void Execute() { } void OnReady() { } void OnShutdown() { } }
 
             // ----- Aspect / ForEach / RunOnce surface -----
             // Aspects emit substantial machinery that touches a wide slice of the runtime:

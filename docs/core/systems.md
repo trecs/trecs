@@ -237,7 +237,7 @@ Explicit constraints (`[ExecuteAfter]` / `[ExecuteBefore]`) always win over prio
 
 ## OnReady hook
 
-Declare `partial void OnReady()` on a system to run one-time setup once the world is fully built but before the first tick. Two common uses:
+Declare `public void OnReady()` on a system to run one-time setup once the world is fully built but before the first tick. Two common uses:
 
 - **Subscribing to entity lifecycle events** — registering at `OnReady` time means no spawns are missed from frame zero onward. See [Entity Events](../entity-management/entity-events.md).
 - **Initializing global components** — the global entity exists by `OnReady`, so `World.GlobalComponent<T>().Write` is available.
@@ -247,12 +247,12 @@ public partial class EnemyTracker : ISystem
 {
     IDisposable _enemyAddedSub;
 
-    partial void OnReady()
+    public void OnReady()
     {
         _enemyAddedSub = World.Events.EntitiesWithTags<GameTags.Enemy>().OnAdded(OnEnemyAdded);
     }
 
-    partial void OnShutdown() => _enemyAddedSub?.Dispose();
+    public void OnShutdown() => _enemyAddedSub?.Dispose();
 
     [ForEachEntity]
     void OnEnemyAdded(in Health hp) { /* ... */ }
@@ -264,7 +264,7 @@ public partial class ScoreSystem : ISystem
 
     public ScoreSystem(int startingLives) => _startingLives = startingLives;
 
-    partial void OnReady()
+    public void OnReady()
     {
         World.GlobalComponent<Score>().Write = new Score { Lives = _startingLives };
     }
@@ -275,21 +275,21 @@ public partial class ScoreSystem : ISystem
 
 ## OnShutdown hook
 
-Declare `partial void OnShutdown()` on a system to run one-time teardown when the world is disposed — releasing native resources, unsubscribing from external events, flushing final state.
+Declare `public void OnShutdown()` on a system to run one-time teardown when the world is disposed — releasing native resources, unsubscribing from external events, flushing final state.
 
 ```csharp
 public partial class RendererSystem : ISystem
 {
     GraphicsBuffer _instanceBuffer;
 
-    partial void OnReady() => _instanceBuffer = new GraphicsBuffer(/* ... */);
-    partial void OnShutdown() => _instanceBuffer?.Release();
+    public void OnReady() => _instanceBuffer = new GraphicsBuffer(/* ... */);
+    public void OnShutdown() => _instanceBuffer?.Release();
 }
 ```
 
 `OnShutdown` runs in **reverse** `OnReady` order, so a system can rely on its `[ExecuteAfter]` dependencies still being alive when it tears down.
 
-Both hooks are source-generated. Declare them as `partial void` when you need them and omit them when you don't.
+Both hooks are members of `ISystem` with empty defaults. Declare them as `public void` when you need them; the generated code calls only the ones the system declares.
 
 ### What the world looks like inside OnShutdown
 

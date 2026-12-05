@@ -40,7 +40,7 @@ The system registers its callbacks after `OnReady`, for as long as the world liv
 static void OnFishRemoved(in Position position, [PassThroughArgument] in NativeList<float3> deaths) =>
     deaths.Add(position.Value);
 
-partial void OnReady() => RegisterOnFishRemoved(World, _deaths);
+public void OnReady() => RegisterOnFishRemoved(World, _deaths);
 ```
 
 Outside a system, and for `OnMoved`, subscribe by hand, as follows.

@@ -172,6 +172,33 @@ namespace Trecs.SourceGen.Shared
 
         public bool HasSets => Criteria.HasSets;
 
+        /// <summary>A job whose schedule goes through a plan, so Burst code can schedule it.</summary>
+        public bool IsPlanned
+        {
+            get
+            {
+                if (Callback != null || HasSets)
+                    return false;
+                foreach (var p in Params)
+                {
+                    bool canPlan = p.Role switch
+                    {
+                        AutoJobParamRoleKind.NativeSetRead
+                        or AutoJobParamRoleKind.NativeSetCommandBuffer
+                        or AutoJobParamRoleKind.FromSingleEntityAspect => false,
+                        AutoJobParamRoleKind.FromWorld => JobPlanEmitter.CanPlan(
+                            FromWorldFields[p.FromWorldIndex].Kind
+                        ),
+                        _ => true,
+                    };
+                    if (!canPlan)
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
         /// <summary>
         /// Per-iteration component buffer projection for the codegen path. For
         /// aspect-mode jobs each entry maps to one of the aspect's declared components;

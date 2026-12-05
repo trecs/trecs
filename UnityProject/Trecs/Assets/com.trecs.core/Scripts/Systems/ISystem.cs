@@ -4,15 +4,27 @@ namespace Trecs
 {
     /// <summary>
     /// Core interface implemented by all user systems. Source generation adds a
-    /// <c>World</c> property and lifecycle wiring. A system with a parameterless <c>Execute</c>
-    /// runs it once per frame in its update phase. A system without one only orders other
-    /// systems or handles entity events and <c>OnReady</c>/<c>OnShutdown</c>, and enabling or
-    /// pausing it does nothing. A class runs in C#, with a <see cref="WorldAccessor"/>
+    /// <c>World</c> property and lifecycle wiring, and calls only the members below that the
+    /// system declares. A class runs in C#, with a <see cref="WorldAccessor"/>
     /// as its World. A struct runs in Burst, with a <see cref="SystemWorld"/>. By default systems run in the
     /// <see cref="SystemPhase.Fixed"/> phase — apply <see cref="ExecuteInAttribute"/>
     /// to change the phase.
     /// </summary>
-    public interface ISystem { }
+    public interface ISystem
+    {
+        /// <summary>
+        /// Runs once per frame in the system's update phase: in Burst for a struct, in C# for a class.
+        /// A system without it only orders other systems or handles entity events, and enabling or
+        /// pausing it does nothing.
+        /// </summary>
+        void Execute() { }
+
+        /// <summary>Runs in C# once the world is built, before the first tick.</summary>
+        void OnReady() { }
+
+        /// <summary>Runs in C# when the world is disposed, in reverse order of <see cref="OnReady"/>.</summary>
+        void OnShutdown() { }
+    }
 }
 
 namespace Trecs.Internal

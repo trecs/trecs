@@ -478,7 +478,7 @@ public class JobGeneratorTests
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     static void Note(Trecs.EntityHandle entity, [Trecs.PassThroughArgument] int amount) { }
 
-                    partial void OnReady()
+                    public void OnReady()
                     {
                         RegisterNote(World, 2).Dispose();
                     }

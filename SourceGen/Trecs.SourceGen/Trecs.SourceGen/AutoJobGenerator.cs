@@ -77,8 +77,8 @@ namespace Trecs.SourceGen
 
         /// <summary>
         /// Syntax-level predicate: the method must have <c>[ForEachEntity]</c> and either
-        /// <c>[WrapAsJob]</c>, <c>[OnAdded]</c> or <c>[OnRemoved]</c>, and be inside a class, or
-        /// for an entity callback a struct.
+        /// <c>[WrapAsJob]</c>, <c>[OnAdded]</c> or <c>[OnRemoved]</c>, and be inside a class or
+        /// a struct.
         /// </summary>
         static bool IsCandidateMethod(SyntaxNode node)
         {
@@ -99,11 +99,10 @@ namespace Trecs.SourceGen
                 {
                     var name = IterationCriteriaParser.ExtractAttributeName(attr.Name.ToString());
                     if (
-                        name is TrecsAttributeNames.OnAdded or TrecsAttributeNames.OnRemoved
-                        || (
-                            name == TrecsAttributeNames.WrapAsJob
-                            && method.Parent is ClassDeclarationSyntax
-                        )
+                        name
+                        is TrecsAttributeNames.OnAdded
+                            or TrecsAttributeNames.OnRemoved
+                            or TrecsAttributeNames.WrapAsJob
                     )
                         hasMarker = true;
                     else if (name == TrecsAttributeNames.ForEachEntity)
@@ -1149,6 +1148,24 @@ namespace Trecs.SourceGen
                 return null;
             }
 
+            // A struct system schedules from Burst, which only a plan can do.
+            if (
+                classSymbol.IsValueType
+                && callback == null
+                && FindUnplannedParameter(paramSlots, criteria) is { } unplanned
+            )
+            {
+                diagnostics(
+                    DiagnosticInfo.Create(
+                        DiagnosticDescriptors.InvalidStructSystem,
+                        methodDecl.Identifier.GetLocation(),
+                        classSymbol.Name,
+                        $"its [WrapAsJob] method '{methodName}' {unplanned}, which only a class supports"
+                    )
+                );
+                return null;
+            }
+
             var iterKind = hasAspect
                 ? AutoJobIterationKind.Aspect
                 : AutoJobIterationKind.Components;
@@ -1164,6 +1181,27 @@ namespace Trecs.SourceGen
                 aspectData,
                 criteria
             );
+        }
+
+        /// <returns>Why a schedule of the job cannot go through a plan, or null.</returns>
+        static string? FindUnplannedParameter(
+            List<AutoJobParam> parameters,
+            IterationCriteria criteria
+        )
+        {
+            if (criteria.SetTypes.Count > 0)
+                return "iterates a set";
+            var unplanned = parameters.FirstOrDefault(p =>
+                p.Role switch
+                {
+                    AutoJobParamRole.NativeSetRead
+                    or AutoJobParamRole.NativeSetCommandBuffer
+                    or AutoJobParamRole.FromSingleEntityAspect => true,
+                    AutoJobParamRole.FromWorld => !JobPlanEmitter.CanPlan(p.FromWorldInfo!.Kind),
+                    _ => false,
+                }
+            );
+            return unplanned != null ? $"has the parameter '{unplanned.Name}'" : null;
         }
 
         static string? FindCallbackError(
@@ -1550,7 +1588,10 @@ namespace Trecs.SourceGen
         static void EmitJobStruct(StringBuilder sb, in AutoJobModel model, string ind)
         {
             var jobStructName = $"_{model.MethodName}_AutoJob";
-            var jobInterface = model.Callback == null ? "IJobParallelForBatch" : "IPlannedFields";
+            var jobInterface =
+                model.Callback != null ? "IPlannedFields"
+                : model.IsPlanned ? "IJobParallelForBatch, IWorldJobFor"
+                : "IJobParallelForBatch";
 
             sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
@@ -1667,6 +1708,8 @@ namespace Trecs.SourceGen
             EmitExecuteShim(sb, model, fieldInd);
             if (model.Callback != null)
                 EmitCallbackMembers(sb, model, jobStructName, fieldInd);
+            else if (model.IsPlanned)
+                EmitPlannedJobMembers(sb, model, fieldInd);
 
             sb.AppendLine($"{ind}}}");
         }
@@ -1702,11 +1745,29 @@ namespace Trecs.SourceGen
                 $"{ind}public static void Run(in JobData data, int start, int end) => data.As<{structName}>().Execute(start, end - start);"
             );
             sb.AppendLine();
+            JobPlanEmitter.EmitAddFields(sb, ind, GetPlanFills(model));
+        }
 
+        static void EmitPlannedJobMembers(StringBuilder sb, in AutoJobModel model, string ind)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}void IWorldJobFor.Execute(int index) => Execute(index, 1);");
+            sb.AppendLine();
+            var fills = new List<string>
+            {
+                $"Iterate(plan.World.Query(){model.AttributeCriteriaChain})",
+            };
+            fills.AddRange(GetPlanFills(model));
+            JobPlanEmitter.EmitAddFields(sb, ind, fills);
+        }
+
+        static List<string> GetPlanFills(in AutoJobModel model)
+        {
             var fills = JobPlanEmitter.GetIterationFills(
                 model.IterationBuffers,
                 model.NeedsGroupField,
-                needsGlobalIndexOffset: false,
+                model.NeedsGlobalIndexOffset,
                 model.NeedsEntityHandleBuffer
             );
             if (model.HasNativeWorldAccessor)
@@ -1729,7 +1790,7 @@ namespace Trecs.SourceGen
                     )
                 )
             );
-            JobPlanEmitter.EmitAddFields(sb, ind, fills);
+            return fills;
         }
 
         static void EmitRegister(StringBuilder sb, in AutoJobModel model, string ind)
@@ -1956,6 +2017,14 @@ namespace Trecs.SourceGen
                             passThroughParams.Select(p => $"{p.TypeDisplay} {p.Name}")
                         );
 
+            // A plan has no place for the timing buffer of one schedule.
+            if (model.IsPlanned)
+            {
+                sb.AppendLine($"{ind}#if !SVKJ_IS_PROFILING");
+                EmitPlannedOverload(sb, model, ind, ptParamDecl, passThroughParams);
+                sb.AppendLine($"{ind}#else");
+            }
+
             // (1) Convenience overload: WorldAccessor entry. Always emitted because
             // validation ensures criteria is non-empty (TRECS096).
             EmitWorldAccessorOverload(sb, model, ind, ptParamDecl, passThroughParams);
@@ -1971,6 +2040,35 @@ namespace Trecs.SourceGen
                 // (2b) Dense ScheduleParallel: QueryBuilder entry.
                 EmitQueryBuilderOverload(sb, model, ind, ptParamDecl, passThroughParams);
             }
+
+            if (model.IsPlanned)
+                sb.AppendLine($"{ind}#endif");
+        }
+
+        static void EmitPlannedOverload(
+            StringBuilder sb,
+            in AutoJobModel model,
+            string ind,
+            string ptParamDecl,
+            List<AutoJobParamModel> ptParams
+        )
+        {
+            string body = ind + "    ";
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine(
+                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(SystemWorld {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
+            );
+            sb.AppendLine($"{ind}{{");
+            sb.AppendLine($"{body}var {GenPrefix}job = new _{model.MethodName}_AutoJob();");
+            foreach (var p in ptParams)
+                sb.AppendLine(
+                    $"{body}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}pt_{p.Name} = {p.Name};"
+                );
+            sb.AppendLine(
+                $"{body}return new JobScheduleRequest({GenPrefix}world, default).ScheduleGroups(ref {GenPrefix}job, 0, {GenPrefix}extraDeps);"
+            );
+            sb.AppendLine($"{ind}}}");
+            sb.AppendLine();
         }
 
         static void EmitWorldAccessorOverload(

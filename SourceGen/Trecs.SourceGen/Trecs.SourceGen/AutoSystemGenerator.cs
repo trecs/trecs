@@ -269,10 +269,13 @@ namespace Trecs.SourceGen
                 if (iterationType == null)
                     continue;
 
-                if (classSymbol.IsValueType && !(callback != null && methodSymbol.IsStatic))
+                if (
+                    classSymbol.IsValueType
+                    && !IterationAttributeRouting.RoutesToAutoJobGenerator(methodSymbol)
+                )
                 {
                     ReportInvalidStruct(
-                        $"its method '{methodDecl.Identifier.Text}' needs a class: {(callback == null ? "write a job instead" : "make the callback static")}"
+                        $"its method '{methodDecl.Identifier.Text}' needs a class: {(callback == null ? "make it a static [WrapAsJob] method, or write a job" : "make the callback static")}"
                     );
                     continue;
                 }
@@ -348,13 +351,18 @@ namespace Trecs.SourceGen
             // Single pass over all method members for hook detection, Execute detection,
             // and conflict signature collection.
             var hasUserDefinedExecute = false;
+            var hasOnReady = false;
+            var hasOnShutdown = false;
             var userDefinedMethodSignatures = new List<string>();
             foreach (var member in classSymbol.GetMembers().OfType<IMethodSymbol>())
             {
                 userDefinedMethodSignatures.Add($"{member.Name}/{member.Parameters.Length}");
+                if (member.Parameters.Length != 0 || member.IsStatic)
+                    continue;
 
-                if (member.Name == "Execute" && member.Parameters.Length == 0)
-                    hasUserDefinedExecute = true;
+                hasUserDefinedExecute |= member.Name == "Execute";
+                hasOnReady |= member.Name == "OnReady";
+                hasOnShutdown |= member.Name == "OnShutdown";
             }
 
             // TRECS044: user-defined Execute() AND iteration method named Execute
@@ -400,6 +408,8 @@ namespace Trecs.SourceGen
                     IterationMethods: iterationMethods.ToEquatableArray(),
                     AutoRegisteredCallbacks: autoRegistered.ToEquatableArray(),
                     HasExecute: hasExecute,
+                    HasOnReady: hasOnReady,
+                    HasOnShutdown: hasOnShutdown,
                     UserDefinedMethodSignatures: userDefinedMethodSignatures.ToEquatableArray()
                 );
             }
@@ -724,22 +734,20 @@ namespace Trecs.SourceGen
             );
             sb.AppendLine(2, "}");
             sb.AppendLine();
-            sb.AppendLine(2, "partial void OnReady();");
-            sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Ready()");
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "OnReady();");
+            if (info.HasOnReady)
+                sb.AppendLine(3, "OnReady();");
             foreach (var method in info.AutoRegisteredCallbacks)
                 sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}({accessor});");
             sb.AppendLine(2, "}");
             sb.AppendLine();
-            sb.AppendLine(2, "partial void OnShutdown();");
-            sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Shutdown()");
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "OnShutdown();");
+            if (info.HasOnShutdown)
+                sb.AppendLine(3, "OnShutdown();");
             sb.AppendLine(2, "}");
             sb.AppendLine();
         }
@@ -860,6 +868,8 @@ namespace Trecs.SourceGen
         EquatableArray<IterationMethodInfo> IterationMethods,
         EquatableArray<string> AutoRegisteredCallbacks,
         bool HasExecute,
+        bool HasOnReady,
+        bool HasOnShutdown,
         EquatableArray<string> UserDefinedMethodSignatures
     )
     {
@@ -867,6 +877,8 @@ namespace Trecs.SourceGen
             EquatableArray<IterationMethodInfo>.Empty,
             EquatableArray<string>.Empty,
             HasExecute: false,
+            HasOnReady: false,
+            HasOnShutdown: false,
             UserDefinedMethodSignatures: EquatableArray<string>.Empty
         );
     }

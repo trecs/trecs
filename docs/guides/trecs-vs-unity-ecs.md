@@ -81,7 +81,7 @@ The chunk model's advantage is per-chunk metadata: change-filter version numbers
 | | Unity ECS | Trecs |
 |---|---|---|
 | **System base type** | `ISystem` (struct, Burst-friendly) with `OnUpdate()`, or `SystemBase` (managed class, with `Entities.ForEach` lambda support) | [`ISystem`](../core/systems.md) (managed class) with `Execute()` |
-| **One-time setup / teardown** | `OnCreate(ref SystemState)` / `OnDestroy(ref SystemState)` | [`partial void OnReady()`](../core/systems.md#onready-hook) / [`partial void OnShutdown()`](../core/systems.md#onshutdown-hook) — both source-generated `partial` hooks; `OnShutdown` runs in reverse of `OnReady` order |
+| **One-time setup / teardown** | `OnCreate(ref SystemState)` / `OnDestroy(ref SystemState)` | [`OnReady()`](../core/systems.md#onready-hook) / [`OnShutdown()`](../core/systems.md#onshutdown-hook) — members of `ISystem` with empty defaults, called only when the system declares them; `OnShutdown` runs in reverse of `OnReady` order |
 | **Per-role access enforcement** | None — any system can call `EntityManager` for any operation | [Accessor roles](../advanced/accessor-roles.md) (`Fixed` / `Variable` / `Unrestricted`) — phase-derived permissions for component reads / writes, structural changes, RNG streams, and heap allocation |
 | **System ordering** | `[UpdateAfter]` / `[UpdateBefore]` | [`[ExecuteAfter]` / `[ExecuteBefore]`](../core/systems.md#system-ordering) |
 | **Phase / group structure** | System groups (`InitializationSystemGroup`, etc.) | [Five phases](../core/systems.md#phase-diagram) — EarlyPresentation, Input, Fixed, Presentation, LatePresentation |

@@ -262,6 +262,7 @@ namespace Trecs
         // Into the world's query groups.
         readonly RangeInt _groups;
         int _group;
+        GroupIndex _groupIndex;
         int _count;
         int _index;
 
@@ -270,11 +271,12 @@ namespace Trecs
             _world = world;
             _groups = groups;
             _group = groups.start - 1;
+            _groupIndex = default;
             _count = 0;
             _index = 0;
         }
 
-        public readonly EntityIndex Current => new(_index, _world.Data.Groups[_group].Group);
+        public readonly EntityIndex Current => new(_index, _groupIndex);
 
         public readonly SystemIndexIterator GetEnumerator() => this;
 
@@ -289,8 +291,12 @@ namespace Trecs
                 }
 
                 ref var data = ref _world.Data;
-                int column = data.Groups[_group].CountColumn;
-                _count = column == ComponentTable.NoColumn ? 0 : data.Table[column].Count;
+                var group = data.Groups[_group];
+                _groupIndex = group.Group;
+                _count =
+                    group.CountColumn == ComponentTable.NoColumn
+                        ? 0
+                        : data.Table[group.CountColumn].Count;
                 _index = 0;
             }
 
@@ -302,15 +308,15 @@ namespace Trecs
     public struct SystemHandleIterator
     {
         SystemIndexIterator _indices;
-        readonly SystemWorld _world;
+        readonly NativeWorldAccessor _world;
 
         internal SystemHandleIterator(SystemIndexIterator indices, SystemWorld world)
         {
             _indices = indices;
-            _world = world;
+            _world = world.ToNative();
         }
 
-        public readonly EntityHandle Current => _indices.Current.ToHandle(_world.ToNative());
+        public readonly EntityHandle Current => _indices.Current.ToHandle(_world);
 
         public readonly SystemHandleIterator GetEnumerator() => this;
 

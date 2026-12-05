@@ -9,7 +9,7 @@ namespace Trecs.SourceGen.Tests;
 /// adds <c>: Trecs.Internal.ISystemInternal</c> to the user's ISystem class and provides
 /// the <c>WorldAccessor _world</c> field, <c>World</c> property, explicit interface impls
 /// for <c>ISystemInternal.World</c> / <c>ISystemInternal.Ready</c> / <c>ISystemInternal.Shutdown</c>,
-/// plus <c>partial void OnReady()</c> and <c>partial void OnShutdown()</c> hooks. Regressions
+/// and calls to the <c>OnReady</c> and <c>OnShutdown</c> that the system declares. Regressions
 /// usually surface as the emitted partial failing to merge with the user's class (wrong
 /// type-parameter list, missing namespace, duplicated explicit-interface members).
 /// </summary>
@@ -94,7 +94,7 @@ public class AutoSystemGeneratorTests
                 {
                     public int Count;
 
-                    partial void OnReady() => Count = World.Accessor == null ? 0 : 1;
+                    public void OnReady() => Count = World.Accessor == null ? 0 : 1;
 
                     public void Execute() => Count++;
                 }
@@ -143,56 +143,21 @@ public class AutoSystemGeneratorTests
     }
 
     [Test]
-    public void EmitsOnShutdownPartialAndInterfaceImpl()
+    public void LifecycleHooks_AreCalledOnlyWhenDeclared()
     {
-        // The generator must emit both the user-facing `partial void OnShutdown()` and
-        // the explicit `ISystemInternal.Shutdown()` implementation that calls it. Without
-        // both, World.Dispose's OnShutdown wiring would either fail to find the user's
-        // partial or fail to satisfy ISystemInternal.
         const string source = """
             namespace Sample
             {
-                public partial class MySystem : Trecs.ISystem
+                public partial class WithHooks : Trecs.ISystem
                 {
                     public void Execute() { }
+                    public void OnReady() { }
+                    public void OnShutdown() { }
                 }
-            }
-            """;
 
-        var run = GeneratorTestHarness.Run(new AutoSystemGenerator(), source);
-
-        Assert.That(run.CompileErrors, Is.Empty, run.Format());
-
-        var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        Assert.That(
-            generated,
-            Does.Contain("partial void OnShutdown();"),
-            "Expected `partial void OnShutdown();` in generated output.\n" + run.Format()
-        );
-        Assert.That(
-            generated,
-            Does.Contain("Trecs.Internal.ISystemInternal.Shutdown()"),
-            "Expected explicit `ISystemInternal.Shutdown()` impl in generated output.\n"
-                + run.Format()
-        );
-    }
-
-    [Test]
-    public void UserDefinedOnShutdown_CompilesCleanly()
-    {
-        // A user-implemented `partial void OnShutdown()` must merge with the generator's
-        // declaration without producing CS0759 / CS0761 errors.
-        const string source = """
-            namespace Sample
-            {
-                public partial class MySystem : Trecs.ISystem
+                public partial class WithoutHooks : Trecs.ISystem
                 {
                     public void Execute() { }
-
-                    partial void OnShutdown()
-                    {
-                        // user teardown
-                    }
                 }
             }
             """;
@@ -201,5 +166,15 @@ public class AutoSystemGeneratorTests
 
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         Assert.That(run.GenErrors, Is.Empty, run.Format());
+        string Generated(string system) =>
+            run.GeneratedTrees.Select(t => t.ToString()).Single(t => t.Contains($"class {system}"));
+        Assert.That(
+            Generated("WithHooks"),
+            Does.Contain("OnReady();").And.Contain("OnShutdown();")
+        );
+        Assert.That(
+            Generated("WithoutHooks"),
+            Does.Not.Contain("OnReady();").And.Not.Contain("OnShutdown();")
+        );
     }
 }

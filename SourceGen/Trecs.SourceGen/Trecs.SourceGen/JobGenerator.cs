@@ -274,6 +274,15 @@ namespace Trecs.SourceGen
             var structDecl = data.StructDecl;
             var symbol = data.Symbol;
 
+            // A struct system: AutoSystemGenerator and AutoJobGenerator own its methods.
+            if (
+                symbol.AllInterfaces.Any(i =>
+                    i.Name == "ISystem"
+                    && SymbolAnalyzer.IsInNamespace(i.ContainingNamespace, "Trecs")
+                )
+            )
+                return null;
+
             // Reject jobs nested inside a generic enclosing type — the partial we emit
             // would need to redeclare the outer type's type parameters and constraints,
             // which the generator doesn't currently support. Move the job out of the

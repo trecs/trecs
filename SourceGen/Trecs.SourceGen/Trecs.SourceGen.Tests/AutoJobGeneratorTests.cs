@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using Trecs.SourceGen;
 
@@ -327,5 +328,72 @@ public class AutoJobGeneratorTests
 
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         Assert.That(run.GenErrors, Is.Empty, run.Format());
+    }
+
+    [Test]
+    public void AutoJob_InStructSystem_SchedulesThroughAPlan()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                public partial struct MySystem : Trecs.ISystem
+                {
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    [Trecs.WrapAsJob]
+                    static void Execute(ref CPos pos, Trecs.EntityIndex entity, in Trecs.NativeWorldAccessor world) => pos.X += 1;
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new AutoJobGenerator(),
+                new AutoSystemGenerator(),
+                new JobGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        var generated = string.Concat(run.GeneratedTrees.Select(t => t.ToString()));
+        Assert.That(generated, Does.Contain("ScheduleGroups("), run.Format());
+    }
+
+    [Test]
+    public void AutoJob_InStructSystem_OverASet_EmitsTrecs133()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+                public struct PlayerSet : Trecs.IEntitySet { }
+
+                public partial struct MySystem : Trecs.ISystem
+                {
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag), Set = typeof(PlayerSet))]
+                    [Trecs.WrapAsJob]
+                    static void Execute(ref CPos pos) => pos.X += 1;
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new AutoJobGenerator(),
+                new AutoSystemGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+        Assert.That(run.GenErrors.Count(d => d.Id == "TRECS133"), Is.EqualTo(1), run.Format());
     }
 }

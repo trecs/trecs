@@ -95,8 +95,8 @@ public partial struct ParticleJobSystem : ISystem
 ```
 
 - Its fields must be unmanaged, and it cannot be nested or generic (TRECS133).
-- `World` is a `SystemWorld`. It schedules jobs, counts queries, gives the time, and reads and writes components of the global entity. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: `OnReady` and `OnShutdown` run in C#.
-- It has no `[ForEachEntity]` methods of its own. Write a job and `Run` or schedule it. [Entity callbacks](../entity-management/entity-events.md) must be `static`.
+- `World` is a `SystemWorld`. It schedules jobs, iterates queries, gives the time, and reads and writes components. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: `OnReady` and `OnShutdown` run in C#.
+- Its `[ForEachEntity]` methods are `static`: a `[WrapAsJob]` method, or an [entity callback](../entity-management/entity-events.md). A `[WrapAsJob]` method in a struct cannot iterate a set or take a set or a `[FromSingleEntity]` aspect (TRECS133). For those, write a job and `Run` or schedule it.
 - The world keeps the system that you register as a copy. Other systems cannot read its state: share that through a container or a component.
 - In the editor, an exception in Burst code reaches C#. In a build, it ends the program.
 

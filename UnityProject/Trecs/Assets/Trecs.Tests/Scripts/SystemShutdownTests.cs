@@ -39,9 +39,9 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("Input");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("Input");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Input");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Input");
     }
 
     [ExecuteIn(SystemPhase.Fixed)]
@@ -49,9 +49,9 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("Fixed");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("Fixed");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Fixed");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Fixed");
     }
 
     [ExecuteIn(SystemPhase.EarlyPresentation)]
@@ -59,9 +59,9 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("EarlyPres");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("EarlyPres");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("EarlyPres");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("EarlyPres");
     }
 
     [ExecuteIn(SystemPhase.Presentation)]
@@ -69,9 +69,9 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("Pres");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("Pres");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Pres");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("Pres");
     }
 
     [ExecuteIn(SystemPhase.LatePresentation)]
@@ -79,18 +79,18 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("LatePres");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("LatePres");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("LatePres");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("LatePres");
     }
 
     partial class ShutdownFixedA : ISystem
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("A");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("A");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("A");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("A");
     }
 
     [ExecuteAfter(typeof(ShutdownFixedA))]
@@ -98,16 +98,16 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady() => TestShutdownLog.ReadyOrder.Add("B");
+        public void OnReady() => TestShutdownLog.ReadyOrder.Add("B");
 
-        partial void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("B");
+        public void OnShutdown() => TestShutdownLog.ShutdownOrder.Add("B");
     }
 
     partial class ShutdownReadsWorldSystem : ISystem
     {
         public void Execute() { }
 
-        partial void OnShutdown()
+        public void OnShutdown()
         {
             // World schema (groups, templates) is unaffected by RemoveAllEntities and
             // remains readable inside OnShutdown. The global entity also remains live;
@@ -122,7 +122,7 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnShutdown()
+        public void OnShutdown()
         {
             // RemoveAllEntities ran just before this. Non-global queries must see an empty world.
             TestShutdownLog.NonGlobalTagCountInsideShutdown = World.CountEntitiesWithTags(
@@ -139,7 +139,7 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnShutdown()
+        public void OnShutdown()
         {
             // Global entity remains queryable AND mutable in OnShutdown.
             ref readonly var initial = ref World.GlobalComponent<TestGlobalInt>().Read;
@@ -157,7 +157,7 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnReady()
+        public void OnReady()
         {
             TestShutdownLog.GlobalGroupOnRemovedSubscription = World
                 .Events.EntitiesInGroup(World.WorldInfo.GlobalGroup)
@@ -186,7 +186,7 @@ namespace Trecs.Tests
     {
         public void Execute() { }
 
-        partial void OnShutdown()
+        public void OnShutdown()
         {
             World.AddInput(World.GlobalEntityHandle, new WritePhaseInputComp { Value = 42 });
             TestShutdownLog.AddInputFromShutdownCompleted = true;
