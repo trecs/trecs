@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Unity.Burst;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -28,6 +29,7 @@ namespace Trecs.Tests
     /// logic; the source generator produces a Burst-compiled <c>IJobFor</c> that
     /// the scheduling wrapper fires off each tick.
     /// </summary>
+    [RunInBurst]
     partial class JobParityWrapAsJobSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QId1))]
@@ -51,6 +53,7 @@ namespace Trecs.Tests
     /// dependency tracking were broken, Unity's safety system would throw on a
     /// write/write conflict, failing the test.
     /// </summary>
+    [RunInBurst]
     partial class SequentialWriteJobSystem : ISystem
     {
         public int IncrementAmount;
@@ -82,6 +85,7 @@ namespace Trecs.Tests
     /// not mutate) — reading a handful of non-trivial values into a throwaway
     /// sum prevents Burst from compiling the methods into a literal no-op.
     /// </summary>
+    [RunInBurst]
     partial class ConcurrentReadersJobSystem : ISystem
     {
         public int BallastA;
@@ -115,6 +119,7 @@ namespace Trecs.Tests
     /// the generated job, populated per-group at schedule time, and dereference
     /// `__EntityHandles[i]` into the user method's EntityHandle parameter.
     /// </summary>
+    [RunInBurst]
     partial class WrapAsJobEntityHandleSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QId1))]
@@ -139,6 +144,7 @@ namespace Trecs.Tests
     /// load legal. Under AOT (standalone-osx) a regression here is a hard build
     /// failure, not a managed fallback.
     /// </summary>
+    [RunInBurst]
     partial class WrapAsJobReadsTagValueSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QId1))]

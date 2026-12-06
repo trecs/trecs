@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Unity.Mathematics;
 
 namespace Trecs.Samples.HeightmapBlobs
@@ -12,6 +13,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// read.
     /// </summary>
     [ExecuteAfter(typeof(CharacterMover))]
+    [RunInBurst]
     public partial class NativeHeightmapFollowerLarge : ISystem
     {
         [ForEachEntity(typeof(SampleTags.Character), typeof(SampleTags.NativeFollowerLarge))]

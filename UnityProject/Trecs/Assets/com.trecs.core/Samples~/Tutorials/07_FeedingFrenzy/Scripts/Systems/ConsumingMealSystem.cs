@@ -1,3 +1,4 @@
+using Unity.Burst;
 using Unity.Mathematics;
 
 namespace Trecs.Samples.FeedingFrenzy101
@@ -10,6 +11,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     /// [FromWorld(typeof(...))] so the source generator handles group resolution,
     /// dependency tracking, lookup creation, and disposal automatically.
     /// </summary>
+    [RunInBurst]
     public partial class ConsumingMealSystem : ISystem
     {
         [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]

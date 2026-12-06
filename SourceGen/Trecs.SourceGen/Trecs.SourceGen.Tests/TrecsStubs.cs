@@ -64,7 +64,20 @@ internal static class TrecsStubs
         namespace Unity.Burst
         {
             [System.AttributeUsage(System.AttributeTargets.Struct | System.AttributeTargets.Method | System.AttributeTargets.Class)]
-            public class BurstCompileAttribute : System.Attribute { }
+            public class BurstCompileAttribute : System.Attribute
+            {
+                public BurstCompileAttribute() { }
+                public BurstCompileAttribute(FloatPrecision floatPrecision, FloatMode floatMode) { }
+                public FloatMode FloatMode { get; set; }
+                public FloatPrecision FloatPrecision { get; set; }
+                public bool CompileSynchronously { get; set; }
+                public bool Debug { get; set; }
+                public bool DisableSafetyChecks { get; set; }
+                public OptimizeFor OptimizeFor { get; set; }
+            }
+            public enum FloatMode { Default, Strict, Deterministic, Fast }
+            public enum FloatPrecision { Standard, High, Medium, Low }
+            public enum OptimizeFor { Default, Performance, Size, FastCompilation, Balanced }
         }
 
         // Subset of Unity.Jobs — generators emit `using Unity.Jobs;` and reference JobHandle
@@ -290,6 +303,19 @@ internal static class TrecsStubs
             {
                 public string? ComponentPrefix { get; set; }
                 public bool GlobalCollectionIterationCheck { get; set; }
+                public bool BurstByDefault { get; set; }
+            }
+
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Method)]
+            public sealed class RunInBurstAttribute : System.Attribute
+            {
+                public RunInBurstAttribute(bool enabled = true) { }
+                public Unity.Burst.FloatMode FloatMode { get; set; }
+                public Unity.Burst.FloatPrecision FloatPrecision { get; set; }
+                public bool CompileSynchronously { get; set; }
+                public bool Debug { get; set; }
+                public bool DisableSafetyChecks { get; set; }
+                public Unity.Burst.OptimizeFor OptimizeFor { get; set; }
             }
 
             // [NonCopyable] / [Copyable] — picked up by NonCopyableAnalyzer

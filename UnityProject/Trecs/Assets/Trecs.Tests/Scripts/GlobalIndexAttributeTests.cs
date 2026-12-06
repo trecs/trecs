@@ -23,6 +23,7 @@ namespace Trecs.Tests
     /// the test fixture) because AutoSystemGenerator only emits the World
     /// property / ISystemInternal wiring on top-level partial classes.
     /// </summary>
+    [RunInBurst]
     partial class GatherIndicesWrapAsJobSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QCatA))]

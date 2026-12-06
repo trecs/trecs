@@ -86,6 +86,9 @@ namespace Trecs.SourceGen
                 return null;
 
             var diagnostics = new List<DiagnosticInfo>();
+            var executeBurst = ResolveHookBurst(classSymbol, "Execute");
+            var onReadyBurst = ResolveHookBurst(classSymbol, "OnReady");
+            var onShutdownBurst = ResolveHookBurst(classSymbol, "OnShutdown");
             AutoSystemInfo? info = null;
             bool isValid;
             try
@@ -95,6 +98,7 @@ namespace Trecs.SourceGen
                     classSymbol,
                     diagnostics,
                     context.SemanticModel,
+                    executeBurst.Length + onReadyBurst.Length + onShutdownBurst.Length > 0,
                     out info
                 );
             }
@@ -115,11 +119,14 @@ namespace Trecs.SourceGen
             return new AutoSystemModel(
                 ClassName: classDecl.Identifier.Text,
                 IsStruct: classSymbol.IsValueType,
-                HasBurstCompile: PerformanceCache.HasAttributeByName(
+                ExecuteBurst: executeBurst,
+                OnReadyBurst: onReadyBurst,
+                OnShutdownBurst: onShutdownBurst,
+                HasUserBurstCompile: BurstChoice.Find(
                     classSymbol,
-                    "BurstCompileAttribute",
-                    "Unity.Burst"
-                ),
+                    BurstChoice.BurstCompile,
+                    BurstChoice.BurstNamespace
+                ) != null,
                 Namespace: SymbolAnalyzer.GetNamespace(classDecl),
                 ContainingTypes: SymbolAnalyzer
                     .GetContainingTypeChainInfo(classSymbol)
@@ -133,6 +140,43 @@ namespace Trecs.SourceGen
                 Info: info ?? AutoSystemInfo.Empty,
                 Diagnostics: diagnostics.ToEquatableArray()
             );
+        }
+
+        /// <returns>What is wrong with a Burst attribute on the method, or null.</returns>
+        private static string? FindBurstAttributeProblem(
+            INamedTypeSymbol system,
+            IMethodSymbol method
+        )
+        {
+            if (
+                BurstChoice.Find(method, BurstChoice.BurstCompile, BurstChoice.BurstNamespace)
+                != null
+            )
+                return "has [BurstCompile]: use [RunInBurst] on the methods of a system";
+            if (
+                BurstChoice.Find(method, TrecsAttributeNames.RunInBurst, TrecsNamespaces.Trecs)
+                == null
+            )
+                return null;
+            bool isHook =
+                system.IsValueType
+                && !method.IsStatic
+                && method.Parameters.Length == 0
+                && method.Name is "Execute" or "OnReady" or "OnShutdown";
+            return isHook || IterationAttributeRouting.RoutesToAutoJobGenerator(method)
+                ? null
+                : "has [RunInBurst], which applies only to static entity callbacks, [WrapAsJob] methods, and the Execute, OnReady and OnShutdown of a struct system";
+        }
+
+        /// <returns>The [BurstCompile] line of the hook's entry point, or "": it runs in C#.</returns>
+        private static string ResolveHookBurst(INamedTypeSymbol system, string name)
+        {
+            // A [ForEachEntity] or [WrapAsJob] method named Execute gets a generated Execute.
+            var members = system.GetMembers(name).OfType<IMethodSymbol>().ToList();
+            if (!system.IsValueType || members.Count == 0)
+                return "";
+            ISymbol? hook = members.FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0);
+            return BurstChoice.Resolve(hook ?? system);
         }
 
         private static void GenerateAutoSystemSource(
@@ -191,6 +235,7 @@ namespace Trecs.SourceGen
             INamedTypeSymbol classSymbol,
             List<DiagnosticInfo> diagnostics,
             SemanticModel semanticModel,
+            bool hasBurstHook,
             out AutoSystemInfo? autoSystemInfo
         )
         {
@@ -213,7 +258,7 @@ namespace Trecs.SourceGen
 
             if (classSymbol.IsValueType)
             {
-                if (!classSymbol.IsUnmanagedType)
+                if (hasBurstHook && !classSymbol.IsUnmanagedType)
                     ReportInvalidStruct(
                         "has a field that is not unmanaged, so Burst cannot run it"
                     );
@@ -247,6 +292,20 @@ namespace Trecs.SourceGen
                 var methodSymbol = semanticModel.GetDeclaredSymbol(methodDecl) as IMethodSymbol;
                 if (methodSymbol == null)
                     continue;
+
+                var burstProblem = FindBurstAttributeProblem(classSymbol, methodSymbol);
+                if (burstProblem != null)
+                {
+                    diagnostics.Add(
+                        DiagnosticInfo.Create(
+                            DiagnosticDescriptors.InvalidBurstAttribute,
+                            methodDecl.Identifier.GetLocation(),
+                            methodDecl.Identifier.Text,
+                            burstProblem
+                        )
+                    );
+                    isValid = false;
+                }
 
                 var callback = EntityCallbackModel.Find(methodSymbol);
                 if (callback != null && !IterationAttributeRouting.HasEntityFilter(methodSymbol))
@@ -651,11 +710,20 @@ namespace Trecs.SourceGen
         private static void GenerateSystem(OptimizedStringBuilder builder, AutoSystemModel model)
         {
             var hasExecute = model.Info.HasExecute;
+            bool isBurst = model.ExecuteBurst.Length > 0;
+            bool hasBurstEntry =
+                (hasExecute && isBurst)
+                || (model.Info.HasOnReady && model.OnReadyBurst.Length > 0)
+                || (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0);
+            // Burst compiles the entries only in a [BurstCompile] type.
+            if (hasBurstEntry && !model.HasUserBurstCompile)
+                builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
             if (model.IsStruct)
             {
-                if (!model.HasBurstCompile)
-                    builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
-                var execute = hasExecute ? ", Trecs.Internal.IExecuteInBurst" : "";
+                var execute =
+                    !hasExecute ? ""
+                    : isBurst ? ", Trecs.Internal.IExecuteInBurst"
+                    : ", Trecs.Internal.IExecuteInCSharp";
                 builder.AppendLine(
                     1,
                     $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal{execute}"
@@ -672,33 +740,70 @@ namespace Trecs.SourceGen
             builder.AppendLine(1, "{");
 
             GenerateInitialize(builder, model);
-            if (hasExecute && model.IsStruct)
-                GenerateExecuteInBurst(builder, model.ClassName);
+            if (hasExecute && isBurst)
+                GenerateExecuteInBurst(builder, model.ClassName, model.ExecuteBurst);
             else if (hasExecute)
                 GenerateExecuteInCSharp(builder);
+            if (model.Info.HasOnReady && model.OnReadyBurst.Length > 0)
+                GenerateHookInBurst(builder, model.ClassName, "OnReady", model.OnReadyBurst);
+            if (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
+                GenerateHookInBurst(builder, model.ClassName, "OnShutdown", model.OnShutdownBurst);
             GenerateWrappers(builder, model.Info);
 
             builder.AppendLine(1, "}");
         }
 
-        private static void GenerateExecuteInBurst(OptimizedStringBuilder sb, string systemName)
+        private static void GenerateExecuteInBurst(
+            OptimizedStringBuilder sb,
+            string systemName,
+            string burstAttribute
+        )
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "void Trecs.Internal.IExecuteInBurst.ExecuteInBurst()");
+            GenerateBurstCall(sb, "Execute");
+            GenerateBurstEntry(sb, systemName, "Execute", burstAttribute);
+        }
+
+        // OnReadyInBurst() for Ready(), OnShutdownInBurst() for Shutdown().
+        private static void GenerateHookInBurst(
+            OptimizedStringBuilder sb,
+            string systemName,
+            string hook,
+            string burstAttribute
+        )
+        {
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, $"void {hook}InBurst()");
+            GenerateBurstCall(sb, hook);
+            GenerateBurstEntry(sb, systemName, hook, burstAttribute);
+        }
+
+        private static void GenerateBurstCall(OptimizedStringBuilder sb, string hook)
+        {
             sb.AppendLine(2, "{");
             // The system itself is in a box, which the garbage collector may move.
             sb.AppendLine(3, "var system = this;");
-            sb.AppendLine(3, "try { ExecuteInBurst(JobData.Of(ref system)); }");
+            sb.AppendLine(3, $"try {{ {hook}InBurst(JobData.Of(ref system)); }}");
             // Burst code that fails can throw too, but knows less about why.
             sb.AppendLine(3, "finally { system.__world.ThrowIfFailed(); }");
             sb.AppendLine(3, "this = system;");
             sb.AppendLine(2, "}");
             sb.AppendLine();
+        }
+
+        private static void GenerateBurstEntry(
+            OptimizedStringBuilder sb,
+            string systemName,
+            string hook,
+            string burstAttribute
+        )
+        {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, "[Unity.Burst.BurstCompile]");
+            sb.AppendLine(2, burstAttribute);
             sb.AppendLine(
                 2,
-                $"static void ExecuteInBurst(in JobData system) => system.As<{systemName}>().Execute();"
+                $"static void {hook}InBurst(in JobData system) => system.As<{systemName}>().{hook}();"
             );
             sb.AppendLine();
         }
@@ -738,7 +843,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Ready()");
             sb.AppendLine(2, "{");
             if (info.HasOnReady)
-                sb.AppendLine(3, "OnReady();");
+                sb.AppendLine(
+                    3,
+                    model.OnReadyBurst.Length > 0 ? "OnReadyInBurst();" : "OnReady();"
+                );
             foreach (var method in info.AutoRegisteredCallbacks)
                 sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}({accessor});");
             sb.AppendLine(2, "}");
@@ -747,7 +855,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Shutdown()");
             sb.AppendLine(2, "{");
             if (info.HasOnShutdown)
-                sb.AppendLine(3, "OnShutdown();");
+                sb.AppendLine(
+                    3,
+                    model.OnShutdownBurst.Length > 0 ? "OnShutdownInBurst();" : "OnShutdown();"
+                );
             sb.AppendLine(2, "}");
             sb.AppendLine();
         }
@@ -807,7 +918,11 @@ namespace Trecs.SourceGen
     internal sealed record AutoSystemModel(
         string ClassName,
         bool IsStruct,
-        bool HasBurstCompile,
+        // The [BurstCompile] line of each entry point, or "": it runs in C#. Structs only.
+        string ExecuteBurst,
+        string OnReadyBurst,
+        string OnShutdownBurst,
+        bool HasUserBurstCompile,
         string Namespace,
         EquatableArray<ContainingTypeInfo> ContainingTypes,
         string HintFileName,

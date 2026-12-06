@@ -20,7 +20,7 @@ public partial class SpinnerSystem : ISystem
 }
 ```
 
-- Systems are `partial class` — the source generator fills in the rest. A `partial struct` runs [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
+- Systems are `partial class` — the source generator fills in the rest. A `partial struct` with `[RunInBurst]` runs [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
 - You construct systems yourself (`new SpinnerSystem(...)`) and register them with [`WorldBuilder`](world-setup.md#worldbuilder).
 - `World` is a source-generated property that returns the system's [`WorldAccessor`](../advanced/accessor-roles.md). It is *not* the `World` class itself.  Each system gets its own accessor with the right permissions for its phase.
 
@@ -78,7 +78,7 @@ A system has at most one method named `Execute`, which runs once per frame in th
 
 - **`[ForEachEntity]`** — source-generated iteration. The most common form.
 - **Plain `void Execute()`** — manual entry point where you write your own queries and loops. Required when a system has multiple `[ForEachEntity]` methods, so you can call them in order from Execute.
-- **`[WrapAsJob]` static method** — a `[ForEachEntity]` method that runs as a Burst-compiled parallel job. See [Jobs & Burst](../performance/jobs-and-burst.md).
+- **`[WrapAsJob]` static method** — a `[ForEachEntity]` method that runs as a parallel job, in Burst with `[RunInBurst]` on it or on the system. See [Jobs & Burst](../performance/jobs-and-burst.md).
 
 A system without `Execute` only orders other systems through `[ExecuteAfter]`/`[ExecuteBefore]`, or handles entity events and `OnReady`/`OnShutdown`. It is left out of the per-frame run, and enabling or pausing it does nothing.
 
@@ -318,6 +318,7 @@ new WorldBuilder()
 `[PassThroughArgument]` lets the caller pass values into a `[ForEachEntity]` method. The generated method takes one parameter per attributed argument:
 
 ```csharp
+[RunInBurst]
 public partial class ParticleBoundSystem : ISystem
 {
     readonly float _halfSize;

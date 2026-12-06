@@ -7,6 +7,8 @@
     <DevelopmentDependency>true</DevelopmentDependency>
     <IsRoslynComponent>true</IsRoslynComponent>
     <AssemblyName>Trecs.SourceGen</AssemblyName>
+    <!-- Keep equal to GeneratedCodeAttributes.Version. IDEs cache an analyzer by assembly version. -->
+    <Version>0.4.0</Version>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeSymbols>false</IncludeSymbols>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>

@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Concurrent;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Trecs.SourceGen.Performance;
 
@@ -34,6 +35,35 @@ namespace Trecs.SourceGen.Shared
                 static asm => LookupPrefix(asm) ?? NoPrefixSentinel
             );
             return cached == NoPrefixSentinel ? null : cached;
+        }
+
+        private static readonly ConcurrentDictionary<IAssemblySymbol, bool> _burstCache = new(
+            SymbolEqualityComparer.Default
+        );
+
+        /// <summary>BurstByDefault of the assembly. False when not set.</summary>
+        public static bool IsBurstByDefault(IAssemblySymbol? assembly) =>
+            assembly != null
+            && _burstCache.GetOrAdd(
+                assembly,
+                static asm =>
+                    FindSettings(asm)
+                        ?.NamedArguments.Any(a =>
+                            a.Key == "BurstByDefault" && a.Value.Value is true
+                        ) == true
+            );
+
+        private static AttributeData? FindSettings(IAssemblySymbol assembly)
+        {
+            foreach (var attr in assembly.GetAttributes())
+            {
+                if (attr.AttributeClass?.Name != TrecsAttributeNames.SourceGenSettings)
+                    continue;
+                var ns = attr.AttributeClass?.ContainingNamespace;
+                if (ns != null && PerformanceCache.GetDisplayString(ns) == TrecsNamespaces.Trecs)
+                    return attr;
+            }
+            return null;
         }
 
         private static string? LookupPrefix(IAssemblySymbol assembly)

@@ -5,6 +5,7 @@ using Unity.Collections;
 namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
 {
     [ExecuteAfter(typeof(IConsumingMeal))]
+    [RunInBurst]
     public partial class MovementSystem : IMovement, ISystem
     {
         public void Execute()

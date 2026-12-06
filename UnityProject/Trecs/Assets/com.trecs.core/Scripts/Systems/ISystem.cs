@@ -5,24 +5,25 @@ namespace Trecs
     /// <summary>
     /// Core interface implemented by all user systems. Source generation adds a
     /// <c>World</c> property and lifecycle wiring, and calls only the members below that the
-    /// system declares. A class runs in C#, with a <see cref="WorldAccessor"/>
-    /// as its World. A struct runs in Burst, with a <see cref="SystemWorld"/>. By default systems run in the
+    /// system declares. A class has a <see cref="WorldAccessor"/> as its World, a struct a
+    /// <see cref="SystemWorld"/>. <see cref="RunInBurstAttribute"/> on the system puts its static entity callbacks,
+    /// its <c>[WrapAsJob]</c> jobs and, in a struct, the three methods below in Burst. By default systems run in the
     /// <see cref="SystemPhase.Fixed"/> phase — apply <see cref="ExecuteInAttribute"/>
     /// to change the phase.
     /// </summary>
     public interface ISystem
     {
         /// <summary>
-        /// Runs once per frame in the system's update phase: in Burst for a struct, in C# for a class.
+        /// Runs once per frame in the system's update phase.
         /// A system without it only orders other systems or handles entity events, and enabling or
         /// pausing it does nothing.
         /// </summary>
         void Execute() { }
 
-        /// <summary>Runs in C# once the world is built, before the first tick.</summary>
+        /// <summary>Runs once the world is built, before the first tick.</summary>
         void OnReady() { }
 
-        /// <summary>Runs in C# when the world is disposed, in reverse order of <see cref="OnReady"/>.</summary>
+        /// <summary>Runs when the world is disposed, in reverse order of <see cref="OnReady"/>.</summary>
         void OnShutdown() { }
     }
 }
@@ -41,14 +42,14 @@ namespace Trecs.Internal
         void Shutdown();
     }
 
-    /// <summary>Source generation adds this to a struct system that has an <c>Execute</c>.</summary>
+    /// <summary>Source generation adds this to a struct system that runs its <c>Execute</c> in Burst.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public interface IExecuteInBurst
     {
         void ExecuteInBurst();
     }
 
-    /// <summary>Source generation adds this to a class system that has an <c>Execute</c>.</summary>
+    /// <summary>Source generation adds this to a system that has an <c>Execute</c> and runs it in C#.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public interface IExecuteInCSharp
     {

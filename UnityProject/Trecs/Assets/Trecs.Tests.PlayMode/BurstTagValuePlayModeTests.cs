@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Trecs.Internal;
+using Unity.Burst;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests.PlayMode
@@ -28,6 +29,7 @@ namespace Trecs.Tests.PlayMode
         BurstTagReadback BurstTagReadback;
     }
 
+    [RunInBurst]
     partial class BurstTagReaderSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(BurstTagMarker))]

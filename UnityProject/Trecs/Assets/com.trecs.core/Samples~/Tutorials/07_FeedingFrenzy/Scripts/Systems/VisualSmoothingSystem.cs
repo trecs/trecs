@@ -12,6 +12,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     /// SimPosition/SimRotation (written by fixed-update systems).
     /// </summary>
     [ExecuteIn(SystemPhase.Presentation)]
+    [RunInBurst]
     public partial class VisualSmoothingSystem : ISystem
     {
         const float ChaseSpeed = 15f;

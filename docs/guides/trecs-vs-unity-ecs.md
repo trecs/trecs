@@ -88,7 +88,7 @@ The chunk model's advantage is per-chunk metadata: change-filter version numbers
 | **Phase-aware time / frame counters** | Separate `Time.deltaTime` / `Time.fixedDeltaTime` properties; you pick the right one | `World.DeltaTime`, `World.Frame`, etc. resolve automatically to fixed or variable values based on the current phase |
 | **Construction** | Framework discovers and instantiates systems via reflection | User instantiates systems explicitly and registers them |
 | **System pause / disable** | Ad-hoc; no built-in mechanism | [`SetSystemPaused`](../advanced/pausing-and-disabling-systems.md) (deterministic, replay-stable) and `SetSystemEnabled(channel, ...)` (non-deterministic, multi-source) |
-| **Burst on the system itself** | Struct `ISystem` can be Burst-compiled wholesale | Systems are managed classes; Burst is opt-in per job via [`[WrapAsJob]`](../performance/jobs-and-burst.md) |
+| **Burst on the system itself** | Struct `ISystem` can be Burst-compiled wholesale | `[RunInBurst]` on a struct system runs its `Execute`, `OnReady` and `OnShutdown` in Burst; on any system, its `[WrapAsJob]` jobs and static entity callbacks. On a method, it chooses for that method |
 | **Fixed → variable timestep smoothing** | Not built-in | Built-in [interpolation](../advanced/interpolation.md) framework |
 
 ### Queries

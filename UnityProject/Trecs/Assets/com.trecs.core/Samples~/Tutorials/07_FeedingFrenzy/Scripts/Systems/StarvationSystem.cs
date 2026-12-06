@@ -13,6 +13,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     /// multiple partition groups (both Eating and NotEating fish), and
     /// entity removal via NativeWorldAccessor in a parallel job.
     /// </summary>
+    [RunInBurst]
     public partial class StarvationSystem : ISystem
     {
         readonly Settings _settings;

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Trecs.Samples.JobSystem
 {
+    [RunInBurst]
     public partial class ParticleBoundSystem : ISystem
     {
         readonly float _halfSize;

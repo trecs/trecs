@@ -26,6 +26,7 @@ namespace Trecs.SourceGen
         public const string OnAdded = "OnAddedAttribute";
         public const string OnRemoved = "OnRemovedAttribute";
         public const string SourceGenSettings = "TrecsSourceGenSettingsAttribute";
+        public const string RunInBurst = "RunInBurstAttribute";
     }
 
     internal static class TrecsNamespaces
@@ -42,7 +43,7 @@ namespace Trecs.SourceGen
     internal static class GeneratedCodeAttributes
     {
         public const string Tool = "Trecs.SourceGen";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
         public const string Line =
             "[global::System.CodeDom.Compiler.GeneratedCode(\""
             + Tool

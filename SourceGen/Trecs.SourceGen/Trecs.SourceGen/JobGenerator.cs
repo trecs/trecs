@@ -1696,7 +1696,8 @@ namespace Trecs.SourceGen
                     FromWorldFields: EquatableArray<FromWorldFieldEmitModel>.Empty,
                     FromSingleEntityFields: EquatableArray<FromSingleEntityFieldModel>.Empty,
                     AttributeCriteriaChain: string.Empty,
-                    HasBurstCompile: false,
+                    BurstAttribute: "",
+                    HasUserBurstCompile: false,
                     IsValid: false,
                     Diagnostics: diagnostics.ToEquatableArray()
                 );
@@ -1808,7 +1809,12 @@ namespace Trecs.SourceGen
                     fromEntityModels
                 ),
                 AttributeCriteriaChain: attributeChain,
-                HasBurstCompile: HasBurstCompile(symbol),
+                BurstAttribute: BurstChoice.Resolve(symbol),
+                HasUserBurstCompile: BurstChoice.Find(
+                    symbol,
+                    BurstChoice.BurstCompile,
+                    BurstChoice.BurstNamespace
+                ) != null,
                 IsValid: true,
                 Diagnostics: diagnostics.ToEquatableArray()
             );
@@ -1867,6 +1873,8 @@ namespace Trecs.SourceGen
             var structName = model.StructName;
             var jobInterface =
                 model.Kind == JobIterationKind.CustomNonIteration ? "IWorldJob" : "IWorldJobFor";
+            if (model.BurstAttribute.Length > 0 && !model.HasUserBurstCompile)
+                sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}partial struct {structName} : {jobInterface}");
             sb.AppendLine($"{ind}{{");
             indent++;
@@ -2634,8 +2642,8 @@ namespace Trecs.SourceGen
             string innerInd = ind + "    ";
             string bodyInd = innerInd + "    ";
 
-            if (model.HasBurstCompile)
-                sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
+            if (model.BurstAttribute.Length > 0)
+                sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
                 $"{ind}private struct {FromWorldEmitter.JobFieldPrefix}SparseShim : IWorldJobFor"
@@ -2651,22 +2659,6 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{bodyInd}Inner.Execute(Indices[i]);");
             sb.AppendLine($"{innerInd}}}");
             sb.AppendLine($"{ind}}}");
-        }
-
-        static bool HasBurstCompile(INamedTypeSymbol structSymbol)
-        {
-            foreach (var attr in structSymbol.GetAttributes())
-            {
-                var ac = attr.AttributeClass;
-                if (ac == null)
-                    continue;
-                if (ac.Name != "BurstCompileAttribute")
-                    continue;
-                var ns = ac.ContainingNamespace?.ToDisplayString();
-                if (ns == "Unity.Burst")
-                    return true;
-            }
-            return false;
         }
 
         // ─── Data classes (nested so they don't pollute the namespace) ───────────

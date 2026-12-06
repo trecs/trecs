@@ -6,6 +6,7 @@ using Unity.Mathematics;
 namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
 {
     [ExecuteAfter(typeof(ILookingForMeal))]
+    [RunInBurst]
     public partial class ConsumingMealSystem : IConsumingMeal, ISystem
     {
         public void Execute()

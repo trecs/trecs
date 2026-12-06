@@ -41,6 +41,7 @@ namespace Trecs
             TrecsDebugAssert.IsNotNull(debugName);
 
             System = system;
+            UsesSystemWorld = system.GetType().IsValueType;
             SystemDependencies = systemDependencies;
             Phase = phase;
             DebugName = debugName;
@@ -58,6 +59,9 @@ namespace Trecs
 
         public SystemPhase Phase { get; }
         public ISystem System { get; }
+
+        // A struct system: its World is a SystemWorld, in Burst and in C#.
+        internal bool UsesSystemWorld { get; }
         public ReadOnlyList<int> SystemDependencies { get; }
         public string DebugName { get; }
         internal TrecsProfilerMarker ExecuteMarker { get; }

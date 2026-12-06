@@ -700,6 +700,15 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
+        public static readonly DiagnosticDescriptor InvalidBurstAttribute = new(
+            id: "TRECS134",
+            title: "A Burst attribute on a system method that it cannot apply to",
+            messageFormat: "Method '{0}' {1}",
+            category: TrecsCategory,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true
+        );
+
         public static readonly DiagnosticDescriptor GlobalIndexParamMustBeInt = new(
             id: "TRECS117",
             title: "[GlobalIndex] parameter must be int",

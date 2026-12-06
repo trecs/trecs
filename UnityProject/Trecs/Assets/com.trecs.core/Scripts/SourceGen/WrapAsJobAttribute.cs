@@ -4,8 +4,8 @@ namespace Trecs
 {
     /// <summary>
     /// Marks a <c>static</c> <c>[ForEachEntity]</c> method on a system class for automatic
-    /// Burst-compiled parallel job generation. The source generator wraps the method as a
-    /// job: it emits a nested <c>[BurstCompile] partial struct</c> whose <c>Execute</c>
+    /// parallel job generation. The source generator wraps the method as a
+    /// job: it emits a nested <c>partial struct</c>, in Burst under <see cref="RunInBurstAttribute"/>, whose <c>Execute</c>
     /// calls the user's static method, plus a scheduling wrapper on the system class.
     /// <para>
     /// The method must be <c>static</c> so the C# compiler enforces that no instance state

@@ -238,7 +238,10 @@ namespace Trecs.SourceGen.Shared
         EquatableArray<FromWorldFieldEmitModel> FromWorldFields,
         EquatableArray<FromSingleEntityFieldModel> FromSingleEntityFields,
         string AttributeCriteriaChain,
-        bool HasBurstCompile,
+        // The [BurstCompile] line of the job, or "": it runs in C#.
+        string BurstAttribute,
+        // [BurstCompile] on the user's declaration, so the generated one must not repeat it.
+        bool HasUserBurstCompile,
         bool IsValid,
         EquatableArray<DiagnosticInfo> Diagnostics
     )

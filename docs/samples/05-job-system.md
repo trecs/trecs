@@ -48,6 +48,7 @@ public partial class Globals : ITemplate, IExtends<TrecsTemplates.Globals>
 Defines both a main-thread and a `[WrapAsJob]` version of the same logic, switching at runtime:
 
 ```csharp
+[RunInBurst]
 public partial class ParticleMoveSystem : ISystem
 {
     [ForEachEntity(typeof(SampleTags.Particle))]

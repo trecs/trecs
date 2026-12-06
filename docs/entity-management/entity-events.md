@@ -7,6 +7,7 @@ Entity events let a service react to structural changes — entities added, remo
 Put `[OnAdded]` or `[OnRemoved]` on a `[ForEachEntity]` method of a system. The method then runs once for each entity of the event that matches its criteria:
 
 ```csharp
+[RunInBurst]
 public partial class FishSystem : ISystem
 {
     [OnAdded]
@@ -26,7 +27,7 @@ public partial class FishSystem : ISystem
 }
 ```
 
-A **static** method runs in Burst. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `NativeWorldAccessor`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
+A **static** method runs in Burst with `[RunInBurst]` on it or on the system, else in C#. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `NativeWorldAccessor`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
 
 An **instance** method runs in C#, with access to the fields of the system.
 

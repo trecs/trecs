@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Trecs.Internal;
+using Unity.Burst;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests.PlayMode
@@ -16,6 +17,7 @@ namespace Trecs.Tests.PlayMode
         StructSystemValue StructSystemValue;
     }
 
+    [RunInBurst]
     partial struct AddingStructSystem : ISystem
     {
         partial struct AddJob

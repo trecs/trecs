@@ -116,6 +116,7 @@ public class AutoSystemGeneratorTests
                 public struct CValue : Trecs.IEntityComponent { }
                 public struct SomeTag : Trecs.ITag { }
 
+                [Trecs.RunInBurst]
                 public partial struct ManagedSystem : Trecs.ISystem
                 {
                     public string Name;
@@ -176,5 +177,181 @@ public class AutoSystemGeneratorTests
             Generated("WithoutHooks"),
             Does.Not.Contain("OnReady();").And.Not.Contain("OnShutdown();")
         );
+    }
+
+    static GeneratorRun RunSystemAndJobGenerators(string source) =>
+        GeneratorTestHarness.Run(
+            new Microsoft.CodeAnalysis.IIncrementalGenerator[]
+            {
+                new AutoSystemGenerator(),
+                new AutoJobGenerator(),
+                new JobGenerator(),
+                new EntityComponentGenerator(),
+            },
+            source
+        );
+
+    static string Generated(GeneratorRun run, string type, string part) =>
+        string.Concat(
+            run.GeneratedTrees.Select(t => t.ToString())
+                .Where(t => t.Contains($"struct {type}") && t.Contains(part))
+        );
+
+    [Test]
+    public void RunInBurst_OnTheSystem_PutsItsEntriesInBurst_AndAMethodOverridesIt()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                public struct PlayerTag : Trecs.ITag { }
+
+                [Trecs.RunInBurst(FloatMode = Unity.Burst.FloatMode.Deterministic)]
+                public partial struct InBurst : Trecs.ISystem
+                {
+                    public void Execute() { }
+                    public void OnReady() { }
+
+                    [Trecs.RunInBurst(false)]
+                    public void OnShutdown() { }
+
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    [Trecs.WrapAsJob]
+                    static void Move(ref CPos pos) => pos.X += 1;
+                }
+
+                [Unity.Burst.BurstCompile]
+                public partial struct WithBurstCompile : Trecs.ISystem
+                {
+                    public void Execute() { }
+                }
+
+                public partial struct InCSharp : Trecs.ISystem
+                {
+                    public string Name;
+
+                    public void Execute() { }
+
+                    [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
+                    [Trecs.WrapAsJob]
+                    static void Move(ref CPos pos) => pos.X += 1;
+                }
+            }
+            """;
+
+        var run = RunSystemAndJobGenerators(source);
+
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        const string deterministic = "BurstCompile(FloatMode = (global::Unity.Burst.FloatMode)2)";
+        var inBurst = Generated(run, "InBurst", "ISystemInternal");
+        Assert.That(inBurst, Does.Contain("IExecuteInBurst").And.Contain("OnReadyInBurst();"));
+        Assert.That(inBurst, Does.Contain("OnShutdown();").And.Not.Contain("OnShutdownInBurst"));
+        Assert.That(inBurst, Does.Contain(deterministic));
+        Assert.That(Generated(run, "InBurst", "_Move_AutoJob"), Does.Contain(deterministic));
+        Assert.That(
+            Generated(run, "WithBurstCompile", "ISystemInternal"),
+            Does.Contain("IExecuteInBurst")
+        );
+        var inCSharp = Generated(run, "InCSharp", "ISystemInternal");
+        Assert.That(inCSharp, Does.Contain("IExecuteInCSharp").And.Not.Contain("BurstCompile"));
+        Assert.That(Generated(run, "InCSharp", "_Move_AutoJob"), Does.Not.Contain("BurstCompile"));
+    }
+
+    [Test]
+    public void BurstByDefault_PutsSystemsAndJobsInBurst_UnlessTheySayFalse()
+    {
+        const string source = """
+            [assembly: Trecs.TrecsSourceGenSettings(BurstByDefault = true)]
+
+            namespace Sample
+            {
+                public partial struct CPos : Trecs.IEntityComponent { public float X; }
+
+                public partial struct Auto : Trecs.ISystem
+                {
+                    public void Execute() { }
+                }
+
+                [Trecs.RunInBurst(false)]
+                public partial struct OptedOut : Trecs.ISystem
+                {
+                    public string Name;
+                    public void Execute() { }
+                }
+
+                public partial struct AutoJob
+                {
+                    [Trecs.ForEachEntity(MatchByComponents = true)]
+                    public void Execute(ref CPos pos) => pos.X += 1;
+                }
+
+                [Trecs.RunInBurst(false)]
+                public partial struct OptedOutJob
+                {
+                    [Trecs.ForEachEntity(MatchByComponents = true)]
+                    public void Execute(ref CPos pos) => pos.X += 1;
+                }
+
+                [Unity.Burst.BurstCompile]
+                public partial struct OwnAttributeJob
+                {
+                    [Trecs.ForEachEntity(MatchByComponents = true)]
+                    public void Execute(ref CPos pos) => pos.X += 1;
+                }
+            }
+            """;
+
+        var run = RunSystemAndJobGenerators(source);
+
+        // A repeated [BurstCompile] on OwnAttributeJob would be a compile error.
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(Generated(run, "Auto", "ISystemInternal"), Does.Contain("IExecuteInBurst"));
+        Assert.That(
+            Generated(run, "OptedOut", "ISystemInternal"),
+            Does.Contain("IExecuteInCSharp")
+        );
+        Assert.That(
+            Generated(run, "AutoJob", "IWorldJobFor"),
+            Does.Contain("[Unity.Burst.BurstCompile]")
+        );
+        Assert.That(
+            Generated(run, "OptedOutJob", "IWorldJobFor"),
+            Does.Not.Contain("BurstCompile")
+        );
+    }
+
+    [Test]
+    public void BurstAttribute_WhereItCannotApply_EmitsTrecs134()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial class ClassSystem : Trecs.ISystem
+                {
+                    [Trecs.RunInBurst]
+                    public void Execute() { }
+                }
+
+                public partial struct MethodBurstCompile : Trecs.ISystem
+                {
+                    [Unity.Burst.BurstCompile]
+                    public void Execute() { }
+                }
+
+                public partial struct HelperInBurst : Trecs.ISystem
+                {
+                    public void Execute() { }
+
+                    [Trecs.RunInBurst]
+                    void Helper() { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(new AutoSystemGenerator(), source);
+
+        Assert.That(run.GenErrors.Count(d => d.Id == "TRECS134"), Is.EqualTo(3), run.Format());
     }
 }

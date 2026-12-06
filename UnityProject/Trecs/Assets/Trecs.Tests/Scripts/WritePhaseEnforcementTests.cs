@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using Trecs.Internal;
+using Unity.Burst;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -165,6 +166,7 @@ namespace Trecs.Tests
     /// <c>AssertCanWriteComponent</c> for the legal case so the positive
     /// control matches the negative-case tests below.
     /// </summary>
+    [RunInBurst]
     partial class FixedWrapAsJobSimWriter : ISystem
     {
         [ForEachEntity(Tag = typeof(WritePhaseSetTag))]
@@ -187,6 +189,7 @@ namespace Trecs.Tests
     /// the same <c>AssertCanWriteComponent</c> as the main-thread path —
     /// this confirms the rule fires there too.
     /// </summary>
+    [RunInBurst]
     partial class FixedWrapAsJobRenderWriter : ISystem
     {
         [ForEachEntity(Tag = typeof(WritePhaseSetTag))]
@@ -209,6 +212,7 @@ namespace Trecs.Tests
     /// <c>AssertCanWriteComponent</c> as the main-thread path, so the IsInput
     /// guard must fire here too — at scheduling time, before the job runs.
     /// </summary>
+    [RunInBurst]
     partial class FixedWrapAsJobInputCompWriter : ISystem
     {
         [ForEachEntity(Tag = typeof(WritePhaseSetTag))]
@@ -231,6 +235,7 @@ namespace Trecs.Tests
     /// <c>AssertCanReadComponent</c>, mirroring the
     /// <c>FixedRenderReader</c> negative case for the main-thread path.
     /// </summary>
+    [RunInBurst]
     partial class FixedWrapAsJobRenderReader : ISystem
     {
         [ForEachEntity(Tag = typeof(WritePhaseSetTag))]

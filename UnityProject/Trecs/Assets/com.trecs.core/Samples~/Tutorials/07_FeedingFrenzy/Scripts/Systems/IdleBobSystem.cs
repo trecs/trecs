@@ -11,6 +11,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     ///
     /// Writes to SimPosition. The VisualSmoothingSystem chases it.
     /// </summary>
+    [RunInBurst]
     public partial class IdleBobSystem : ISystem
     {
         const float GoldenRatio = 1.61803f;

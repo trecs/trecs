@@ -1,3 +1,5 @@
+using Unity.Burst;
+
 namespace Trecs.Samples.FeedingFrenzy101
 {
     /// <summary>
@@ -10,6 +12,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     /// Writes to SimPosition (simulation position). The VisualSmoothingSystem
     /// smoothly chases Position toward SimPosition for rendering.
     /// </summary>
+    [RunInBurst]
     public partial class MovementSystem : ISystem
     {
         [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]

@@ -3,6 +3,7 @@ using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
 {
+    [RunInBurst]
     partial struct CountingStructSystem : ISystem
     {
         // Between ticks only a copy of the system lives on.
@@ -45,6 +46,7 @@ namespace Trecs.Tests
 
     partial struct TestNotInTemplate : IEntityComponent { }
 
+    [RunInBurst]
     partial struct FailingStructSystem : ISystem
     {
         public void Execute() => _ = World.GlobalComponent<TestNotInTemplate>().Read;

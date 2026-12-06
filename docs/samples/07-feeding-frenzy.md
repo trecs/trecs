@@ -145,6 +145,7 @@ Each visual frame, lerps `Position`/`Rotation` toward `SimPosition`/`SimRotation
 
 ```csharp
 [ExecuteIn(SystemPhase.Presentation)]
+[RunInBurst]
 public partial class VisualSmoothingSystem : ISystem
 {
     [ForEachEntity(typeof(FrenzyTags.Fish))]

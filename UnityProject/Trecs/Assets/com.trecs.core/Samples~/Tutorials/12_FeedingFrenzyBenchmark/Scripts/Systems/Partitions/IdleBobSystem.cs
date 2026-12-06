@@ -6,6 +6,7 @@ using Unity.Mathematics;
 namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
 {
     [ExecuteAfter(typeof(IConsumingMeal))]
+    [RunInBurst]
     public partial class IdleBobSystem : IIdleBob, ISystem
     {
         const float GoldenRatio = 1.61803f;

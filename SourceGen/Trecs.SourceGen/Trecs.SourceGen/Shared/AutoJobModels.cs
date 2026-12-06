@@ -95,6 +95,8 @@ namespace Trecs.SourceGen.Shared
     internal readonly record struct AutoJobModel(
         string ClassName,
         bool IsInStruct,
+        // The [BurstCompile] line of the job or callback, or "": it runs in C#.
+        string BurstAttribute,
         string Namespace,
         EquatableArray<ContainingTypeInfo> ContainingTypes,
         string HintFileName,

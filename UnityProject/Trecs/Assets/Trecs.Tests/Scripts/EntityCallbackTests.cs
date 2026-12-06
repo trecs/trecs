@@ -4,6 +4,7 @@ using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
 {
+    [RunInBurst]
     partial class CallbackCountingSystem : ISystem
     {
         public int Added;

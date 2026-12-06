@@ -5,6 +5,7 @@ using Unity.Collections;
 namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
 {
     [ExecuteAfter(typeof(IConsumingMeal))]
+    [RunInBurst]
     public partial class MovementSystem : IMovement, ISystem
     {
         partial struct Fish : IAspect, IRead<Velocity>, IWrite<Position> { }

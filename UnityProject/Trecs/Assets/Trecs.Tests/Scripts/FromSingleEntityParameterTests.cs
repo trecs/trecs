@@ -282,6 +282,7 @@ namespace Trecs.Tests
     // a hidden NativeFactory + EntityIndex pair on the generated job; Execute(int)
     // materializes the aspect via factory.Create(index) before calling the user
     // method. Reuses the SETestBView aspect declared at the top of this file.
+    [RunInBurst]
     partial class FromSingleEntityWrapAsJobAspectSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QId1))]
@@ -301,6 +302,7 @@ namespace Trecs.Tests
     }
 
     // ─── 7. [WrapAsJob] with [FromSingleEntity] component parameter (read) ───────
+    [RunInBurst]
     partial class FromSingleEntityWrapAsJobComponentSystem : ISystem
     {
         [ForEachEntity(Tag = typeof(QId1))]

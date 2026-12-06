@@ -1,3 +1,5 @@
+using Unity.Burst;
+
 namespace Trecs.Samples.JobSystem
 {
     /// <summary>
@@ -5,6 +7,7 @@ namespace Trecs.Samples.JobSystem
     /// The job version must be static and use NativeWorldAccessor instead of World.
     /// The source generator creates the Burst-compiled job struct automatically.
     /// </summary>
+    [RunInBurst]
     public partial class ParticleMoveSystem : ISystem
     {
         [ForEachEntity(typeof(SampleTags.Particle))]

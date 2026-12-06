@@ -2,11 +2,27 @@
 
 Trecs integrates with [Unity's job system and Burst compiler](https://docs.unity3d.com/Packages/com.unity.burst@latest) for parallel, high-performance entity processing. You can write job structs by hand — Trecs's source generator handles the scheduling boilerplate (`ScheduleParallel`, [dependency tracking](dependency-tracking.md), field auto-wiring). For the simplest cases, the generator emits the entire job struct from a single annotated method.
 
-## `[WrapAsJob]` — the simplest approach
+Burst is opt-in, as in Unity. A hand-written job runs in Burst when its struct has `[BurstCompile]`. For the code that Trecs generates an entry point for, use `[RunInBurst]`:
 
-Mark a `static` `[ForEachEntity]` method with `[WrapAsJob]` and Trecs generates a Burst-compiled parallel job for you:
+- On a system, it puts in Burst the generated jobs, the static entity callbacks and, in a struct, `Execute`, `OnReady` and `OnShutdown`. On a Trecs job struct, it puts the job in Burst.
+- On one of these methods, it overrides the system. `[RunInBurst(false)]` keeps the method in C#.
+- It takes the options of `[BurstCompile]`, such as `FloatMode`. Trecs writes `[BurstCompile]` with them where Burst needs it.
+- Do not put `[BurstCompile]` on the methods of a system (TRECS134). Burst compiles a static `[BurstCompile]` method as a direct call, and a direct call refuses components by value and `in NativeWorldAccessor`. `[BurstCompile]` on the system type works as `[RunInBurst]` does.
+
+An assembly can put all of this in Burst by default:
 
 ```csharp
+[assembly: TrecsSourceGenSettings(BurstByDefault = true)]
+```
+
+Then the code runs in C# only where it says `[RunInBurst(false)]`. A Trecs job struct that already has `[BurstCompile]` keeps it.
+
+## `[WrapAsJob]` — the simplest approach
+
+Mark a `static` `[ForEachEntity]` method with `[WrapAsJob]` and Trecs generates a parallel job for you. `[RunInBurst]` on the system puts it in Burst:
+
+```csharp
+[RunInBurst]
 public partial class ParticleMoveSystem : ISystem
 {
     [ForEachEntity(typeof(SampleTags.Particle))]
@@ -23,7 +39,7 @@ public partial class ParticleMoveSystem : ISystem
 
 Two requirements:
 
-- **`static`** — the generated Burst job calls your method directly, with no system instance, so it must be `static`.
+- **`static`** — the generated job calls your method directly, with no system instance, so it must be `static`.
 - **Use `NativeWorldAccessor`, not `WorldAccessor`** for any world-level operations (`DeltaTime`, structural changes, set ops) inside the body.
 
 Trecs schedules the job instead of calling your `Execute()` method directly.
@@ -78,9 +94,10 @@ new MoveJob { DeltaTime = World.DeltaTime }.Run(World);
 
 ## Systems in Burst
 
-A system that is a `partial struct` runs its `Execute` in Burst. This suits a system that schedules jobs:
+A system that is a `partial struct` with `[RunInBurst]` runs its `Execute`, `OnReady` and `OnShutdown` in Burst. This suits a system that schedules jobs:
 
 ```csharp
+[RunInBurst]
 public partial struct ParticleJobSystem : ISystem
 {
     readonly float _speed;
@@ -94,8 +111,8 @@ public partial struct ParticleJobSystem : ISystem
 }
 ```
 
-- Its fields must be unmanaged, and it cannot be nested or generic (TRECS133).
-- `World` is a `SystemWorld`. It schedules jobs, iterates queries, gives the time, and reads and writes components. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: `OnReady` and `OnShutdown` run in C#.
+- When one of these runs in Burst, its fields must be unmanaged. It cannot be nested or generic (TRECS133). In C#, it runs with the same `SystemWorld`.
+- `World` is a `SystemWorld`. It schedules jobs, iterates queries, gives the time, reads and writes components, and allocates heap collections. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: put `[RunInBurst(false)]` on a method that needs it.
 - Its `[ForEachEntity]` methods are `static`: a `[WrapAsJob]` method, or an [entity callback](../entity-management/entity-events.md). A `[WrapAsJob]` method in a struct cannot iterate a set or take a set or a `[FromSingleEntity]` aspect (TRECS133). For those, write a job and `Run` or schedule it.
 - The world keeps the system that you register as a copy. Other systems cannot read its state: share that through a container or a component.
 - In the editor, an exception in Burst code reaches C#. In a build, it ends the program.

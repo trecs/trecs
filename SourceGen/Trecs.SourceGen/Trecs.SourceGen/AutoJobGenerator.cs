@@ -1262,6 +1262,7 @@ namespace Trecs.SourceGen
                 return new AutoJobModel(
                     ClassName: className,
                     IsInStruct: classSymbol.IsValueType,
+                    BurstAttribute: BurstChoice.Resolve(methodSymbol),
                     Namespace: ns,
                     ContainingTypes: containingTypes,
                     HintFileName: hintFileName,
@@ -1413,6 +1414,7 @@ namespace Trecs.SourceGen
             return new AutoJobModel(
                 ClassName: className,
                 IsInStruct: classSymbol.IsValueType,
+                BurstAttribute: BurstChoice.Resolve(methodSymbol),
                 Namespace: ns,
                 ContainingTypes: containingTypes,
                 HintFileName: hintFileName,
@@ -1593,7 +1595,8 @@ namespace Trecs.SourceGen
                 : model.IsPlanned ? "IJobParallelForBatch, IWorldJobFor"
                 : "IJobParallelForBatch";
 
-            sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
+            if (model.BurstAttribute.Length > 0)
+                sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine($"{ind}private partial struct {jobStructName} : {jobInterface}");
             sb.AppendLine($"{ind}{{");
@@ -1740,7 +1743,8 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine();
-            sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
+            if (model.BurstAttribute.Length > 0)
+                sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine(
                 $"{ind}public static void Run(in JobData data, int start, int end) => data.As<{structName}>().Execute(start, end - start);"
             );
@@ -2492,7 +2496,8 @@ namespace Trecs.SourceGen
             string innerInd = ind + "    ";
             string bodyInd = innerInd + "    ";
 
-            sb.AppendLine($"{ind}[Unity.Burst.BurstCompile]");
+            if (model.BurstAttribute.Length > 0)
+                sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine($"{ind}private struct {shimName} : IJobParallelForBatch");
             sb.AppendLine($"{ind}{{");

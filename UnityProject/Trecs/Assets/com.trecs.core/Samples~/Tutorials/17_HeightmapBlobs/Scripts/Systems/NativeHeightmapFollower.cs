@@ -1,4 +1,5 @@
 using Trecs.Internal;
+using Unity.Burst;
 using Unity.Mathematics;
 
 namespace Trecs.Samples.HeightmapBlobs
@@ -17,6 +18,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// struct that fans out across the worker pool.
     /// </summary>
     [ExecuteAfter(typeof(CharacterMover))]
+    [RunInBurst]
     public partial class NativeHeightmapFollower : ISystem
     {
         [ForEachEntity(typeof(SampleTags.Character), typeof(SampleTags.NativeFollower))]
