@@ -192,6 +192,9 @@ namespace Trecs
             return new TrecsList<T>(handle);
         }
 
+        public static TrecsList<T> Alloc<T>(SystemWorld world, int initialCapacity = 0)
+            where T : unmanaged => Alloc<T>(world.ToNative(), initialCapacity);
+
         static int GetBlockSize<T>(int capacity)
             where T : unmanaged
         {
@@ -254,6 +257,8 @@ namespace Trecs
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }
+
+        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
@@ -381,6 +386,12 @@ namespace Trecs
             in NativeWorldAccessor nativeWorld
         )
             where T : unmanaged => list.Write(in nativeWorld);
+
+        public static NativeTrecsListWrite<T> Write<T>(
+            this ref TrecsList<T> list,
+            SystemWorld world
+        )
+            where T : unmanaged => list.Write(world.ToNative());
 
         public static NativeTrecsListWrite<T> Write<T>(
             this ref TrecsList<T> list,

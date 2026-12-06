@@ -66,6 +66,28 @@ namespace Trecs
             return new TrecsArray<T>(handle, length);
         }
 
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public static unsafe TrecsArray<T> Alloc<T>(in NativeWorldAccessor world, int length)
+            where T : unmanaged
+        {
+            TrecsDebugAssert.That(length >= 0, "length must be non-negative");
+            if (length == 0)
+            {
+                return new TrecsArray<T>(default, 0);
+            }
+
+            var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
+                ByteSizeOrThrow(length, UnsafeUtility.SizeOf<T>()),
+                UnsafeUtility.AlignOf<T>(),
+                TypeId<TrecsArray<T>>.Value.Value,
+                out _
+            );
+            return new TrecsArray<T>(handle, length);
+        }
+
+        public static TrecsArray<T> Alloc<T>(SystemWorld world, int length)
+            where T : unmanaged => Alloc<T>(world.ToNative(), length);
+
         // Computes the byte size for `length` elements of `elementSize` bytes each
         // and asserts it fits in `int` (the chunk store's allocation size type)
         // before returning. Mirrors TrecsList.ByteSizeOrThrow.
@@ -194,6 +216,20 @@ namespace Trecs
 
         public readonly TrecsArrayRead<T> Read(SystemWorld world) => Read(world.ToNative());
 
+        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
+        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        {
+            if (Handle.IsNull)
+            {
+                return;
+            }
+            var resolver = world.ChunkStoreResolver;
+            ResolveData(in resolver, out _, out _, out _);
+            resolver.MutableHeap.Free(Handle);
+        }
+
+        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
+
         /// <summary>
         /// Burst-compatible read view. Pass a resolver obtained via
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or
@@ -316,6 +352,9 @@ namespace Trecs
             in NativeWorldAccessor nativeWorld
         )
             where T : unmanaged => array.Write(in nativeWorld);
+
+        public static TrecsArrayWrite<T> Write<T>(this ref TrecsArray<T> array, SystemWorld world)
+            where T : unmanaged => array.Write(world.ToNative());
 
         /// <summary>
         /// Pass a resolver obtained via <see cref="WorldAccessor.NativeHeapResolver"/>

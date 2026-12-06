@@ -383,6 +383,13 @@ namespace Trecs
             return new TrecsDictionary<TKey, TValue>(handle);
         }
 
+        public static TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
+            SystemWorld world,
+            int initialCapacity = 0
+        )
+            where TKey : unmanaged, IEquatable<TKey>
+            where TValue : unmanaged => Alloc<TKey, TValue>(world.ToNative(), initialCapacity);
+
         static int GetBlockSize<TKey, TValue>(int capacity)
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
@@ -446,6 +453,8 @@ namespace Trecs
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }
+
+        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
@@ -582,6 +591,13 @@ namespace Trecs
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged => dict.Write(in nativeWorld);
+
+        public static NativeTrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
+            this ref TrecsDictionary<TKey, TValue> dict,
+            SystemWorld world
+        )
+            where TKey : unmanaged, IEquatable<TKey>
+            where TValue : unmanaged => dict.Write(world.ToNative());
 
         public static NativeTrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,

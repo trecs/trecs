@@ -170,6 +170,8 @@ accessor.TrackExternalJob(handle)
     .Reads<Velocity>(TagSet<GameTags.Player>.Value);
 ```
 
+A struct system's `SystemWorld` declares global components only: `World.TrackExternalJob(handle).WritesGlobal<NavMesh>()`.
+
 To force-complete tracked jobs before main-thread access:
 
 ```csharp

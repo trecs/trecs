@@ -60,9 +60,35 @@ namespace Trecs
         public SystemComponent<T> Component<T>(EntityHandle entity)
             where T : unmanaged, IEntityComponent => Component<T>(entity.ToIndex(ToNative()));
 
-        /// <summary>The job completes at the next phase boundary, like one that Trecs scheduled.</summary>
-        public void TrackExternalJob(JobHandle handle) =>
-            _data->Tracker.Track(new PendingJob { Handle = handle });
+        /// <summary>
+        /// The job completes at the next phase boundary, like one that Trecs scheduled. Declare
+        /// what it reads and writes on the result, so later access waits for it.
+        /// </summary>
+        public SystemJobTracker TrackExternalJob(JobHandle handle)
+        {
+            var job = new PendingJob { Handle = handle };
+            _data->Tracker.Track(job);
+            return new SystemJobTracker(this, job);
+        }
+
+        internal void TrackGlobal<T>(in PendingJob job, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            int column = _data->GetAccessColumn(Index, GroupIndex.Null, TypeId<T>.Value, isWrite);
+            ThrowIfFailed();
+            TrecsAssert.That(
+                column != ComponentTable.NoColumn,
+                "The globals lack the component, or this system may not use it"
+            );
+            if (isWrite)
+            {
+                _data->Tracker.TrackWrite(job, column);
+            }
+            else
+            {
+                _data->Tracker.TrackRead(job, column);
+            }
+        }
 
         /// <summary>For source-generated code, after Burst code returns to C#.</summary>
         [BurstDiscard]
@@ -73,6 +99,37 @@ namespace Trecs
             {
                 _data->Calls.ThrowFailure();
             }
+        }
+    }
+
+    /// <summary>
+    /// What <see cref="SystemWorld.TrackExternalJob"/> returns: declares the components of the
+    /// job, as <see cref="ExternalJobTracker"/> does.
+    /// </summary>
+    // ponytail: globals only, add tag and group overloads when a struct system needs them.
+    public readonly struct SystemJobTracker
+    {
+        readonly SystemWorld _world;
+        readonly PendingJob _job;
+
+        internal SystemJobTracker(SystemWorld world, PendingJob job)
+        {
+            _world = world;
+            _job = job;
+        }
+
+        public SystemJobTracker ReadsGlobal<T>()
+            where T : unmanaged, IEntityComponent
+        {
+            _world.TrackGlobal<T>(_job, isWrite: false);
+            return this;
+        }
+
+        public SystemJobTracker WritesGlobal<T>()
+            where T : unmanaged, IEntityComponent
+        {
+            _world.TrackGlobal<T>(_job, isWrite: true);
+            return this;
         }
     }
 

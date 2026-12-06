@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Systems in Burst.** A system that is a `partial struct` runs its `Execute` in Burst, with a `SystemWorld` as its `World`: it schedules jobs, counts queries, and reads and writes components of the global entity. TRECS133 rejects what only a class supports. A class works as before.
 - **`Run` on jobs.** Takes the arguments of the schedule call, and does the job at once on the main thread, in Burst.
 - **Dynamic collections in callbacks.** `TrecsList` and `TrecsDictionary` allocate, dispose, read and write with a `NativeWorldAccessor` in an entity callback.
+- **Dynamic collections and external jobs in struct systems.** `TrecsList`, `TrecsDictionary` and `TrecsArray` allocate, write and dispose with a `SystemWorld`. `SystemWorld.TrackExternalJob` returns a `SystemJobTracker`, which declares the global components the job reads and writes with `ReadsGlobal<T>` and `WritesGlobal<T>`.
 - **Indirect iteration counts on every custom job.** Each custom parallel job has the `ScheduleParallel` overloads that take the count as a `NativeList` length or an `int*`.
 
 ### Changed
