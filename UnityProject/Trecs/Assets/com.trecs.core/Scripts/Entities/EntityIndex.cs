@@ -234,5 +234,24 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryComponent<T>(WorldAccessor world, out ComponentAccessor<T> componentRef)
             where T : unmanaged, IEntityComponent => world.TryComponent(this, out componentRef);
+
+        /// <inheritdoc cref="Remove(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Remove(SystemWorld world) => world.ToNative().RemoveEntity(this);
+
+        /// <inheritdoc cref="SetTag{T}(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void SetTag<T>(SystemWorld world)
+            where T : struct, ITag => world.ToNative().SetTag<T>(this);
+
+        /// <inheritdoc cref="UnsetTag{T}(WorldAccessor)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void UnsetTag<T>(SystemWorld world)
+            where T : struct, ITag => world.ToNative().UnsetTag<T>(this);
+
+        /// <inheritdoc cref="TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool TryComponent<T>(SystemWorld world, out SystemComponent<T> component)
+            where T : unmanaged, IEntityComponent => world.TryComponent(this, out component);
     }
 }

@@ -272,10 +272,7 @@ namespace Trecs.Internal
             if (!AccessColumns.TryGetValue(key, out int column))
             {
                 column = Calls.FindColumn(key);
-                if (column != ComponentTable.NoColumn)
-                {
-                    AccessColumns.Add(key, column);
-                }
+                AccessColumns.Add(key, column);
             }
 
             return column;

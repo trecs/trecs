@@ -65,6 +65,34 @@ namespace Trecs
         public SystemComponent<T> Component<T>(EntityHandle entity)
             where T : unmanaged, IEntityComponent => Component<T>(entity.ToIndex(ToNative()));
 
+        /// <inheritdoc cref="EntityIndex.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
+        public bool TryComponent<T>(EntityIndex entity, out SystemComponent<T> component)
+            where T : unmanaged, IEntityComponent
+        {
+            component = Component<T>(entity);
+            int column = _data->GetAccessColumn(
+                Index,
+                entity.GroupIndex,
+                TypeId<T>.Value,
+                isWrite: false
+            );
+            ThrowIfFailed();
+            return column != ComponentTable.NoColumn;
+        }
+
+        /// <inheritdoc cref="EntityHandle.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
+        public bool TryComponent<T>(EntityHandle entity, out SystemComponent<T> component)
+            where T : unmanaged, IEntityComponent
+        {
+            if (!entity.TryToIndex(ToNative(), out var index))
+            {
+                component = default;
+                return false;
+            }
+
+            return TryComponent(index, out component);
+        }
+
         /// <summary>
         /// The job completes at the next phase boundary, like one that Trecs scheduled. Declare
         /// what it reads and writes on the result, so later access waits for it.

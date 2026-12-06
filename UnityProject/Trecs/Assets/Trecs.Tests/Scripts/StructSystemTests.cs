@@ -44,6 +44,29 @@ namespace Trecs.Tests
         }
     }
 
+    [RunInBurst]
+    partial struct EntityOpsStructSystem : ISystem
+    {
+        public void Execute()
+        {
+            int sum = 0;
+            int lacking = 0;
+            foreach (var entity in World.Query().WithTags<TestAlpha>().Handles())
+            {
+                if (!entity.Exists(World) || !entity.TryComponent<TestInt>(World, out var value))
+                    continue;
+
+                sum += value.Read.Value;
+                if (value.Read.Value == 2)
+                    entity.Remove(World);
+                if (!entity.TryComponent<TestGlobalInt>(World, out _))
+                    lacking++;
+            }
+
+            World.GlobalComponent<TestGlobalInt>().Write.Value = sum * 100 + lacking;
+        }
+    }
+
     partial struct TestNotInTemplate : IEntityComponent { }
 
     [RunInBurst]
@@ -82,6 +105,24 @@ namespace Trecs.Tests
             using var env = CreateEnvironment(new FailingStructSystem());
 
             NAssert.Throws<TrecsException>(() => env.StepFixedFrames(1));
+        }
+
+        [Test]
+        public void EntityOps_InBurst_ReadOtherEntities_AndRemove()
+        {
+            using var env = CreateEnvironment(new EntityOpsStructSystem());
+            for (int i = 1; i <= 3; i++)
+            {
+                env.Accessor.AddEntity(TestTags.Alpha)
+                    .Set(new TestInt { Value = i })
+                    .AssertComplete();
+            }
+            env.Accessor.Submit();
+
+            env.StepFixedFrames(1);
+
+            NAssert.AreEqual(603, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
+            NAssert.AreEqual(2, env.Accessor.CountEntitiesWithTags<TestAlpha>());
         }
 
         static TestEnvironment CreateEnvironment(ISystem system) =>

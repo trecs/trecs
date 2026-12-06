@@ -1333,6 +1333,7 @@ namespace Trecs
 
         // The role rules hold for the life of the accessor, so the caller keeps the column.
         /// <param name="group">Null: the global entity's group.</param>
+        /// <returns>NoColumn: the group lacks the component.</returns>
         internal int GetAccessColumn(GroupIndex group, TypeId component, bool isWrite)
         {
             TrecsAssert.That(
@@ -1342,6 +1343,12 @@ namespace Trecs
             if (group.IsNull)
             {
                 group = _worldInfo.GlobalGroup;
+            }
+
+            int column = JobScheduler.Data.Table.Find(ComponentTypeIndex.Of(component), group);
+            if (column == ComponentTable.NoColumn)
+            {
+                return column;
             }
 
             var slot = _world.ComponentSlots.Get(component, group);
@@ -1354,13 +1361,6 @@ namespace Trecs
                 AssertCanReadComponent(slot, type);
             }
 
-            int column = JobScheduler.Data.Table.Find(ComponentTypeIndex.Of(component), group);
-            TrecsAssert.That(
-                column != ComponentTable.NoColumn,
-                "Group {0} has no component {1}",
-                group,
-                type
-            );
             return column;
         }
 
