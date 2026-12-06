@@ -379,7 +379,7 @@ namespace Trecs.Tests
             // the standalone Globals template that this test fixture builds.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.AddInput(idx, new WritePhaseInputComp { Value = 7 });
+                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 7 });
                 return;
             }
         }
@@ -497,7 +497,7 @@ namespace Trecs.Tests
             // entity-resolution path so we don't need a particular target.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.RemoveEntity(idx);
+                World.Accessor.RemoveEntity(idx);
                 return;
             }
         }
@@ -512,7 +512,7 @@ namespace Trecs.Tests
             {
                 // Target tag is irrelevant — AssertCanMakeStructuralChanges
                 // throws before the dim is resolved.
-                World.SetTag<WritePhaseSetTag>(idx);
+                World.Accessor.SetTag<WritePhaseSetTag>(idx);
                 return;
             }
         }
@@ -551,7 +551,7 @@ namespace Trecs.Tests
             // rather than GlobalEntityHandle.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.AddInput(idx, new WritePhaseInputComp { Value = 1 });
+                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 1 });
                 return;
             }
         }
@@ -564,7 +564,7 @@ namespace Trecs.Tests
         {
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.AddInput(idx, new WritePhaseInputComp { Value = 2 });
+                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 2 });
                 return;
             }
         }
@@ -1049,7 +1049,7 @@ namespace Trecs.Tests
         // [Input] components are externally-driven values; the only legal
         // writers are the Input-phase apply step (Unrestricted accessor) and
         // the Unrestricted escape hatch. Direct .Write from any system role
-        // is rejected — Input-role systems must go through World.AddInput<T>.
+        // is rejected — Input-role systems must go through World.Accessor.AddInput<T>.
 
         [Test]
         public void Write_FromFixed_ToInputComponent_Throws()

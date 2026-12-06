@@ -1,40 +1,46 @@
 using System;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Burst;
+using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
     /// <summary>
-    /// Main-thread read-only view over a <see cref="TrecsDictionary{TKey, TValue}"/>. Reaches
-    /// the block through the allocation's side-table entry on every access and asserts the
-    /// allocation is still live. In a job use <see cref="NativeTrecsDictionaryRead{TKey, TValue}"/>.
+    /// Burst-safe read-only view over a <see cref="TrecsDictionary{TKey, TValue}"/>. Reaches
+    /// the block through the allocation's side-table entry on every access, so it sees a grow
+    /// by a write view on the main thread.
     /// </summary>
-    public readonly unsafe ref struct TrecsDictionaryRead<TKey, TValue>
+    [NativeContainer]
+    [NativeContainerIsReadOnly]
+    public readonly unsafe struct TrecsDictionaryRead<TKey, TValue>
         where TKey : unmanaged, IEquatable<TKey>
         where TValue : unmanaged
     {
+        [NativeDisableUnsafePtrRestriction]
         readonly NativeHeapEntry* _slot;
-        readonly PtrHandle _handle;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         readonly AtomicSafetyHandle m_Safety;
 
-        internal TrecsDictionaryRead(
-            NativeHeapEntry* slot,
-            PtrHandle handle,
-            AtomicSafetyHandle safety
-        )
+        static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
+            TrecsDictionaryRead<TKey, TValue>
+        >();
+
+        internal TrecsDictionaryRead(NativeHeapEntry* slot, AtomicSafetyHandle safety)
         {
             _slot = slot;
-            _handle = handle;
             m_Safety = safety;
+            CollectionHelper.SetStaticSafetyId<TrecsDictionaryRead<TKey, TValue>>(
+                ref m_Safety,
+                ref s_staticSafetyId.Data
+            );
         }
 #else
-        internal TrecsDictionaryRead(NativeHeapEntry* slot, PtrHandle handle)
+        internal TrecsDictionaryRead(NativeHeapEntry* slot)
         {
             _slot = slot;
-            _handle = handle;
         }
 #endif
 
@@ -46,7 +52,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsDictionaryHeader*)_slot->Address.ToPointer();
             }
         }

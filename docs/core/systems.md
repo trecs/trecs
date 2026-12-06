@@ -22,7 +22,7 @@ public partial class SpinnerSystem : ISystem
 
 - Systems are `partial class` — the source generator fills in the rest. A `partial struct` with `[RunInBurst]` runs [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
 - You construct systems yourself (`new SpinnerSystem(...)`) and register them with [`WorldBuilder`](world-setup.md#worldbuilder).
-- `World` is a source-generated property that returns the system's [`WorldAccessor`](../advanced/accessor-roles.md). It is *not* the `World` class itself.  Each system gets its own accessor with the right permissions for its phase.
+- `World` is a source-generated property that returns the system's `SystemWorld`. It is *not* the `World` class itself. Each system gets its own, with the [permissions](../advanced/accessor-roles.md) of its phase. It has every member of `WorldAccessor`. Burst refuses, at compile time, the members that reach the `WorldAccessor` class: events, entity adds by tag set, system control and the like.
 
 ## ForEachEntity
 

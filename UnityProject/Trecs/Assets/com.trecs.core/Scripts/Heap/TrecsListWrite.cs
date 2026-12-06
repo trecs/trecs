@@ -2,49 +2,67 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
     /// <summary>
-    /// Main-thread writable view over a <see cref="TrecsList{T}"/>. <see cref="Add"/> grows
-    /// in place in the heap; <see cref="AddNoResize"/> skips the capacity branch. In a job
-    /// use <see cref="NativeTrecsListWrite{T}"/>.
+    /// Burst-safe writable view over a <see cref="TrecsList{T}"/>. <see cref="Add"/> and
+    /// <see cref="EnsureCapacity"/> grow, on any thread: the list moves to a detached block
+    /// that the heap moves back into its pages at the next phase boundary.
+    /// <see cref="AddNoResize"/> skips the capacity branch.
     ///
     /// <para>Reaches the block through the allocation's side-table entry on every access, so
-    /// sibling views stay valid across a grow, and asserts the allocation is still live
-    /// (shipping builds too). A <c>ref struct</c>: it cannot outlive the method that opened
-    /// it.</para>
+    /// copies of the view stay valid across a grow. Exclusive: a second view over the same
+    /// list is rejected at <c>Schedule</c>.</para>
     /// </summary>
-    public unsafe ref struct TrecsListWrite<T>
+    [NativeContainer]
+    public readonly unsafe struct TrecsListWrite<T>
         where T : unmanaged
     {
+        [NativeDisableUnsafePtrRestriction]
         readonly NativeHeapEntry* _slot;
+
+        [NativeDisableUnsafePtrRestriction]
+        readonly NativeHeapDetachLog* _detachLog;
+
         readonly PtrHandle _handle;
-        readonly NativeHeap _heap;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         readonly AtomicSafetyHandle m_Safety;
 
+        static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
+            TrecsListWrite<T>
+        >();
+
         internal TrecsListWrite(
             NativeHeapEntry* slot,
             PtrHandle handle,
-            NativeHeap heap,
+            NativeHeapDetachLog* detachLog,
             AtomicSafetyHandle safety
         )
         {
             _slot = slot;
             _handle = handle;
-            _heap = heap;
+            _detachLog = detachLog;
             m_Safety = safety;
+            CollectionHelper.SetStaticSafetyId<TrecsListWrite<T>>(
+                ref m_Safety,
+                ref s_staticSafetyId.Data
+            );
         }
 #else
-        internal TrecsListWrite(NativeHeapEntry* slot, PtrHandle handle, NativeHeap heap)
+        internal TrecsListWrite(
+            NativeHeapEntry* slot,
+            PtrHandle handle,
+            NativeHeapDetachLog* detachLog
+        )
         {
             _slot = slot;
             _handle = handle;
-            _heap = heap;
+            _detachLog = detachLog;
         }
 #endif
 
@@ -56,7 +74,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsListHeader*)_slot->Address.ToPointer();
             }
         }
@@ -69,7 +86,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckWriteAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsListHeader*)_slot->Address.ToPointer();
             }
         }
@@ -110,7 +126,7 @@ namespace Trecs
             var count = header->Count;
             if (count == header->Capacity)
             {
-                header = TrecsListLayout<T>.Grow(_heap, _handle, header, count + 1);
+                header = TrecsListLayout<T>.GrowDetached(_slot, _handle, _detachLog, count + 1);
             }
             TrecsListLayout<T>.Data(header)[count] = value;
             header->Count = count + 1;
@@ -140,7 +156,12 @@ namespace Trecs
             var header = WriteHeader;
             if (header->Count == header->Capacity)
             {
-                header = TrecsListLayout<T>.Grow(_heap, _handle, header, header->Count + 1);
+                header = TrecsListLayout<T>.GrowDetached(
+                    _slot,
+                    _handle,
+                    _detachLog,
+                    header->Count + 1
+                );
             }
             TrecsListLayout<T>.InsertNoResize(header, index, value);
         }
@@ -156,10 +177,9 @@ namespace Trecs
         public void EnsureCapacity(int minCapacity)
         {
             TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
-            var header = WriteHeader;
-            if (minCapacity > header->Capacity)
+            if (minCapacity > WriteHeader->Capacity)
             {
-                TrecsListLayout<T>.Grow(_heap, _handle, header, minCapacity);
+                TrecsListLayout<T>.GrowDetached(_slot, _handle, _detachLog, minCapacity);
             }
         }
 
@@ -223,10 +243,10 @@ namespace Trecs
 
         /// <summary>Enables <c>foreach (ref var x in w)</c>; elements may be changed in place.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public TrecsListWriteEnumerator<T> GetEnumerator() => new TrecsListWriteEnumerator<T>(this);
+        public TrecsListWriteEnumerator<T> GetEnumerator() => new(this);
     }
 
-    public ref struct TrecsListWriteEnumerator<T>
+    public struct TrecsListWriteEnumerator<T>
         where T : unmanaged
     {
         TrecsListWrite<T> _view;
@@ -259,7 +279,7 @@ namespace Trecs
     public static class TrecsListWriteSortExtensions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Sort<T>(this ref TrecsListWrite<T> list)
+        public static void Sort<T>(this TrecsListWrite<T> list)
             where T : unmanaged, IComparable<T>
         {
             list.Sort(default(DefaultComparer<T>));

@@ -748,7 +748,7 @@ namespace Trecs.SourceGen
                 GenerateHookInBurst(builder, model.ClassName, "OnReady", model.OnReadyBurst);
             if (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
                 GenerateHookInBurst(builder, model.ClassName, "OnShutdown", model.OnShutdownBurst);
-            GenerateWrappers(builder, model.Info);
+            GenerateWrappers(builder, model.Info, model.IsStruct);
 
             builder.AppendLine(1, "}");
         }
@@ -821,8 +821,8 @@ namespace Trecs.SourceGen
         private static void GenerateInitialize(OptimizedStringBuilder sb, AutoSystemModel model)
         {
             var info = model.Info;
-            var worldType = model.IsStruct ? "SystemWorld" : "WorldAccessor";
-            var accessor = model.IsStruct ? "__world.Accessor" : "__world";
+            const string worldType = "SystemWorld";
+            const string accessor = "__world.Accessor";
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, $"{worldType} __world;");
             sb.AppendLine();
@@ -863,8 +863,13 @@ namespace Trecs.SourceGen
             sb.AppendLine();
         }
 
-        private static void GenerateWrappers(OptimizedStringBuilder sb, AutoSystemInfo info)
+        private static void GenerateWrappers(
+            OptimizedStringBuilder sb,
+            AutoSystemInfo info,
+            bool isStruct
+        )
         {
+            const string world = "__world";
             // Rebuild the signature lookup as a HashSet for O(1) Contains checks during the
             // wrapper-skip decision. The model carries it as a flat EquatableArray so the
             // upstream comparison is structural; the HashSet is a terminal-stage convenience.
@@ -894,7 +899,7 @@ namespace Trecs.SourceGen
                         $"{visibility}void {method.MethodName}({method.CustomParamsDeclaration})"
                     );
                     sb.AppendLine(2, "{");
-                    sb.AppendLine(3, $"{method.MethodName}(__world, {method.CustomParamsCall});");
+                    sb.AppendLine(3, $"{method.MethodName}({world}, {method.CustomParamsCall});");
                     sb.AppendLine(2, "}");
                 }
                 else
@@ -902,7 +907,7 @@ namespace Trecs.SourceGen
                     sb.AppendLine(2, GeneratedCodeAttributes.Line);
                     sb.AppendLine(2, $"{visibility}void {method.MethodName}()");
                     sb.AppendLine(2, "{");
-                    sb.AppendLine(3, $"{method.MethodName}(__world);");
+                    sb.AppendLine(3, $"{method.MethodName}({world});");
                     sb.AppendLine(2, "}");
                 }
                 sb.AppendLine();

@@ -1,46 +1,64 @@
 using System;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Burst;
+using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
     /// <summary>
-    /// Main-thread writable view over a <see cref="TrecsDictionary{TKey, TValue}"/>. Adding
-    /// grows in place in the heap; the <c>NoResize</c> variants skip the capacity branch.
-    /// Reaches the block through the allocation's side-table entry on every access and
-    /// asserts the allocation is still live. In a job use
-    /// <see cref="NativeTrecsDictionaryWrite{TKey, TValue}"/>.
+    /// Burst-safe writable view over a <see cref="TrecsDictionary{TKey, TValue}"/>. Adding
+    /// grows on any thread (see <see cref="TrecsListWrite{T}"/>); the <c>NoResize</c>
+    /// variants skip the capacity branch. Reaches the block through the allocation's
+    /// side-table entry on every access, so copies of the view stay valid across a grow.
     /// </summary>
-    public unsafe ref struct TrecsDictionaryWrite<TKey, TValue>
+    [NativeContainer]
+    public readonly unsafe struct TrecsDictionaryWrite<TKey, TValue>
         where TKey : unmanaged, IEquatable<TKey>
         where TValue : unmanaged
     {
+        [NativeDisableUnsafePtrRestriction]
         readonly NativeHeapEntry* _slot;
+
+        [NativeDisableUnsafePtrRestriction]
+        readonly NativeHeapDetachLog* _detachLog;
+
         readonly PtrHandle _handle;
-        readonly NativeHeap _heap;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         readonly AtomicSafetyHandle m_Safety;
 
+        static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
+            TrecsDictionaryWrite<TKey, TValue>
+        >();
+
         internal TrecsDictionaryWrite(
             NativeHeapEntry* slot,
             PtrHandle handle,
-            NativeHeap heap,
+            NativeHeapDetachLog* detachLog,
             AtomicSafetyHandle safety
         )
         {
             _slot = slot;
             _handle = handle;
-            _heap = heap;
+            _detachLog = detachLog;
             m_Safety = safety;
+            CollectionHelper.SetStaticSafetyId<TrecsDictionaryWrite<TKey, TValue>>(
+                ref m_Safety,
+                ref s_staticSafetyId.Data
+            );
         }
 #else
-        internal TrecsDictionaryWrite(NativeHeapEntry* slot, PtrHandle handle, NativeHeap heap)
+        internal TrecsDictionaryWrite(
+            NativeHeapEntry* slot,
+            PtrHandle handle,
+            NativeHeapDetachLog* detachLog
+        )
         {
             _slot = slot;
             _handle = handle;
-            _heap = heap;
+            _detachLog = detachLog;
         }
 #endif
 
@@ -52,7 +70,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsDictionaryHeader*)_slot->Address.ToPointer();
             }
         }
@@ -65,7 +82,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckWriteAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsDictionaryHeader*)_slot->Address.ToPointer();
             }
         }
@@ -228,10 +244,14 @@ namespace Trecs
         public void EnsureCapacity(int minCapacity)
         {
             TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
-            var header = WriteHeader;
-            if (minCapacity > header->EntryCapacity)
+            if (minCapacity > WriteHeader->EntryCapacity)
             {
-                TrecsDictionaryLayout<TKey, TValue>.Grow(_heap, _handle, header, minCapacity);
+                TrecsDictionaryLayout<TKey, TValue>.GrowDetached(
+                    _slot,
+                    _handle,
+                    _detachLog,
+                    minCapacity
+                );
             }
         }
 
@@ -269,10 +289,10 @@ namespace Trecs
                 return false;
             if (header->Count == header->EntryCapacity)
             {
-                header = TrecsDictionaryLayout<TKey, TValue>.Grow(
-                    _heap,
+                header = TrecsDictionaryLayout<TKey, TValue>.GrowDetached(
+                    _slot,
                     _handle,
-                    header,
+                    _detachLog,
                     header->Count + 1
                 );
             }

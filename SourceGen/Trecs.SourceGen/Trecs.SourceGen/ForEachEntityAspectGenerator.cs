@@ -355,9 +355,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 2,
-                $"{visibility} void {methodName}(WorldAccessor __world{customArgsDecStr})"
+                $"{visibility} void {methodName}(SystemWorld __systemWorld{customArgsDecStr})"
             );
             sb.AppendLine(2, "{");
+            sb.AppendLine(3, "var __world = __systemWorld.Accessor;");
 
             if (v.HasSet)
             {

@@ -25,7 +25,7 @@ All three collection types share these traits:
 
 - **Handle-sized structs.** The struct on the component is a lightweight handle (4-8 bytes). Backing data lives on the world's native heap.
 - **Read/Write wrappers.** Access goes through `Read(...)` / `Write(...)` methods that return typed wrappers, so Unity's job-safety system can track conflicts.
-- **Managed and native flavors.** Main-thread wrappers (`TrecsListWrite<T>`, etc.) and Burst-safe wrappers (`NativeTrecsListWrite<T>`, etc.) both grow on overflow, in a job too. The handle never changes. `AddNoResize` (and `TryAddNoResize`, `GetOrAddNoResize` on dictionaries) skip the capacity check for hot loops that sized the collection first.
+- **One view type for every thread.** `TrecsListRead<T>`, `TrecsListWrite<T>`, `TrecsDictionaryRead`, `TrecsDictionaryWrite` and the `TrecsArray` views work in C#, in Burst and in jobs. A write view grows on overflow, in a job too: it grows into a detached block that the heap moves into its pages at the next phase boundary. The handle never changes. `AddNoResize` (and `TryAddNoResize`, `GetOrAddNoResize` on dictionaries) skip the capacity check for hot loops that sized the collection first.
 - **One heap slot per collection.** Header and elements share one block. Capacity fills the slot, so `Alloc` with capacity 0 still holds a few small elements.
 - **Manual disposal.** Not auto-freed when an entity is removed. Dispose in an `OnRemoved` observer — see [Pointers — cleanup is manual](pointers.md#cleanup-is-manual-for-entity-owned-pointers).
 - **`Write` is `ref this`.** The call site needs a writable reference to the handle — same rule as [the gotcha for `NativeUniquePtr`](../guides/gotchas.md#mutating-a-nativeuniqueptrt-needs-write-access-to-the-owning-component).
@@ -147,7 +147,7 @@ write.Clear();
 
 Other write operations: `TryAdd`, `Set` (update existing, throws if missing), `GetOrAdd` (get-or-create returning `ref TValue`), `GetValueByRef`.
 
-Inside a Burst job, `NativeTrecsDictionaryWrite` provides the same API and grows the same way as a list.
+Inside a Burst job, `TrecsDictionaryWrite` provides the same API and grows the same way as a list.
 
 ### Add vs TryAdd vs Set vs indexer
 

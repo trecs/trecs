@@ -1,38 +1,45 @@
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
+using Unity.Burst;
+using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
     /// <summary>
-    /// Main-thread read-only view over a <see cref="TrecsList{T}"/>. In a job use
-    /// <see cref="NativeTrecsListRead{T}"/>.
-    ///
-    /// <para>Reaches the block through the allocation's side-table entry on every access, so
-    /// it stays valid when the list grows through another view, and asserts the allocation
-    /// is still live (shipping builds too). A <c>ref struct</c>: it cannot outlive the
-    /// method that opened it.</para>
+    /// Burst-safe read-only view over a <see cref="TrecsList{T}"/>. Many readers may hold it
+    /// at once; a concurrent <see cref="TrecsListWrite{T}"/> is rejected at
+    /// <c>Schedule</c>. Reaches the block through the allocation's side-table entry on every
+    /// access, so it sees a grow by a write view on the main thread.
     /// </summary>
-    public readonly unsafe ref struct TrecsListRead<T>
+    [NativeContainer]
+    [NativeContainerIsReadOnly]
+    public readonly unsafe struct TrecsListRead<T>
         where T : unmanaged
     {
+        [NativeDisableUnsafePtrRestriction]
         readonly NativeHeapEntry* _slot;
-        readonly PtrHandle _handle;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         readonly AtomicSafetyHandle m_Safety;
 
-        internal TrecsListRead(NativeHeapEntry* slot, PtrHandle handle, AtomicSafetyHandle safety)
+        static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
+            TrecsListRead<T>
+        >();
+
+        internal TrecsListRead(NativeHeapEntry* slot, AtomicSafetyHandle safety)
         {
             _slot = slot;
-            _handle = handle;
             m_Safety = safety;
+            CollectionHelper.SetStaticSafetyId<TrecsListRead<T>>(
+                ref m_Safety,
+                ref s_staticSafetyId.Data
+            );
         }
 #else
-        internal TrecsListRead(NativeHeapEntry* slot, PtrHandle handle)
+        internal TrecsListRead(NativeHeapEntry* slot)
         {
             _slot = slot;
-            _handle = handle;
         }
 #endif
 
@@ -44,7 +51,6 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
 #endif
-                NativeHeapResolver.AssertSlotLive(_slot, _handle);
                 return (TrecsListHeader*)_slot->Address.ToPointer();
             }
         }
@@ -81,7 +87,7 @@ namespace Trecs
         public TrecsListReadEnumerator<T> GetEnumerator() => new TrecsListReadEnumerator<T>(this);
     }
 
-    public ref struct TrecsListReadEnumerator<T>
+    public struct TrecsListReadEnumerator<T>
         where T : unmanaged
     {
         TrecsListRead<T> _view;

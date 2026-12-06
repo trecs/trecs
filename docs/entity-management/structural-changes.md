@@ -2,7 +2,7 @@
 
 Add, remove, and partition-transition operations are **deferred** — queued during system execution and applied later at a submission boundary. This keeps component buffers and entity indices stable during iteration and enables safe parallel processing.
 
-In the examples below, `World` is the [`WorldAccessor`](../advanced/accessor-roles.md) injected into a system.
+In the examples below, `World` is the `SystemWorld` of a system, with the [permissions](../advanced/accessor-roles.md) of its phase.
 
 ## When submission happens
 

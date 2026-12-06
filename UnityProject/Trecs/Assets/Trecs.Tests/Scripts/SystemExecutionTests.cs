@@ -115,7 +115,7 @@ namespace Trecs.Tests
 
         public void Execute()
         {
-            HasAccessor = World != null;
+            HasAccessor = World.IsCreated;
             TestSystemLog.ExecutionLog.Add("WorldAccess");
         }
     }

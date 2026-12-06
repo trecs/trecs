@@ -764,10 +764,7 @@ namespace Trecs.Internal
             {
                 using (systemInfo.ExecuteMarker.Auto())
                 {
-                    if (systemInfo.UsesSystemWorld)
-                    {
-                        accessor.UpdateSystemWorld();
-                    }
+                    accessor.UpdateSystemWorld();
 
                     if (systemInfo.System is IExecuteInBurst burstSystem)
                     {

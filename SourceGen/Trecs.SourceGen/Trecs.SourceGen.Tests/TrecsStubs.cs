@@ -766,6 +766,9 @@ internal static class TrecsStubs
                 public SystemQuery Query() => default;
                 public void ThrowIfFailed() { }
                 public static implicit operator SystemWorld(WorldAccessor world) => default;
+                public static implicit operator WorldAccessor(SystemWorld world) => default!;
+                public NativeWorldAccessor ToNative() => default;
+                public WorldInfo WorldInfo => default!;
             }
 
             public struct SystemQuery

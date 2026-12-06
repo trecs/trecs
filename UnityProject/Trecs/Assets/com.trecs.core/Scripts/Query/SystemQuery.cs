@@ -1,3 +1,4 @@
+using Trecs.Collections;
 using Trecs.Internal;
 using UnityEngine;
 
@@ -118,6 +119,9 @@ namespace Trecs
 
         public static implicit operator SystemQuery(QueryBuilder query) => query.ToSystemQuery();
 
+        /// <summary>C# only.</summary>
+        public static implicit operator QueryBuilder(SystemQuery query) => query.ToBuilder();
+
         public SystemQuery WithTags<T1>()
             where T1 : struct, ITag => With(QueryTermKind.Tag, TypeId<T1>.Value.Value);
 
@@ -200,6 +204,43 @@ namespace Trecs
             where T4 : unmanaged, IEntityComponent =>
             WithoutComponents<T1, T2, T3>().WithoutComponents<T4>();
 
+        public SystemQuery WithComponents(ComponentTypeIdSet components) =>
+            With(QueryTermKind.Components, components.Id);
+
+        public SystemQuery WithoutComponents(ComponentTypeIdSet components) =>
+            With(QueryTermKind.NoComponents, components.Id);
+
+        /// <inheritdoc cref="QueryBuilder.HasAnyCriteria"/>
+        public readonly bool HasAnyCriteria => !Terms.IsEmpty;
+
+        /// <inheritdoc cref="QueryBuilder.InSet{T}"/>
+        public readonly SparseQueryBuilder InSet<T>()
+            where T : struct, IEntitySet => ToBuilder().InSet<T>();
+
+        /// <inheritdoc cref="QueryBuilder.InSet(EntitySet)"/>
+        public readonly SparseQueryBuilder InSet(EntitySet entitySet) =>
+            ToBuilder().InSet(entitySet);
+
+        /// <inheritdoc cref="QueryBuilder.InSet(SetId)"/>
+        public readonly SparseQueryBuilder InSet(SetId setId) => ToBuilder().InSet(setId);
+
+        /// <inheritdoc cref="QueryBuilder.Groups"/>
+        public readonly ReadOnlyList<GroupIndex> Groups() => ToBuilder().Groups();
+
+        /// <inheritdoc cref="QueryBuilder.GroupSlices"/>
+        public readonly SystemGroupSliceIterator GroupSlices() => new(World, GroupRange());
+
+        // C# only.
+        readonly QueryBuilder ToBuilder() => Terms.ToBuilder(World.Accessor);
+
+        readonly RangeInt GroupRange()
+        {
+            TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
+            bool found = World.Data.TryGetQuery(World.Index, Terms, out int query);
+            World.ThrowIfFailed();
+            return found ? World.Data.Queries[query] : default;
+        }
+
         public readonly int Count()
         {
             int count = JobPlanScheduler.CountEntities(ref World.Data, World.Index, Terms);
@@ -208,13 +249,7 @@ namespace Trecs
         }
 
         /// <inheritdoc cref="QueryBuilder.Indices"/>
-        public readonly SystemIndexIterator Indices()
-        {
-            TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
-            bool found = World.Data.TryGetQuery(World.Index, Terms, out int query);
-            World.ThrowIfFailed();
-            return new SystemIndexIterator(World, found ? World.Data.Queries[query] : default);
-        }
+        public readonly SystemIndexIterator Indices() => new(World, GroupRange());
 
         /// <inheritdoc cref="QueryBuilder.Handles"/>
         public readonly SystemHandleIterator Handles() => new(Indices(), World);
@@ -301,6 +336,51 @@ namespace Trecs
             }
 
             return true;
+        }
+    }
+
+    /// <summary>Like <see cref="DenseGroupSliceIterator"/>, for Burst code on the main thread.</summary>
+    public struct SystemGroupSliceIterator
+    {
+        readonly SystemWorld _world;
+
+        // Into the world's query groups.
+        readonly RangeInt _groups;
+        int _group;
+        GroupIndex _groupIndex;
+        int _count;
+
+        internal SystemGroupSliceIterator(SystemWorld world, RangeInt groups)
+        {
+            _world = world;
+            _groups = groups;
+            _group = groups.start - 1;
+            _groupIndex = default;
+            _count = 0;
+        }
+
+        public readonly DenseGroupSlice Current => new(_groupIndex, _count);
+
+        public readonly SystemGroupSliceIterator GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (++_group < _groups.end)
+            {
+                ref var data = ref _world.Data;
+                var group = data.Groups[_group];
+                _count =
+                    group.CountColumn == ComponentTable.NoColumn
+                        ? 0
+                        : data.Table[group.CountColumn].Count;
+                if (_count > 0)
+                {
+                    _groupIndex = group.Group;
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

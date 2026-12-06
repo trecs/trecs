@@ -10,7 +10,7 @@ In exchange, it skips the handle-to-index resolution that `EntityHandle` does in
 Every entity-targeted method on `EntityHandle` has a matching overload on `EntityIndex`:
 
 ```csharp
-// Inside a system, `World` is the system's WorldAccessor.
+// Inside a system, `World` is the system's SystemWorld.
 EntityIndex idx = handle.ToIndex(World);
 idx.SetTag<BallTags.Resting>(World);
 idx.Component<Position>(World).Write = newPos;

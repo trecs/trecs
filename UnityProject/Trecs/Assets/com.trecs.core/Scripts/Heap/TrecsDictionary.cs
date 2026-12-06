@@ -467,38 +467,15 @@ namespace Trecs
             }
         }
 
-        public readonly TrecsDictionaryRead<TKey, TValue> Read(WorldAccessor world) =>
-            Read(world.NativeUniqueChunkStore);
-
-        internal readonly unsafe TrecsDictionaryRead<TKey, TValue> Read(NativeHeap heap)
-        {
-            var entry = ResolveSlot(in heap.Resolver, out var slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new TrecsDictionaryRead<TKey, TValue>(slot, Handle, entry.Safety);
-#else
-            return new TrecsDictionaryRead<TKey, TValue>(slot, Handle);
-#endif
-        }
-
-        internal readonly unsafe TrecsDictionaryWrite<TKey, TValue> Write(NativeHeap heap)
-        {
-            var entry = ResolveSlot(in heap.Resolver, out var slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new TrecsDictionaryWrite<TKey, TValue>(slot, Handle, heap, entry.Safety);
-#else
-            return new TrecsDictionaryWrite<TKey, TValue>(slot, Handle, heap);
-#endif
-        }
-
-        public readonly NativeTrecsDictionaryRead<TKey, TValue> Read(
+        public readonly TrecsDictionaryRead<TKey, TValue> Read(
             in NativeWorldAccessor nativeWorld
         ) => Read(nativeWorld.ChunkStoreResolver);
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
-        public readonly NativeTrecsDictionaryRead<TKey, TValue> Read(SystemWorld world) =>
+        public readonly TrecsDictionaryRead<TKey, TValue> Read(SystemWorld world) =>
             Read(world.ToNative());
 
-        internal readonly NativeTrecsDictionaryWrite<TKey, TValue> Write(
+        internal readonly TrecsDictionaryWrite<TKey, TValue> Write(
             in NativeWorldAccessor nativeWorld
         )
         {
@@ -506,34 +483,33 @@ namespace Trecs
             return Write(nativeWorld.ChunkStoreResolver);
         }
 
-        public readonly unsafe NativeTrecsDictionaryRead<TKey, TValue> Read(
+        public readonly unsafe TrecsDictionaryRead<TKey, TValue> Read(
             in NativeHeapResolver resolver
         )
         {
-            var entry = ResolveSlot(in resolver, out _);
-            var header = (TrecsDictionaryHeader*)entry.Address.ToPointer();
+            var entry = ResolveSlot(in resolver, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeTrecsDictionaryRead<TKey, TValue>(header, entry.Safety);
+            return new TrecsDictionaryRead<TKey, TValue>(slot, entry.Safety);
 #else
-            return new NativeTrecsDictionaryRead<TKey, TValue>(header);
+            return new TrecsDictionaryRead<TKey, TValue>(slot);
 #endif
         }
 
-        internal readonly unsafe NativeTrecsDictionaryWrite<TKey, TValue> Write(
+        internal readonly unsafe TrecsDictionaryWrite<TKey, TValue> Write(
             in NativeHeapResolver resolver
         )
         {
             resolver.AssertCanMutateHeap();
             var entry = ResolveSlot(in resolver, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeTrecsDictionaryWrite<TKey, TValue>(
+            return new TrecsDictionaryWrite<TKey, TValue>(
                 slot,
                 Handle,
                 resolver.DetachLog,
                 entry.Safety
             );
 #else
-            return new NativeTrecsDictionaryWrite<TKey, TValue>(slot, Handle, resolver.DetachLog);
+            return new TrecsDictionaryWrite<TKey, TValue>(slot, Handle, resolver.DetachLog);
 #endif
         }
 
@@ -576,30 +552,19 @@ namespace Trecs
     {
         public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
-            WorldAccessor world
-        )
-            where TKey : unmanaged, IEquatable<TKey>
-            where TValue : unmanaged
-        {
-            world.AssertCanMutateHeap();
-            return dict.Write(world.NativeUniqueChunkStore);
-        }
-
-        public static NativeTrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
-            this ref TrecsDictionary<TKey, TValue> dict,
             in NativeWorldAccessor nativeWorld
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged => dict.Write(in nativeWorld);
 
-        public static NativeTrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
+        public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
             SystemWorld world
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged => dict.Write(world.ToNative());
 
-        public static NativeTrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
+        public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
             in NativeHeapResolver resolver
         )

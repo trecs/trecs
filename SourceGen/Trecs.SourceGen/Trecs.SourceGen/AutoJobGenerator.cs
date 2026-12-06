@@ -2085,7 +2085,7 @@ namespace Trecs.SourceGen
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(WorldAccessor {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
+                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(SystemWorld {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
@@ -2093,7 +2093,10 @@ namespace Trecs.SourceGen
             if (model.HasSets)
             {
                 var firstSetName = model.Criteria.SetTypeDisplays[0];
-                var args = new List<string> { $"{GenPrefix}world.Query().InSet<{firstSetName}>()" };
+                var args = new List<string>
+                {
+                    $"{GenPrefix}world.Accessor.Query().InSet<{firstSetName}>()",
+                };
                 args.AddRange(ptParams.Select(p => p.Name));
                 args.Add($"{GenPrefix}extraDeps");
                 sb.AppendLine(
@@ -2102,7 +2105,7 @@ namespace Trecs.SourceGen
             }
             else
             {
-                var args = new List<string> { $"{GenPrefix}world.Query()" };
+                var args = new List<string> { $"{GenPrefix}world.Accessor.Query()" };
                 args.AddRange(ptParams.Select(p => p.Name));
                 args.Add($"{GenPrefix}extraDeps");
                 sb.AppendLine(

@@ -2081,10 +2081,10 @@ namespace Trecs.SourceGen
             {
                 sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
                 sb.AppendLine(
-                    $"{ind}public JobHandle ScheduleParallel(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
+                    $"{ind}public JobHandle ScheduleParallel(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
                 );
                 sb.AppendLine($"{ind}{{");
-                var builderExpr = new StringBuilder("world.Query()");
+                var builderExpr = new StringBuilder("world.Accessor.Query()");
                 if (hasSets)
                 {
                     foreach (var st in crit.SetTypeDisplays)
@@ -2483,7 +2483,7 @@ namespace Trecs.SourceGen
 
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}public JobHandle Schedule(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default)"
+                $"{ind}public JobHandle Schedule(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default)"
             );
             EmitCustomScheduleBody(
                 sb,
@@ -2508,7 +2508,7 @@ namespace Trecs.SourceGen
             var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
             var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
             bool isPlanned = JobPlanEmitter.CanPlan(model);
-            var world = isPlanned ? "SystemWorld" : "WorldAccessor";
+            const string world = "SystemWorld";
             EmitAddFields(sb, model, ind, isPlanned);
             sb.AppendLine();
 
@@ -2594,7 +2594,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
 
-            sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}world = world;");
+            sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}world = world.Accessor;");
             sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}extraDeps = extraDeps;");
 
             if (earlyOutCondition != null)

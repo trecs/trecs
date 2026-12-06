@@ -14,7 +14,7 @@ namespace Trecs.Tests
         [BurstCompile(CompileSynchronously = true)]
         struct AppendJob : IJob
         {
-            public NativeTrecsListWrite<int> List;
+            public TrecsListWrite<int> List;
             public int Count;
 
             public void Execute()
@@ -47,7 +47,7 @@ namespace Trecs.Tests
         [BurstCompile(CompileSynchronously = true)]
         struct InsertJob : IJob
         {
-            public NativeTrecsDictionaryWrite<int, int> Dict;
+            public TrecsDictionaryWrite<int, int> Dict;
             public int Count;
 
             public void Execute()
@@ -89,7 +89,7 @@ namespace Trecs.Tests
                 .Complete();
             heap.AdoptDetached();
 
-            var read = dict.Read(heap);
+            var read = dict.Read(heap.Resolver);
             NAssert.AreEqual(499, read.Count);
             NAssert.IsFalse(read.ContainsKey(7));
             for (int i = 0; i < 500; i++)
@@ -116,7 +116,7 @@ namespace Trecs.Tests
             new AppendNextJob { List = list.Write(heap.Resolver), Count = 300 }
                 .Schedule()
                 .Complete();
-            var write = list.Write(heap);
+            var write = list.Write(heap.Resolver);
             for (int i = 400; i < 1000; i++)
             {
                 write.Add(i);
@@ -138,7 +138,7 @@ namespace Trecs.Tests
         [BurstCompile(CompileSynchronously = true)]
         struct AppendNextJob : IJob
         {
-            public NativeTrecsListWrite<int> List;
+            public TrecsListWrite<int> List;
             public int Count;
 
             public void Execute()
@@ -161,7 +161,7 @@ namespace Trecs.Tests
                 .Complete();
             heap.AdoptDetached();
 
-            var read = list.Read(heap);
+            var read = list.Read(heap.Resolver);
             NAssert.AreEqual(200, read.Count);
             for (int i = 0; i < 200; i++)
             {
@@ -173,7 +173,7 @@ namespace Trecs.Tests
         [BurstCompile(CompileSynchronously = true)]
         struct InsertFrontJob : IJob
         {
-            public NativeTrecsListWrite<int> List;
+            public TrecsListWrite<int> List;
             public int Count;
 
             public void Execute()
@@ -221,7 +221,7 @@ namespace Trecs.Tests
             heap.AdoptDetached();
 
             AssertSequence(list, heap, 100);
-            NAssert.GreaterOrEqual(list.Read(heap).Capacity, 5000);
+            NAssert.GreaterOrEqual(list.Read(heap.Resolver).Capacity, 5000);
             list.Dispose(heap);
         }
 
@@ -299,7 +299,7 @@ namespace Trecs.Tests
 
         static void AssertSequence(TrecsList<int> list, NativeHeap heap, int count)
         {
-            var read = list.Read(heap);
+            var read = list.Read(heap.Resolver);
             NAssert.AreEqual(count, read.Count);
             for (int i = 0; i < count; i++)
             {

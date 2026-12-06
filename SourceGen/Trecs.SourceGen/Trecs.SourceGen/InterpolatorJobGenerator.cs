@@ -135,14 +135,14 @@ namespace {nameSpace}
     {GeneratedCodeAttributes.Line}
     public class {className} : ISystem, Trecs.Internal.ISystemInternal
     {{
-        WorldAccessor __world;
+        SystemWorld __world;
 
-        public WorldAccessor World => __world;
+        public SystemWorld World => __world;
 
         WorldAccessor Trecs.Internal.ISystemInternal.World
         {{
-            get => __world;
-            set {{ TrecsDebugAssert.That(__world == null, ""World has already been set""); __world = value; }}
+            get => __world.Accessor;
+            set {{ TrecsDebugAssert.That(__world.Accessor == null, ""World has already been set""); __world = value; }}
         }}
 
         public {className}()
@@ -159,11 +159,11 @@ namespace {nameSpace}
 
         public void Execute()
         {{
-            var percentThroughFixedFrame = InterpolationUtil.CalculatePercentThroughFixedFrame(__world);
+            var percentThroughFixedFrame = InterpolationUtil.CalculatePercentThroughFixedFrame(__world.Accessor);
             using var jobHandles = new NativeList<JobHandle>(4, Allocator.Temp);
             // Route through Trecs.Internal.JobGenSchedulingExtensions so this generated
             // code compiles in user assemblies that aren't friend-accessed by Trecs.
-            var __trecs_scheduler = __world.GetJobSchedulerForJob();
+            var __trecs_scheduler = __world.Accessor.GetJobSchedulerForJob();
             const string __trecs_jobName = ""InterpolateJob<{componentName}>"";
             var __trecs_currentRid = ResourceId.Component<{componentName}>();
             var __trecs_previousRid = ResourceId.Component<InterpolatedPrevious<{componentName}>>();
@@ -171,10 +171,10 @@ namespace {nameSpace}
 
             foreach (var group in __world.WorldInfo.GetGroupsWithComponents<{componentName}, InterpolatedPrevious<{componentName}>, Interpolated<{componentName}>>())
             {{
-                var (currents, count) = __world.GetBufferReadForJob<{componentName}>(group);
+                var (currents, count) = __world.Accessor.GetBufferReadForJob<{componentName}>(group);
                 if (count == 0) continue;
-                var (previouses, _) = __world.GetBufferReadForJob<InterpolatedPrevious<{componentName}>>(group);
-                var (interpolates, _) = __world.GetBufferWriteForJob<Interpolated<{componentName}>>(group);
+                var (previouses, _) = __world.Accessor.GetBufferReadForJob<InterpolatedPrevious<{componentName}>>(group);
+                var (interpolates, _) = __world.Accessor.GetBufferWriteForJob<Interpolated<{componentName}>>(group);
 
                 var __trecs_deps = default(JobHandle);
                 __trecs_deps = __trecs_scheduler.IncludeReadDep(__trecs_deps, __trecs_currentRid, group);

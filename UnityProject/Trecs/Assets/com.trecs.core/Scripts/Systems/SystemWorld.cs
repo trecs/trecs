@@ -11,7 +11,7 @@ namespace Trecs
     /// struct has as its World, and what jobs get scheduled with. A WorldAccessor converts to it.
     /// Valid as long as the world lives, and up to date while the system it belongs to runs.
     /// </summary>
-    public readonly unsafe struct SystemWorld
+    public readonly unsafe partial struct SystemWorld
     {
         readonly JobSchedulerData* _data;
 
@@ -44,6 +44,9 @@ namespace Trecs
 
         public static implicit operator SystemWorld(WorldAccessor world) => world.ToSystemWorld();
 
+        // ponytail: lets C# pass a SystemWorld where a WorldAccessor is taken, until the class is internal.
+        public static implicit operator WorldAccessor(SystemWorld world) => world.Accessor;
+
         public NativeWorldAccessor ToNative() => _data->Worlds[Index];
 
         public SystemQuery Query() => new(this, default);
@@ -71,15 +74,38 @@ namespace Trecs
             return new SystemJobTracker(this, job);
         }
 
-        internal void TrackGlobal<T>(in PendingJob job, bool isWrite)
+        /// <inheritdoc cref="WorldAccessor.CountEntitiesWithTags(TagSet)"/>
+        public int CountEntitiesWithTags(TagSet tags) => Query().WithTags(tags).Count();
+
+        public int CountEntitiesWithTags<T1>()
+            where T1 : struct, ITag => Query().WithTags<T1>().Count();
+
+        public int CountEntitiesWithTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => Query().WithTags<T1, T2>().Count();
+
+        public int CountEntitiesWithTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => Query().WithTags<T1, T2, T3>().Count();
+
+        public int CountEntitiesWithTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => Query().WithTags<T1, T2, T3, T4>().Count();
+
+        // Group null: the globals. False: the group lacks the component.
+        internal bool TrackComponent<T>(in PendingJob job, GroupIndex group, bool isWrite)
             where T : unmanaged, IEntityComponent
         {
-            int column = _data->GetAccessColumn(Index, GroupIndex.Null, TypeId<T>.Value, isWrite);
+            int column = _data->GetAccessColumn(Index, group, TypeId<T>.Value, isWrite);
             ThrowIfFailed();
-            TrecsAssert.That(
-                column != ComponentTable.NoColumn,
-                "The globals lack the component, or this system may not use it"
-            );
+            if (column == ComponentTable.NoColumn)
+            {
+                return false;
+            }
+
             if (isWrite)
             {
                 _data->Tracker.TrackWrite(job, column);
@@ -87,6 +113,26 @@ namespace Trecs
             else
             {
                 _data->Tracker.TrackRead(job, column);
+            }
+
+            return true;
+        }
+
+        internal void TrackComponent<T>(in PendingJob job, TagSet tags, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            var query = Query().WithTags(tags);
+            bool found = _data->TryGetQuery(Index, query.Terms, out int index);
+            ThrowIfFailed();
+            if (!found)
+            {
+                return;
+            }
+
+            var groups = _data->Queries[index];
+            for (int i = groups.start; i < groups.end; i++)
+            {
+                TrackComponent<T>(job, _data->Groups[i].Group, isWrite);
             }
         }
 
@@ -106,7 +152,6 @@ namespace Trecs
     /// What <see cref="SystemWorld.TrackExternalJob"/> returns: declares the components of the
     /// job, as <see cref="ExternalJobTracker"/> does.
     /// </summary>
-    // ponytail: globals only, add tag and group overloads when a struct system needs them.
     public readonly struct SystemJobTracker
     {
         readonly SystemWorld _world;
@@ -119,16 +164,38 @@ namespace Trecs
         }
 
         public SystemJobTracker ReadsGlobal<T>()
+            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: false);
+
+        public SystemJobTracker WritesGlobal<T>()
+            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: true);
+
+        public SystemJobTracker Reads<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => Group<T>(group, isWrite: false);
+
+        public SystemJobTracker Writes<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => Group<T>(group, isWrite: true);
+
+        /// <summary>Groups of the tags that lack the component are skipped.</summary>
+        public SystemJobTracker Reads<T>(TagSet tags)
             where T : unmanaged, IEntityComponent
         {
-            _world.TrackGlobal<T>(_job, isWrite: false);
+            _world.TrackComponent<T>(_job, tags, isWrite: false);
             return this;
         }
 
-        public SystemJobTracker WritesGlobal<T>()
+        /// <inheritdoc cref="Reads{T}(TagSet)"/>
+        public SystemJobTracker Writes<T>(TagSet tags)
             where T : unmanaged, IEntityComponent
         {
-            _world.TrackGlobal<T>(_job, isWrite: true);
+            _world.TrackComponent<T>(_job, tags, isWrite: true);
+            return this;
+        }
+
+        SystemJobTracker Group<T>(GroupIndex group, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            bool found = _world.TrackComponent<T>(_job, group, isWrite);
+            TrecsAssert.That(found, "The group lacks the component");
             return this;
         }
     }

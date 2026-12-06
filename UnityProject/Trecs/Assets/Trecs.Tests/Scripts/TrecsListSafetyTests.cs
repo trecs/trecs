@@ -11,7 +11,7 @@ namespace Trecs.Tests
 {
     /// <summary>
     /// Verifies that the per-allocation <c>AtomicSafetyHandle</c> attached to
-    /// <see cref="NativeTrecsListRead{T}"/> / <see cref="NativeTrecsListWrite{T}"/>
+    /// <see cref="TrecsListRead{T}"/> / <see cref="TrecsListWrite{T}"/>
     /// surfaces the cross-job conflicts Unity's safety walker catches on its own
     /// native containers: concurrent readers OK; two writers conflict; reader+writer
     /// conflict; struct-copy aliasing produces the same safety identity; and
@@ -26,7 +26,7 @@ namespace Trecs.Tests
         struct ReadJob : IJob
         {
             [ReadOnly]
-            public NativeTrecsListRead<int> Read;
+            public TrecsListRead<int> Read;
             public NativeReference<int> Sink;
 
             public void Execute()
@@ -38,7 +38,7 @@ namespace Trecs.Tests
         [BurstCompile]
         struct WriteJob : IJob
         {
-            public NativeTrecsListWrite<int> Write;
+            public TrecsListWrite<int> Write;
             public int Value;
 
             public void Execute()
@@ -271,7 +271,7 @@ namespace Trecs.Tests
         [BurstCompile]
         struct GrowJob : IJob
         {
-            public NativeTrecsListWrite<int> Write;
+            public TrecsListWrite<int> Write;
             public int AddCount;
 
             public void Execute()

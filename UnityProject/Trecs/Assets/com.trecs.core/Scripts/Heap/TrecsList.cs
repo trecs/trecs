@@ -213,11 +213,10 @@ namespace Trecs
     /// A growable list of unmanaged values on the world's <see cref="NativeHeap"/>, held by
     /// a 4-byte handle that never changes, so a component can carry it.
     ///
-    /// <para>Views: managed <see cref="TrecsListRead{T}"/> / <see cref="TrecsListWrite{T}"/>
-    /// (main thread) and Burst-safe <see cref="NativeTrecsListRead{T}"/> /
-    /// <see cref="NativeTrecsListWrite{T}"/>. Every write view grows, in a job too: a job
-    /// grows into a detached block that the heap moves back into its pages at the next phase
-    /// boundary. <c>AddNoResize</c> skips the capacity branch.</para>
+    /// <para>Views: <see cref="TrecsListRead{T}"/> and <see cref="TrecsListWrite{T}"/>, on
+    /// every thread. A write view grows, in a job too: it grows into a detached block that the
+    /// heap moves back into its pages at the next phase boundary. <c>AddNoResize</c> skips the
+    /// capacity branch.</para>
     ///
     /// <para><b>Write discipline.</b> <c>Write</c> and <c>EnsureCapacity</c> take
     /// <c>this ref TrecsList&lt;T&gt;</c>, so writing through an <c>in</c> parameter or an
@@ -270,39 +269,13 @@ namespace Trecs
             }
         }
 
-        /// <summary>
-        /// Opens a main-thread read view. In a job use <see cref="Read(in NativeWorldAccessor)"/>.
-        /// </summary>
-        public readonly TrecsListRead<T> Read(WorldAccessor world) =>
-            Read(world.NativeUniqueChunkStore);
-
-        internal readonly unsafe TrecsListRead<T> Read(NativeHeap heap)
-        {
-            var entry = ResolveSlot(in heap.Resolver, out var slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new TrecsListRead<T>(slot, Handle, entry.Safety);
-#else
-            return new TrecsListRead<T>(slot, Handle);
-#endif
-        }
-
-        internal readonly unsafe TrecsListWrite<T> Write(NativeHeap heap)
-        {
-            var entry = ResolveSlot(in heap.Resolver, out var slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new TrecsListWrite<T>(slot, Handle, heap, entry.Safety);
-#else
-            return new TrecsListWrite<T>(slot, Handle, heap);
-#endif
-        }
-
-        public readonly NativeTrecsListRead<T> Read(in NativeWorldAccessor nativeWorld) =>
+        public readonly TrecsListRead<T> Read(in NativeWorldAccessor nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
-        public readonly NativeTrecsListRead<T> Read(SystemWorld world) => Read(world.ToNative());
+        public readonly TrecsListRead<T> Read(SystemWorld world) => Read(world.ToNative());
 
-        internal readonly NativeTrecsListWrite<T> Write(in NativeWorldAccessor nativeWorld)
+        internal readonly TrecsListWrite<T> Write(in NativeWorldAccessor nativeWorld)
         {
             nativeWorld.AssertCanMutateHeap();
             return Write(nativeWorld.ChunkStoreResolver);
@@ -314,27 +287,26 @@ namespace Trecs
         /// <see cref="NativeWorldAccessor.ChunkStoreResolver"/>. Throws if the handle is
         /// stale or not a <c>TrecsList&lt;T&gt;</c>.
         /// </summary>
-        public readonly unsafe NativeTrecsListRead<T> Read(in NativeHeapResolver resolver)
+        public readonly unsafe TrecsListRead<T> Read(in NativeHeapResolver resolver)
         {
-            var entry = ResolveSlot(in resolver, out _);
-            var header = (TrecsListHeader*)entry.Address.ToPointer();
+            var entry = ResolveSlot(in resolver, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeTrecsListRead<T>(header, entry.Safety);
+            return new TrecsListRead<T>(slot, entry.Safety);
 #else
-            return new NativeTrecsListRead<T>(header);
+            return new TrecsListRead<T>(slot);
 #endif
         }
 
         // Public access goes through TrecsListExtensions.Write(this ref, ...) so the ref
         // discipline applies. The resolver carries the accessor's role flag.
-        internal readonly unsafe NativeTrecsListWrite<T> Write(in NativeHeapResolver resolver)
+        internal readonly unsafe TrecsListWrite<T> Write(in NativeHeapResolver resolver)
         {
             resolver.AssertCanMutateHeap();
             var entry = ResolveSlot(in resolver, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeTrecsListWrite<T>(slot, Handle, resolver.DetachLog, entry.Safety);
+            return new TrecsListWrite<T>(slot, Handle, resolver.DetachLog, entry.Safety);
 #else
-            return new NativeTrecsListWrite<T>(slot, Handle, resolver.DetachLog);
+            return new TrecsListWrite<T>(slot, Handle, resolver.DetachLog);
 #endif
         }
 
@@ -374,26 +346,16 @@ namespace Trecs
     /// </summary>
     public static class TrecsListExtensions
     {
-        public static TrecsListWrite<T> Write<T>(this ref TrecsList<T> list, WorldAccessor world)
-            where T : unmanaged
-        {
-            world.AssertCanMutateHeap();
-            return list.Write(world.NativeUniqueChunkStore);
-        }
-
-        public static NativeTrecsListWrite<T> Write<T>(
+        public static TrecsListWrite<T> Write<T>(
             this ref TrecsList<T> list,
             in NativeWorldAccessor nativeWorld
         )
             where T : unmanaged => list.Write(in nativeWorld);
 
-        public static NativeTrecsListWrite<T> Write<T>(
-            this ref TrecsList<T> list,
-            SystemWorld world
-        )
+        public static TrecsListWrite<T> Write<T>(this ref TrecsList<T> list, SystemWorld world)
             where T : unmanaged => list.Write(world.ToNative());
 
-        public static NativeTrecsListWrite<T> Write<T>(
+        public static TrecsListWrite<T> Write<T>(
             this ref TrecsList<T> list,
             in NativeHeapResolver resolver
         )

@@ -47,7 +47,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.5f);
             w.Add(20, 2.5f);
@@ -64,7 +64,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.5f);
             w.Add(20, 2.5f);
@@ -85,7 +85,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(42, 1.0f);
 
@@ -102,7 +102,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(5, 55.0f);
 
@@ -118,7 +118,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w[10] = 1.0f;
             w[10] = 2.0f;
@@ -139,7 +139,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(5, 1.0f);
             w.Set(5, 99.0f);
@@ -157,7 +157,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             NAssert.IsTrue(w.TryAdd(10, 1.0f));
             NAssert.IsFalse(w.TryAdd(10, 2.0f));
@@ -172,7 +172,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             w.Add(20, 2.0f);
@@ -196,7 +196,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
 
@@ -212,7 +212,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             w.Add(20, 2.0f);
@@ -229,7 +229,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             w.Clear();
@@ -249,7 +249,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 5.0f);
             ref var val = ref w.GetOrAdd(10);
@@ -265,7 +265,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             ref var val = ref w.GetOrAdd(10);
             NAssert.AreEqual(0.0f, val);
@@ -280,7 +280,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             ref var val = ref w.GetValueByRef(10);
@@ -298,7 +298,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(1, 1.0f);
             w.Add(2, 2.0f);
@@ -319,7 +319,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 1);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(0, 0.5f);
             w.Add(1, 1.5f);
@@ -339,7 +339,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, int>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             for (int i = 0; i < 100; i++)
                 w.Add(i, i * 10);
@@ -380,7 +380,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 8);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(100, 1.0f);
             w.Add(200, 2.0f);
@@ -408,7 +408,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 8);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(100, 1.0f);
             w.Add(200, 2.0f);
@@ -435,13 +435,13 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(5, 1.0f);
             w.Add(10, 2.0f);
             w.Add(15, 3.0f);
 
-            var read = dict.Read(cs);
+            var read = dict.Read(cs.Resolver);
             int count = 0;
             foreach (var key in read.Keys)
             {
@@ -459,7 +459,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             w.Add(20, 2.0f);
@@ -479,7 +479,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(10, 1.0f);
             w.Add(20, 2.0f);
@@ -497,7 +497,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 8);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             for (int i = 0; i < 8; i++)
                 w.Add(i, (float)(i * 10));
@@ -528,7 +528,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             w.Add(1, 1.0f);
             w.Add(2, 2.0f);
@@ -555,7 +555,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
             w.Add(1, 1.0f);
 
             NAssert.AreEqual(1, cs.NumLiveAllocations);
@@ -589,7 +589,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, int>(cs);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
 
             for (int i = 0; i < 200; i++)
                 w.Add(i, i);
@@ -609,11 +609,11 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
             w.Add(1, 1.0f);
 
-            var read = dict.Read(cs);
-            var w2 = dict.Write(cs);
+            var read = dict.Read(cs.Resolver);
+            var w2 = dict.Write(cs.Resolver);
             for (int i = 2; i < 100; i++)
                 w2.Add(i, i);
 
@@ -680,7 +680,7 @@ namespace Trecs.Tests
         {
             var cs = CreateChunkStore();
             var dict = TrecsDictionary.Alloc<int, float>(cs, 4);
-            var w = dict.Write(cs);
+            var w = dict.Write(cs.Resolver);
             w.Add(10, 1.0f);
             w.Add(20, 2.0f);
 

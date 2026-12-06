@@ -162,7 +162,7 @@ namespace Trecs.SourceGen.Aspect
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 indentLevel,
-                $"public {typeName}(WorldAccessor world, EntityIndex entityIndex)"
+                $"public {typeName}(SystemWorld world, EntityIndex entityIndex)"
             );
             sb.AppendLine(indentLevel, "{");
             sb.AppendLine(indentLevel + 1, "__entityIndex = entityIndex;");
@@ -173,7 +173,7 @@ namespace Trecs.SourceGen.Aspect
                 indentLevel + 1,
                 allComponents,
                 groupExpression: "__entityIndex.GroupIndex",
-                worldExpression: "world",
+                worldExpression: "world.Accessor",
                 lhs: c => c.BufferFieldName,
                 isFieldAssignment: true
             );
@@ -184,9 +184,9 @@ namespace Trecs.SourceGen.Aspect
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 indentLevel,
-                $"public {typeName}(WorldAccessor world, EntityHandle entityHandle)"
+                $"public {typeName}(SystemWorld world, EntityHandle entityHandle)"
             );
-            sb.AppendLine(indentLevel + 1, ": this(world, entityHandle.ToIndex(world))");
+            sb.AppendLine(indentLevel + 1, ": this(world, entityHandle.ToIndex(world.ToNative()))");
             sb.AppendLine(indentLevel, "{");
             sb.AppendLine(indentLevel, "}");
             sb.AppendLine();
@@ -277,7 +277,7 @@ namespace Trecs.SourceGen.Aspect
         {
             var accessorSpecs = new[]
             {
-                (Type: "WorldAccessor", Prefix: ""),
+                (Type: "SystemWorld", Prefix: ""),
                 (Type: "NativeWorldAccessor", Prefix: "in "),
             };
 
@@ -310,8 +310,8 @@ namespace Trecs.SourceGen.Aspect
         {
             // --- Query(WorldAccessor) static entry point ---
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
-            sb.AppendLine(indentLevel, "public static AspectQuery Query(WorldAccessor world)");
-            sb.AppendLine(indentLevel + 1, "=> new AspectQuery(world.Query());");
+            sb.AppendLine(indentLevel, "public static AspectQuery Query(SystemWorld world)");
+            sb.AppendLine(indentLevel + 1, "=> new AspectQuery(world.Accessor.Query());");
             sb.AppendLine();
 
             // =====================================================================
