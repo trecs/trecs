@@ -14,15 +14,26 @@ namespace Trecs.Internal
 
         public readonly string Name;
 
+        // Null: a job.
+        public readonly EntityCallbackRun Run;
+
         readonly Action<JobPlanBuilder> _addFields;
         readonly Func<IntPtr> _getReflectionData;
 
-        JobType(string name, Action<JobPlanBuilder> addFields, Func<IntPtr> getReflectionData)
+        JobType(
+            string name,
+            Action<JobPlanBuilder> addFields,
+            Func<IntPtr> getReflectionData,
+            EntityCallbackRun run
+        )
         {
             Name = name;
             _addFields = addFields;
             _getReflectionData = getReflectionData;
+            Run = run;
         }
+
+        public bool IsCallback => Run != null;
 
         public IntPtr ReflectionData => _getReflectionData();
 
@@ -35,13 +46,15 @@ namespace Trecs.Internal
             return _all[index];
         }
 
+        /// <param name="run">Null: a job, which <paramref name="getReflectionData"/> schedules.</param>
         public static int Add(
             string name,
             Action<JobPlanBuilder> addFields,
-            Func<IntPtr> getReflectionData
+            Func<IntPtr> getReflectionData,
+            EntityCallbackRun run = null
         )
         {
-            _all.Add(new JobType(name, addFields, getReflectionData));
+            _all.Add(new JobType(name, addFields, getReflectionData, run));
             return _all.Count - 1;
         }
 
@@ -67,6 +80,17 @@ namespace Trecs.Internal
             );
             Registration.IsDone = true;
             _index.Data = JobType.Add(typeof(TJob).Name, AddFields, getReflectionData);
+        }
+
+        public static void RegisterCallback(EntityCallbackRun run)
+        {
+            TrecsAssert.That(
+                !Registration.IsDone,
+                "Entity callback type {0} is registered already",
+                typeof(TJob)
+            );
+            Registration.IsDone = true;
+            _index.Data = JobType.Add(typeof(TJob).Name, AddFields, null, run);
         }
 
         public static void AddFields(JobPlanBuilder plan)

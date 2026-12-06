@@ -105,6 +105,8 @@ namespace Trecs.Internal
         public static JobData Of<T>(ref T job)
             where T : struct => new(UnsafeUtility.AddressOf(ref job));
 
+        internal static JobData Of(void* start) => new(start);
+
         internal ref T Field<T>(int offset)
             where T : unmanaged => ref *(T*)(_start + offset);
 

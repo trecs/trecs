@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
+using Trecs.Internal;
 using Unity.Collections;
 using Unity.Jobs;
 
@@ -239,5 +240,22 @@ namespace Trecs
 
         /// <inheritdoc cref="WorldAccessor.BlobCache"/>
         public BlobCache BlobCache => Accessor.BlobCache;
+
+        /// <summary>For source-generated code: registers an entity callback that runs in C#.</summary>
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+        public EntityCallbackSubscription RegisterCallback(
+            in SystemQuery query,
+            int priority,
+            EntityCallbackEvents events,
+            EntitiesAddedObserver observer
+        ) =>
+            Accessor.EventsManager.AddObserver(
+                ((QueryBuilder)query).Groups(),
+                events,
+                priority,
+                observer,
+                DebugName,
+                warnsAtDispose: false
+            );
     }
 }

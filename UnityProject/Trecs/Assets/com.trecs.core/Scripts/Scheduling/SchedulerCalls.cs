@@ -165,7 +165,7 @@ namespace Trecs.Internal
             var type = JobType.Get(key.JobType);
             var builder = new JobPlanBuilder(_worlds[key.World], type.Name, key.Query, key.Tags);
             type.AddFields(builder);
-            return builder.Build(type.ReflectionData);
+            return type.IsCallback ? builder.BuildCallback() : builder.Build(type.ReflectionData);
         }
 
         static void Throw(JobPlanError error, string name)

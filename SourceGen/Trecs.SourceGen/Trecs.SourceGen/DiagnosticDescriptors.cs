@@ -709,6 +709,15 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
+        public static readonly DiagnosticDescriptor InvalidWorldEventHook = new(
+            id: "TRECS135",
+            title: "A world event attribute, such as [OnSubmissionCompleted], on a method that cannot be a hook",
+            messageFormat: "Event hook '{0}' {1}",
+            category: TrecsCategory,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true
+        );
+
         public static readonly DiagnosticDescriptor GlobalIndexParamMustBeInt = new(
             id: "TRECS117",
             title: "[GlobalIndex] parameter must be int",

@@ -532,6 +532,12 @@ internal static class TrecsStubs
                 public int Priority { get; set; }
                 public bool AutoRegister { get; set; } = true;
             }
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class OnSubmissionCompletedAttribute : System.Attribute { public int Priority { get; set; } public bool AutoRegister { get; set; } = true; }
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class OnSubmissionStartedAttribute : System.Attribute { public int Priority { get; set; } public bool AutoRegister { get; set; } = true; }
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class OnDeserializeCompletedAttribute : System.Attribute { public int Priority { get; set; } public bool AutoRegister { get; set; } = true; }
             public sealed class EntityEventsSubscription : System.IDisposable { public void Dispose() { } }
 
             [System.AttributeUsage(System.AttributeTargets.Parameter | System.AttributeTargets.Field, AllowMultiple = false)]
@@ -769,6 +775,19 @@ internal static class TrecsStubs
                 public static implicit operator WorldAccessor(SystemWorld world) => default!;
                 public NativeWorldAccessor ToNative() => default;
                 public WorldInfo WorldInfo => default!;
+                public EntityCallbackSubscription RegisterCallback<T>(
+                    in SystemQuery query, int priority, Trecs.Internal.EntityCallbackEvents events, in T callback
+                ) where T : unmanaged, Trecs.Internal.IEntityCallback => default;
+                public EntityCallbackSubscription RegisterCallback(
+                    in SystemQuery query, int priority, Trecs.Internal.EntityCallbackEvents events, Trecs.Internal.EntitiesAddedObserver observer
+                ) => default;
+                public EntityCallbackSubscription RegisterEventHook(int hook, Trecs.Internal.WorldEvent worldEvent, int priority) => default;
+                public void AddEventHook(in EntityCallbackSubscription subscription, Trecs.Internal.WorldEvent worldEvent, int priority) { }
+            }
+
+            public readonly struct EntityCallbackSubscription
+            {
+                public void Dispose(SystemWorld world) { }
             }
 
             public struct SystemQuery
@@ -1171,6 +1190,7 @@ internal static class TrecsStubs
                 Trecs.WorldAccessor World { get; set; }
                 void Ready();
                 void Shutdown();
+                void OnWorldEvent(int hook);
             }
 
             public interface IExecuteInBurst { void ExecuteInBurst(); }
@@ -1286,25 +1306,9 @@ internal static class TrecsStubs
             public delegate void EntityCallbackRun(in JobData data, int start, int end);
             public delegate void EntitiesAddedObserver(GroupIndex group, EntityRange indices);
             [System.Flags]
-            public enum EntityCallbackEvents { Added = 1, Removed = 2 }
-            public static class EntityCallbackExtensions
-            {
-                public static EntityEventsSubscription RegisterCallback(
-                    this WorldAccessor world,
-                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
-                    int priority,
-                    EntityCallbackEvents events,
-                    EntitiesAddedObserver callback
-                ) => throw new System.Exception();
-                public static EntityEventsSubscription RegisterCallback<T>(
-                    this WorldAccessor world,
-                    Trecs.Collections.ReadOnlyList<GroupIndex> groups,
-                    int priority,
-                    EntityCallbackEvents events,
-                    T callback,
-                    EntityCallbackRun run
-                ) where T : unmanaged, IPlannedFields => throw new System.Exception();
-            }
+            public enum EntityCallbackEvents { Added = 1, Removed = 2, Moved = 4 }
+            public enum WorldEvent { SubmissionStarted, SubmissionCompleted, DeserializeStarted, DeserializeCompleted, FixedUpdateStarted, FixedUpdateCompleted, VariableUpdateStarted, VariableUpdateCompleted, InputsApplied, Shutdown }
+            public interface IEntityCallback : IPlannedFields { EntityCallbackRun GetRun(); }
 
             public struct JobScheduleRequest
             {

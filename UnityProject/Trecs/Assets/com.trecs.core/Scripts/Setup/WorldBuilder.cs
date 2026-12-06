@@ -375,9 +375,9 @@ namespace Trecs
 
             var systemLoader = new SystemLoader(log, _systemEntryProvider);
 
-            var eventsManager = new EventsManager(log);
-
             var jobScheduler = new RuntimeJobScheduler(worldInfo);
+
+            var eventsManager = new EventsManager(log, jobScheduler);
 
             var componentStore = new ComponentStore(
                 log,

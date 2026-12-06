@@ -143,7 +143,7 @@ namespace Trecs
 
             using (TrecsProfiling.Start("Triggering OnEcsDeserializeStarted listeners"))
             {
-                eventsManager.DeserializeStartedEvent.Invoke();
+                eventsManager.InvokeWorld(WorldEvent.DeserializeStarted);
             }
 
             _world.GetUniqueHeap().ClearAll(warnUndisposed: false);
@@ -162,7 +162,7 @@ namespace Trecs
 
             using (TrecsProfiling.Start("Triggering DeserializeCompletedEvent listeners"))
             {
-                eventsManager.DeserializeCompletedEvent.Invoke();
+                eventsManager.InvokeWorld(WorldEvent.DeserializeCompleted);
             }
         }
 

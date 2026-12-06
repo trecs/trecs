@@ -61,10 +61,10 @@ namespace Trecs.Internal
         // across submissions in DrainFastAddBags to avoid per-frame allocation.
         IComponentArray[] _cachedFastAddComponentArrays;
 
-        // Minimum entities * components to justify parallel job scheduling overhead.
-        // Set heuristically: at small batch sizes the scheduling cost exceeds the
-        // parallelism benefit.
-        const int ParallelJobThreshold = 500;
+        // Minimum entities * components in a group for one job per component. Below, one Run
+        // is faster: at 500 entities * 30 components (Release editor) it takes 60% of the
+        // time of the parallel jobs. ponytail: not measured above that, so the cut is a guess.
+        const int ParallelJobThreshold = 200_000;
 
         static readonly Action<
             IterableDictionary<GroupIndex, NativeList<MoveInfoEntry>>[],
@@ -102,6 +102,8 @@ namespace Trecs.Internal
         // submission rather than recreated to avoid registering a new safety
         // handle every frame.
         NativeList<FastAddFillSlotWork> _cachedFastAddSlots;
+        NativeList<EntityHandle> _cachedFastAddReferences;
+        NativeList<ulong> _cachedFastAddSortKeys;
         NativeList<FastAddComponentDest> _cachedFastAddDests;
         NativeList<int> _cachedFastAddGroupDestStartIdx;
 
@@ -211,6 +213,8 @@ namespace Trecs.Internal
 
             _perGroupAddBags = CreatePerGroupAddBags(worldInfo);
             _cachedFastAddSlots = new NativeList<FastAddFillSlotWork>(16, Allocator.Persistent);
+            _cachedFastAddReferences = new NativeList<EntityHandle>(16, Allocator.Persistent);
+            _cachedFastAddSortKeys = new NativeList<ulong>(16, Allocator.Persistent);
             _cachedFastAddDests = new NativeList<FastAddComponentDest>(16, Allocator.Persistent);
             _cachedFastAddGroupDestStartIdx = new NativeList<int>(16, Allocator.Persistent);
             // Per-set deferred bags are allocated in EntitySetStorage.
@@ -376,6 +380,10 @@ namespace Trecs.Internal
                 _perGroupAddBags.Dispose();
                 if (_cachedFastAddSlots.IsCreated)
                     _cachedFastAddSlots.Dispose();
+                if (_cachedFastAddReferences.IsCreated)
+                    _cachedFastAddReferences.Dispose();
+                if (_cachedFastAddSortKeys.IsCreated)
+                    _cachedFastAddSortKeys.Dispose();
                 if (_cachedFastAddDests.IsCreated)
                     _cachedFastAddDests.Dispose();
                 if (_cachedFastAddGroupDestStartIdx.IsCreated)
@@ -963,22 +971,14 @@ namespace Trecs.Internal
                     var advanced = rangeEnumerator.MoveNext();
                     TrecsDebugAssert.That(advanced);
 
-                    if (
-                        ecsRoot._eventsManager.ReactiveOnRemovedObservers.TryGetValue(
-                            group,
-                            out var groupRemovedSubject
-                        )
-                    )
+                    try
                     {
-                        try
-                        {
-                            groupRemovedSubject.Invoke(rangeEnumerator.Current);
-                        }
-                        catch (Exception ex)
-                        {
-                            callbackExceptions ??= new List<Exception>();
-                            callbackExceptions.Add(ex);
-                        }
+                        ecsRoot._eventsManager.InvokeRemoved(group, rangeEnumerator.Current);
+                    }
+                    catch (Exception ex)
+                    {
+                        callbackExceptions ??= new List<Exception>();
+                        callbackExceptions.Add(ex);
                     }
                 }
             }
@@ -1343,22 +1343,18 @@ namespace Trecs.Internal
                     var advanced = rangeEnumerator.MoveNext();
                     TrecsDebugAssert.That(advanced);
 
-                    if (
-                        ecsRoot._eventsManager.ReactiveOnMovedObservers.TryGetValue(
-                            toGroup,
-                            out var groupSwappedSubject
-                        )
-                    )
+                    try
                     {
-                        try
-                        {
-                            groupSwappedSubject.Invoke(fromGroup, rangeEnumerator.Current);
-                        }
-                        catch (Exception ex)
-                        {
-                            callbackExceptions ??= new List<Exception>();
-                            callbackExceptions.Add(ex);
-                        }
+                        ecsRoot._eventsManager.InvokeMoved(
+                            fromGroup,
+                            toGroup,
+                            rangeEnumerator.Current
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        callbackExceptions ??= new List<Exception>();
+                        callbackExceptions.Add(ex);
                     }
                 }
             }
@@ -1366,7 +1362,7 @@ namespace Trecs.Internal
             ObserverExceptionHelper.Rethrow(callbackExceptions);
         }
 
-        void AddEntities()
+        unsafe void AddEntities()
         {
 #if DEBUG && !TRECS_IS_PROFILING
             _initTracker.ValidateAllPending();
@@ -1435,15 +1431,13 @@ namespace Trecs.Internal
                                     )
                                 )
                                 {
-                                    var dbBaseIndex = addedIndices.Value.Start;
-                                    for (int refIdx = 0; refIdx < pendingRefs.Count; refIdx++)
+                                    new SetEntityHandlesJob
                                     {
-                                        var dbIndex = dbBaseIndex + refIdx;
-                                        _entitiesQuerier._entityLocator.SetEntityHandle(
-                                            pendingRefs[refIdx],
-                                            new EntityIndex(dbIndex, groupId)
-                                        );
-                                    }
+                                        Map = _entitiesQuerier._entityLocator,
+                                        References = pendingRefs.Ptr,
+                                        Count = pendingRefs.Length,
+                                        First = new EntityIndex(addedIndices.Value.Start, groupId),
+                                    }.Run();
                                 }
 
                                 _cachedRangeOfSubmittedIndices.Add(addedIndices.Value);
@@ -1468,22 +1462,14 @@ namespace Trecs.Internal
                                 var advanced = enumerator.MoveNext();
                                 TrecsDebugAssert.That(advanced);
 
-                                if (
-                                    _eventsManager.ReactiveOnAddedObservers.TryGetValue(
-                                        groupId,
-                                        out var groupAddedSubject
-                                    )
-                                )
+                                try
                                 {
-                                    try
-                                    {
-                                        groupAddedSubject.Invoke(enumerator.Current);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        callbackExceptions ??= new List<Exception>();
-                                        callbackExceptions.Add(ex);
-                                    }
+                                    _eventsManager.InvokeAdded(groupId, enumerator.Current);
+                                }
+                                catch (Exception ex)
+                                {
+                                    callbackExceptions ??= new List<Exception>();
+                                    callbackExceptions.Add(ex);
                                 }
                             }
                         }
@@ -1769,15 +1755,6 @@ namespace Trecs.Internal
                                     AccessorId = accessorId,
                                 }
                             );
-
-                            if (_accessRecorder != null)
-                            {
-                                var accessor = _accessorRegistry.GetAccessorById(accessorId);
-                                _accessRecorder.OnEntityRemoved(
-                                    accessor.DebugName,
-                                    entityHandlex.GroupIndex
-                                );
-                            }
                         }
                     }
                 }
@@ -1816,6 +1793,27 @@ namespace Trecs.Internal
                         CheckRemoveEntityHandle(removal.EntityIndex, cachedTemplate.DebugName);
                     }
 #endif
+                    if (_accessRecorder != null)
+                    {
+                        // Sorted by group. The recorder keeps pairs of accessor and group: one
+                        // call per run of a pair.
+                        int lastAccessorId = -1;
+                        GroupIndex lastGroup = default;
+                        for (int ri = 0; ri < removals.Length; ri++)
+                        {
+                            var removal = removals[ri];
+                            var group = removal.EntityIndex.GroupIndex;
+                            if (removal.AccessorId == lastAccessorId && group == lastGroup)
+                                continue;
+                            lastAccessorId = removal.AccessorId;
+                            lastGroup = group;
+                            _accessRecorder.OnEntityRemoved(
+                                _accessorRegistry.GetAccessorById(removal.AccessorId).DebugName,
+                                group
+                            );
+                        }
+                    }
+
                     _entitiesOperations.QueueNativeRemoveOperations(removals, _worldInfo);
                 }
             }
@@ -2084,11 +2082,9 @@ namespace Trecs.Internal
         //   Pass 2  (Burst, parallel):     FastAddFillJob — one iteration per slot,
         //          decodes the slot header, branches per component on SetMask /
         //          ZeroDefaultMask, MemCpy / MemClear into the resized component
-        //          arrays.
-        //   Pass 3  (managed, sequential): bookkeeping — AddPendingReference,
-        //          AddPendingNativeAddSortKey, IncrementEntityCount, OnEntityAdded
-        //          recorder hook. Reads slot headers a second time (cells are not
-        //          cleared until after this pass).
+        //          arrays, and copies each slot's handle and sort key to flat arrays.
+        //   Pass 3  (managed, per group): appends those ranges to the group's pending
+        //          lists. The recorder hook and checks, when on, walk every slot.
         unsafe void DrainFastAddBags()
         {
             var bags = _perGroupAddBags;
@@ -2104,9 +2100,9 @@ namespace Trecs.Internal
             int headerSize = sizeof(FastAddSlotHeader);
             bool hasRecorder = _accessRecorder != null;
 
+            int* slotsPerGroup = stackalloc int[groupCount];
             using (TrecsProfiling.Start("FastAdd Setup"))
             {
-                int* slotsPerGroup = stackalloc int[groupCount];
                 int totalSlots = 0;
                 for (int gi = 0; gi < groupCount; gi++)
                 {
@@ -2133,6 +2129,8 @@ namespace Trecs.Internal
                     return;
                 }
                 _cachedFastAddSlots.Resize(totalSlots, NativeArrayOptions.UninitializedMemory);
+                _cachedFastAddReferences.Resize(totalSlots, NativeArrayOptions.UninitializedMemory);
+                _cachedFastAddSortKeys.Resize(totalSlots, NativeArrayOptions.UninitializedMemory);
 
                 var slotsBase = (FastAddFillSlotWork*)_cachedFastAddSlots.GetUnsafePtr();
                 int slotWriteIdx = 0;
@@ -2218,6 +2216,8 @@ namespace Trecs.Internal
                     GroupComponentDestStartIdx = _cachedFastAddGroupDestStartIdx.AsArray(),
                     DefaultBytesBase = (long)layouts.DefaultBytes.GetUnsafeReadOnlyPtr(),
                     HeaderSize = headerSize,
+                    References = _cachedFastAddReferences.AsArray(),
+                    SortKeys = _cachedFastAddSortKeys.AsArray(),
                 };
                 const int batchSize = 256;
                 job.Schedule(_cachedFastAddSlots.Length, batchSize).Complete();
@@ -2225,26 +2225,50 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("FastAdd Bookkeeping"))
             {
-                int totalSlots = _cachedFastAddSlots.Length;
-                for (int i = 0; i < totalSlots; i++)
-                {
-                    var work = _cachedFastAddSlots[i];
-                    var hdr = (FastAddSlotHeader*)work.SlotPtr;
-                    var group = GroupIndex.FromIndex(work.GroupIdx);
-                    int accessorId = hdr->AccessorId;
-
 #if TRECS_INTERNAL_CHECKS && DEBUG
-                    CheckNativeOpsCanAdd(accessorId, group);
+                const bool checksEach = true;
+#else
+                const bool checksEach = false;
 #endif
-                    if (hasRecorder)
+                if (hasRecorder || checksEach)
+                {
+                    // The recorder keeps pairs of accessor and group: one call per run of a pair.
+                    int lastAccessorId = -1;
+                    int lastGroup = -1;
+                    for (int i = 0; i < _cachedFastAddSlots.Length; i++)
                     {
-                        var accessor = _accessorRegistry.GetAccessorById(accessorId);
-                        _accessRecorder.OnEntityAdded(accessor.DebugName, group);
+                        var work = _cachedFastAddSlots[i];
+                        int accessorId = ((FastAddSlotHeader*)work.SlotPtr)->AccessorId;
+                        if (accessorId == lastAccessorId && work.GroupIdx == lastGroup)
+                            continue;
+                        lastAccessorId = accessorId;
+                        lastGroup = work.GroupIdx;
+                        var group = GroupIndex.FromIndex(work.GroupIdx);
+                        CheckNativeOpsCanAdd(accessorId, group);
+                        if (hasRecorder)
+                        {
+                            var accessor = _accessorRegistry.GetAccessorById(accessorId);
+                            _accessRecorder.OnEntityAdded(accessor.DebugName, group);
+                        }
                     }
+                }
 
-                    _groupedEntityToAdd.IncrementEntityCount(group);
-                    _groupedEntityToAdd.AddPendingReference(group, hdr->ReservedRef);
-                    _groupedEntityToAdd.AddPendingNativeAddSortKey(group, accessorId, hdr->SortKey);
+                // Slots of one group are contiguous, in group order.
+                var references = (EntityHandle*)_cachedFastAddReferences.GetUnsafeReadOnlyPtr();
+                var sortKeys = (ulong*)_cachedFastAddSortKeys.GetUnsafeReadOnlyPtr();
+                int start = 0;
+                for (int gi = 0; gi < groupCount; gi++)
+                {
+                    int count = slotsPerGroup[gi];
+                    if (count == 0)
+                        continue;
+                    _groupedEntityToAdd.AddNativeAdds(
+                        GroupIndex.FromIndex(gi),
+                        references + start,
+                        sortKeys + start,
+                        count
+                    );
+                    start += count;
                 }
             }
 

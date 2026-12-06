@@ -106,6 +106,8 @@ namespace Trecs.Internal
         public UnsafeList<JobPlanGroup> Groups;
         public UnsafeList<int> ColumnIndices;
 
+        public EntityCallbackRegistry Callbacks;
+
         public readonly NativeSchedulerCalls Calls;
 
         // A failure that C# did not throw yet. A byte, as in JobTracker.
@@ -135,6 +137,7 @@ namespace Trecs.Internal
             Fields = new(1024, allocator);
             Groups = new(256, allocator);
             ColumnIndices = new(1024, allocator);
+            Callbacks = new EntityCallbackRegistry(allocator);
         }
 
         public void Dispose()
@@ -153,6 +156,7 @@ namespace Trecs.Internal
             Fields.Dispose();
             Groups.Dispose();
             ColumnIndices.Dispose();
+            Callbacks.Dispose();
             Worlds.Dispose();
             Tracker.Dispose();
             if (Table.IsCreated)
@@ -183,7 +187,19 @@ namespace Trecs.Internal
                 return false;
             }
 
-            if (!PlanIndices.TryGetValue(key, out int index))
+            if (!TryGetPlan(key, out int index))
+            {
+                return false;
+            }
+
+            plan = Plans[index];
+            return true;
+        }
+
+        /// <returns>False: it failed.</returns>
+        public bool TryGetPlan(in JobPlanKey key, out int index)
+        {
+            if (!PlanIndices.TryGetValue(key, out index))
             {
                 index = Calls.MakePlan(key);
                 if (index < 0)
@@ -194,7 +210,6 @@ namespace Trecs.Internal
                 PlanIndices.Add(key, index);
             }
 
-            plan = Plans[index];
             return true;
         }
 

@@ -480,7 +480,7 @@ public class JobGeneratorTests
 
                     public void OnReady()
                     {
-                        RegisterNote(World, 2).Dispose();
+                        RegisterNote(World, 2).Dispose(World);
                     }
 
                     public void Execute() { }
@@ -493,9 +493,9 @@ public class JobGeneratorTests
         Assert.That(run.GenErrors, Is.Empty, run.Format());
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        StringAssert.Contains("RegisterCount(__world.Accessor);", generated, run.Format());
-        StringAssert.Contains("RegisterLog(__world.Accessor);", generated, run.Format());
-        StringAssert.DoesNotContain("RegisterNote(__world.Accessor);", generated, run.Format());
+        StringAssert.Contains("RegisterCount(__world);", generated, run.Format());
+        StringAssert.Contains("RegisterLog(__world);", generated, run.Format());
+        StringAssert.DoesNotContain("RegisterNote(__world);", generated, run.Format());
         StringAssert.Contains(
             "3, EntityCallbackEvents.Added | EntityCallbackEvents.Removed",
             generated,
@@ -536,7 +536,7 @@ public class JobGeneratorTests
         Assert.That(run.GenErrors, Is.Empty, run.Format());
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
-        StringAssert.Contains("RegisterLog(__world.Accessor);", generated, run.Format());
+        StringAssert.Contains("RegisterLog(__world);", generated, run.Format());
         StringAssert.DoesNotContain("IExecuteIn", generated, run.Format());
     }
 

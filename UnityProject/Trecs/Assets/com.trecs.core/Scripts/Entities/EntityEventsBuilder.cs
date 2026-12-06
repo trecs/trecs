@@ -152,58 +152,138 @@ namespace Trecs
         }
 
         public IDisposable OnDeserializeStarted(Action cb) =>
-            _eventsManager.DeserializeStartedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.DeserializeStarted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnDeserializeStarted(Action cb, int priority) =>
-            _eventsManager.DeserializeStartedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.DeserializeStarted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnDeserializeCompleted(Action cb) =>
-            _eventsManager.DeserializeCompletedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.DeserializeCompleted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnDeserializeCompleted(Action cb, int priority) =>
-            _eventsManager.DeserializeCompletedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.DeserializeCompleted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnSubmissionStarted(Action cb) =>
-            _eventsManager.SubmissionStartedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(WorldEvent.SubmissionStarted, cb, 0, _world.DebugName);
 
         public IDisposable OnSubmissionStarted(Action cb, int priority) =>
-            _eventsManager.SubmissionStartedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.SubmissionStarted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnSubmissionCompleted(Action cb) =>
-            _eventsManager.SubmissionCompletedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.SubmissionCompleted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnSubmissionCompleted(Action cb, int priority) =>
-            _eventsManager.SubmissionCompletedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.SubmissionCompleted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnFixedUpdateStarted(Action cb) =>
-            _eventsManager.FixedUpdateStartedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.FixedUpdateStarted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnFixedUpdateStarted(Action cb, int priority) =>
-            _eventsManager.FixedUpdateStartedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.FixedUpdateStarted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnFixedUpdateCompleted(Action cb) =>
-            _eventsManager.FixedUpdateCompletedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.FixedUpdateCompleted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnFixedUpdateCompleted(Action cb, int priority) =>
-            _eventsManager.FixedUpdateCompletedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.FixedUpdateCompleted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnVariableUpdateStarted(Action cb) =>
-            _eventsManager.VariableUpdateStartedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.VariableUpdateStarted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnVariableUpdateStarted(Action cb, int priority) =>
-            _eventsManager.VariableUpdateStartedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.VariableUpdateStarted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnVariableUpdateCompleted(Action cb) =>
-            _eventsManager.VariableUpdateCompletedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.VariableUpdateCompleted,
+                cb,
+                0,
+                _world.DebugName
+            );
 
         public IDisposable OnVariableUpdateCompleted(Action cb, int priority) =>
-            _eventsManager.VariableUpdateCompletedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.VariableUpdateCompleted,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         public IDisposable OnInputsApplied(Action cb) =>
-            _eventsManager.InputsAppliedEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(WorldEvent.InputsApplied, cb, 0, _world.DebugName);
 
         public IDisposable OnInputsApplied(Action cb, int priority) =>
-            _eventsManager.InputsAppliedEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(
+                WorldEvent.InputsApplied,
+                cb,
+                priority,
+                _world.DebugName
+            );
 
         /// <summary>
         /// Fires when <see cref="WorldAccessor.FixedIsPaused"/> changes. The callback
@@ -223,10 +303,10 @@ namespace Trecs
         /// the shutdown sequence.
         /// </summary>
         public IDisposable OnShutdown(Action cb) =>
-            _eventsManager.ShutdownEvent.Subscribe(cb, 0, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(WorldEvent.Shutdown, cb, 0, _world.DebugName);
 
         public IDisposable OnShutdown(Action cb, int priority) =>
-            _eventsManager.ShutdownEvent.Subscribe(cb, priority, _world.DebugName);
+            _eventsManager.ObserveWorldEvent(WorldEvent.Shutdown, cb, priority, _world.DebugName);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using Trecs.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs.Internal
 {
@@ -9,116 +10,264 @@ namespace Trecs.Internal
     public sealed class EventsManager : IDisposable
     {
         readonly TrecsLog _log;
-        readonly List<IDisposable> _worldSubscriptions = new();
+        readonly RuntimeJobScheduler _scheduler;
 
-        readonly SimpleSubject _deserializeStartedEvent = new();
-        readonly SimpleSubject _deserializeCompletedEvent = new();
-        readonly SimpleSubject _submissionStartedEvent = new();
-        readonly SimpleSubject _submissionCompletedEvent = new();
-        readonly SimpleSubject _fixedUpdateStartedEvent = new();
-        readonly SimpleSubject _fixedUpdateCompletedEvent = new();
-        readonly SimpleSubject _variableUpdateStartedEvent = new();
-        readonly SimpleSubject _variableUpdateCompletedEvent = new();
-        readonly SimpleSubject _inputsAppliedEvent = new();
-        readonly SimpleSubject _shutdownEvent = new();
+        // By record of the scheduler's event callbacks. Null: the record is a callback of a JobType.
+        // Else an EntitiesAddedObserver (adds, removes), an EntitiesMovedObserver or an Action
+        // (world events).
+        readonly List<Delegate> _observers = new();
+        readonly List<string> _debugNames = new();
 
-        readonly IterableDictionary<
-            GroupIndex,
-            SimpleSubject<EntityRange>
-        > _reactiveOnAddedObservers;
-        readonly IterableDictionary<
-            GroupIndex,
-            SimpleSubject<GroupIndex, EntityRange>
-        > _reactiveOnMovedObservers;
-        readonly IterableDictionary<
-            GroupIndex,
-            SimpleSubject<EntityRange>
-        > _reactiveOnRemovedObservers;
-
-        internal SimpleSubject DeserializeStartedEvent => _deserializeStartedEvent;
-        internal SimpleSubject DeserializeCompletedEvent => _deserializeCompletedEvent;
-        internal SimpleSubject SubmissionStartedEvent => _submissionStartedEvent;
-        internal SimpleSubject SubmissionCompletedEvent => _submissionCompletedEvent;
-        internal SimpleSubject FixedUpdateStartedEvent => _fixedUpdateStartedEvent;
-        internal SimpleSubject FixedUpdateCompletedEvent => _fixedUpdateCompletedEvent;
-        internal SimpleSubject VariableUpdateStartedEvent => _variableUpdateStartedEvent;
-        internal SimpleSubject VariableUpdateCompletedEvent => _variableUpdateCompletedEvent;
-        internal SimpleSubject InputsAppliedEvent => _inputsAppliedEvent;
-        internal SimpleSubject ShutdownEvent => _shutdownEvent;
-
-        internal IterableDictionary<
-            GroupIndex,
-            SimpleSubject<EntityRange>
-        > ReactiveOnAddedObservers => _reactiveOnAddedObservers;
-
-        internal IterableDictionary<
-            GroupIndex,
-            SimpleSubject<GroupIndex, EntityRange>
-        > ReactiveOnMovedObservers => _reactiveOnMovedObservers;
-
-        internal IterableDictionary<
-            GroupIndex,
-            SimpleSubject<EntityRange>
-        > ReactiveOnRemovedObservers => _reactiveOnRemovedObservers;
-
-        public EventsManager(TrecsLog log)
+        public EventsManager(TrecsLog log, RuntimeJobScheduler scheduler)
         {
             _log = log;
-            _reactiveOnAddedObservers = new();
-            _reactiveOnMovedObservers = new();
-            _reactiveOnRemovedObservers = new();
+            _scheduler = scheduler;
         }
+
+        ref EntityCallbackRegistry Callbacks => ref _scheduler.Data.Callbacks;
 
         internal IDisposable ObserveEntitiesAddedEvent(
             GroupIndex group,
             EntitiesAddedObserver observer,
             int priority = 0,
             string debugName = null
-        )
-        {
-            if (!_reactiveOnAddedObservers.TryGetValue(group, out var subject))
-            {
-                subject = new SimpleSubject<EntityRange>();
-                _reactiveOnAddedObservers.Add(group, subject);
-            }
-
-            return subject.Subscribe(indices => observer(group, indices), priority, debugName);
-        }
-
-        internal IDisposable ObserveEntitiesMovedEvent(
-            GroupIndex toGroup,
-            EntitiesMovedObserver observer,
-            int priority = 0,
-            string debugName = null
-        )
-        {
-            if (!_reactiveOnMovedObservers.TryGetValue(toGroup, out var subject))
-            {
-                subject = new SimpleSubject<GroupIndex, EntityRange>();
-                _reactiveOnMovedObservers.Add(toGroup, subject);
-            }
-
-            return subject.Subscribe(
-                (fromGroup, indices) => observer(fromGroup, toGroup, indices),
-                priority,
-                debugName
-            );
-        }
+        ) => Observe(group, EntityCallbackEvents.Added, observer, priority, debugName);
 
         internal IDisposable ObserveEntitiesRemovedEvent(
             GroupIndex group,
             EntitiesRemovedObserver observer,
             int priority = 0,
             string debugName = null
+        ) =>
+            Observe(
+                group,
+                EntityCallbackEvents.Removed,
+                new EntitiesAddedObserver(observer),
+                priority,
+                debugName
+            );
+
+        internal IDisposable ObserveEntitiesMovedEvent(
+            GroupIndex toGroup,
+            EntitiesMovedObserver observer,
+            int priority = 0,
+            string debugName = null
+        ) => Observe(toGroup, EntityCallbackEvents.Moved, observer, priority, debugName);
+
+        internal IDisposable ObserveWorldEvent(
+            WorldEvent worldEvent,
+            Action observer,
+            int priority,
+            string debugName
         )
         {
-            if (!_reactiveOnRemovedObservers.TryGetValue(group, out var subject))
+            var subscription = AddWorldObserver(
+                worldEvent,
+                priority,
+                observer,
+                debugName,
+                warnsAtDispose: true
+            );
+            return new ActionDisposable(() => Callbacks.Remove(subscription));
+        }
+
+        IDisposable Observe(
+            GroupIndex group,
+            EntityCallbackEvents entityEvent,
+            Delegate observer,
+            int priority,
+            string debugName
+        )
+        {
+            var subscription = AddObserver(
+                new ReadOnlyList<GroupIndex>(new List<GroupIndex> { group }),
+                entityEvent,
+                priority,
+                observer,
+                debugName,
+                warnsAtDispose: true
+            );
+            return new ActionDisposable(() => Callbacks.Remove(subscription));
+        }
+
+        /// <summary>A C# observer, in the same order as callbacks that run in Burst.</summary>
+        internal EntityCallbackSubscription AddObserver(
+            ReadOnlyList<GroupIndex> groups,
+            EntityCallbackEvents events,
+            int priority,
+            Delegate observer,
+            string debugName,
+            bool warnsAtDispose
+        )
+        {
+            var subscription = AddRecord(observer, debugName, warnsAtDispose);
+            for (int i = 0; i < groups.Count; i++)
             {
-                subject = new SimpleSubject<EntityRange>();
-                _reactiveOnRemovedObservers.Add(group, subject);
+                Callbacks.AddEntry(events, groups[i], i, priority, subscription.Record);
             }
 
-            return subject.Subscribe(indices => observer(group, indices), priority, debugName);
+            return subscription;
+        }
+
+        /// <summary>A C# observer of a world event. A system's event hooks are ones too.</summary>
+        internal EntityCallbackSubscription AddWorldObserver(
+            WorldEvent worldEvent,
+            int priority,
+            Action observer,
+            string debugName,
+            bool warnsAtDispose
+        )
+        {
+            var subscription = AddRecord(observer, debugName, warnsAtDispose);
+            Callbacks.AddEntry(
+                EntityCallbackRegistry.Channel(worldEvent),
+                0,
+                priority,
+                subscription.Record
+            );
+            return subscription;
+        }
+
+        EntityCallbackSubscription AddRecord(
+            Delegate observer,
+            string debugName,
+            bool warnsAtDispose
+        )
+        {
+            var subscription = Callbacks.AddRecord(
+                new EntityCallbackRecord
+                {
+                    IsManaged = 1,
+                    WarnsAtDispose = (byte)(warnsAtDispose ? 1 : 0),
+                }
+            );
+            while (_observers.Count <= subscription.Record)
+            {
+                _observers.Add(null);
+                _debugNames.Add(null);
+            }
+
+            _observers[subscription.Record] = observer;
+            _debugNames[subscription.Record] = debugName;
+            return subscription;
+        }
+
+        internal void InvokeAdded(GroupIndex group, EntityRange range) =>
+            Invoke(
+                EntityCallbackRegistry.Channel(EntityCallbackEvents.Added, group),
+                group,
+                default,
+                range
+            );
+
+        internal void InvokeRemoved(GroupIndex group, EntityRange range) =>
+            Invoke(
+                EntityCallbackRegistry.Channel(EntityCallbackEvents.Removed, group),
+                group,
+                default,
+                range
+            );
+
+        internal void InvokeMoved(GroupIndex fromGroup, GroupIndex toGroup, EntityRange range) =>
+            Invoke(
+                EntityCallbackRegistry.Channel(EntityCallbackEvents.Moved, toGroup),
+                toGroup,
+                fromGroup,
+                range
+            );
+
+        internal void InvokeWorld(WorldEvent worldEvent) =>
+            Invoke(EntityCallbackRegistry.Channel(worldEvent), default, default, default);
+
+        internal bool HasObservers(WorldEvent worldEvent) =>
+            Callbacks.HasEntries(EntityCallbackRegistry.Channel(worldEvent));
+
+        internal bool HasRemovedCallbacks(GroupIndex group) => Callbacks.HasRemoved(group);
+
+        internal int CallbackGroupCount => Callbacks.GroupCount;
+
+        internal void NotifyOnSubmissionStarted() => InvokeWorld(WorldEvent.SubmissionStarted);
+
+        internal void NotifyOnSubmissionCompleted() => InvokeWorld(WorldEvent.SubmissionCompleted);
+
+        void Invoke(int channel, GroupIndex group, GroupIndex fromGroup, EntityRange range)
+        {
+            var entries = Callbacks.BeginInvoke(channel);
+            List<Exception> exceptions = null;
+            try
+            {
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    var entry = entries[i];
+                    var record = Callbacks.Records[entry.Record];
+                    if (record.IsLive == 0)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (record.IsSystemHook != 0)
+                        {
+                            _scheduler
+                                .Calls.GetWorld(record.World)
+                                .System.OnWorldEvent(record.Hook);
+                        }
+                        else if (record.IsManaged == 0)
+                        {
+                            InvokeInBurst(record, entry.Ordinal, range);
+                        }
+                        else
+                        {
+                            switch (_observers[entry.Record])
+                            {
+                                case EntitiesAddedObserver observer:
+                                    observer(group, range);
+                                    break;
+                                case EntitiesMovedObserver observer:
+                                    observer(fromGroup, group, range);
+                                    break;
+                                case Action observer:
+                                    observer();
+                                    break;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        exceptions ??= new List<Exception>();
+                        exceptions.Add(ex);
+                    }
+                }
+            }
+            finally
+            {
+                Callbacks.EndInvoke();
+            }
+
+            ObserverExceptionHelper.Rethrow(exceptions);
+        }
+
+        // ponytail: two transitions to Burst per callback and group. Measured: about 60 µs per
+        // submit for all of Delve's callbacks (Release editor), against about 1 ms in their bodies
+        // for 500 soldiers.
+        unsafe void InvokeInBurst(in EntityCallbackRecord record, int ordinal, EntityRange range)
+        {
+            // Jobs run only at world dispose: a submission completes them first.
+            if (_scheduler.HasOutstandingJobs)
+            {
+                _scheduler.CompleteAllOutstanding();
+            }
+
+            var world = _scheduler.Calls.GetWorld(record.World).UpdateSystemWorld();
+
+            // The plan fills the fields of a copy: the record keeps the pass-through arguments.
+            byte* copy = stackalloc byte[record.Size];
+            UnsafeUtility.MemCpy(copy, record.Data, record.Size);
+            var data = JobData.Of(copy);
+            JobPlanScheduler.FillCallback(ref _scheduler.Data, record.Plan, data, ordinal);
+            world.ThrowIfFailed();
+            JobType.Get(record.JobType).Run(data, range.Start, range.End);
         }
 
         public EntityEventsBuilder Events(
@@ -130,122 +279,26 @@ namespace Trecs.Internal
             return new EntityEventsBuilder(this, worldInfo, world, systemRunner);
         }
 
-        internal void NotifyOnSubmissionStarted()
-        {
-            _submissionStartedEvent.Invoke();
-        }
-
-        internal void NotifyOnSubmissionCompleted()
-        {
-            _submissionCompletedEvent.Invoke();
-        }
-
-        /// <summary>Disposes the subscription with the world.</summary>
-        internal void KeepForWorld(IDisposable subscription)
-        {
-            _worldSubscriptions.Add(subscription);
-        }
-
         public void Dispose()
         {
-            foreach (var subscription in _worldSubscriptions)
-            {
-                subscription.Dispose();
-            }
-
-            _worldSubscriptions.Clear();
-
             if (_log.IsWarningEnabled())
             {
-                if (_deserializeStartedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "DeserializeStarted observers not cleaned up by accessors {0} (count: {1})",
-                        _deserializeStartedEvent.GetDebugNamesSummary(),
-                        _deserializeStartedEvent.NumObservers
-                    );
-                if (_deserializeCompletedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "DeserializeCompleted observers not cleaned up by accessors {0} (count: {1})",
-                        _deserializeCompletedEvent.GetDebugNamesSummary(),
-                        _deserializeCompletedEvent.NumObservers
-                    );
-                if (_submissionStartedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "SubmissionStarted observers not cleaned up by accessors {0} (count: {1})",
-                        _submissionStartedEvent.GetDebugNamesSummary(),
-                        _submissionStartedEvent.NumObservers
-                    );
-                if (_submissionCompletedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "SubmissionCompleted observers not cleaned up by accessors {0} (count: {1})",
-                        _submissionCompletedEvent.GetDebugNamesSummary(),
-                        _submissionCompletedEvent.NumObservers
-                    );
-                if (_fixedUpdateStartedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "FixedUpdateStarted observers not cleaned up by accessors {0} (count: {1})",
-                        _fixedUpdateStartedEvent.GetDebugNamesSummary(),
-                        _fixedUpdateStartedEvent.NumObservers
-                    );
-                if (_fixedUpdateCompletedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "FixedUpdateCompleted observers not cleaned up by accessors {0} (count: {1})",
-                        _fixedUpdateCompletedEvent.GetDebugNamesSummary(),
-                        _fixedUpdateCompletedEvent.NumObservers
-                    );
-                if (_variableUpdateStartedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "VariableUpdateStarted observers not cleaned up by accessors {0} (count: {1})",
-                        _variableUpdateStartedEvent.GetDebugNamesSummary(),
-                        _variableUpdateStartedEvent.NumObservers
-                    );
-                if (_variableUpdateCompletedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "VariableUpdateCompleted observers not cleaned up by accessors {0} (count: {1})",
-                        _variableUpdateCompletedEvent.GetDebugNamesSummary(),
-                        _variableUpdateCompletedEvent.NumObservers
-                    );
-                if (_inputsAppliedEvent.NumObservers > 0)
-                    _log.Warning(
-                        "InputsApplied observers not cleaned up by accessors {0} (count: {1})",
-                        _inputsAppliedEvent.GetDebugNamesSummary(),
-                        _inputsAppliedEvent.NumObservers
-                    );
-                if (_shutdownEvent.NumObservers > 0)
-                    _log.Warning(
-                        "Shutdown observers not cleaned up by accessors {0} (count: {1})",
-                        _shutdownEvent.GetDebugNamesSummary(),
-                        _shutdownEvent.NumObservers
-                    );
-                foreach (var (group, subject) in _reactiveOnAddedObservers)
-                    if (subject.NumObservers > 0)
+                var records = Callbacks.Records;
+                for (int i = 0; i < records.Length; i++)
+                {
+                    if (records[i].IsLive != 0 && records[i].WarnsAtDispose != 0)
+                    {
                         _log.Warning(
-                            "Entity added observers not cleaned up by accessors {0} for group {1} (count: {2})",
-                            subject.GetDebugNamesSummary(),
-                            group,
-                            subject.NumObservers
+                            "World event observer {0} not cleaned up by accessor {1}",
+                            _observers[i]?.Method.Name,
+                            _debugNames[i] ?? "<unknown>"
                         );
-                foreach (var (group, subject) in _reactiveOnRemovedObservers)
-                    if (subject.NumObservers > 0)
-                        _log.Warning(
-                            "Entity removed observers not cleaned up by accessors {0} for group {1} (count: {2})",
-                            subject.GetDebugNamesSummary(),
-                            group,
-                            subject.NumObservers
-                        );
-                foreach (var (group, subject) in _reactiveOnMovedObservers)
-                    if (subject.NumObservers > 0)
-                        _log.Warning(
-                            "Entity moved observers not cleaned up by accessors {0} for group {1} (count: {2})",
-                            subject.GetDebugNamesSummary(),
-                            group,
-                            subject.NumObservers
-                        );
+                    }
+                }
             }
 
-            _reactiveOnAddedObservers.Clear();
-            _reactiveOnMovedObservers.Clear();
-            _reactiveOnRemovedObservers.Clear();
+            _observers.Clear();
+            _debugNames.Clear();
         }
     }
 }

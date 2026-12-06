@@ -98,7 +98,14 @@ namespace Trecs.SourceGen
                     classSymbol,
                     diagnostics,
                     context.SemanticModel,
-                    executeBurst.Length + onReadyBurst.Length + onShutdownBurst.Length > 0,
+                    executeBurst.Length + onReadyBurst.Length + onShutdownBurst.Length > 0
+                        || classSymbol
+                            .GetMembers()
+                            .OfType<IMethodSymbol>()
+                            .Any(m =>
+                                WorldEventHook.FindEvents(m).Count > 0
+                                && ResolveHookBurst(classSymbol, m.Name).Length > 0
+                            ),
                     out info
                 );
             }
@@ -162,10 +169,13 @@ namespace Trecs.SourceGen
                 system.IsValueType
                 && !method.IsStatic
                 && method.Parameters.Length == 0
-                && method.Name is "Execute" or "OnReady" or "OnShutdown";
+                && (
+                    method.Name is "Execute" or "OnReady" or "OnShutdown"
+                    || WorldEventHook.FindEvents(method).Count > 0
+                );
             return isHook || IterationAttributeRouting.RoutesToAutoJobGenerator(method)
                 ? null
-                : "has [RunInBurst], which applies only to static entity callbacks, [WrapAsJob] methods, and the Execute, OnReady and OnShutdown of a struct system";
+                : "has [RunInBurst], which applies only to static entity callbacks, [WrapAsJob] methods, and the Execute, OnReady, OnShutdown and event hooks of a struct system";
         }
 
         /// <returns>The [BurstCompile] line of the hook's entry point, or "": it runs in C#.</returns>
@@ -286,6 +296,7 @@ namespace Trecs.SourceGen
             var hasLoopMethod = false;
             var iterationMethods = new List<IterationMethodInfo>();
             var autoRegistered = new List<string>();
+            var eventHooks = new List<WorldEventHook>();
 
             foreach (var methodDecl in classDec.Members.OfType<MethodDeclarationSyntax>())
             {
@@ -323,6 +334,39 @@ namespace Trecs.SourceGen
 
                 if (callback is { IsAutoRegistered: true })
                     autoRegistered.Add(methodDecl.Identifier.Text);
+
+                var events = WorldEventHook.FindEvents(methodSymbol);
+                if (events.Count > 0)
+                {
+                    if (WorldEventHook.FindError(methodSymbol) is { } hookError)
+                    {
+                        diagnostics.Add(
+                            DiagnosticInfo.Create(
+                                DiagnosticDescriptors.InvalidWorldEventHook,
+                                methodDecl.Identifier.GetLocation(),
+                                methodDecl.Identifier.Text,
+                                hookError
+                            )
+                        );
+                        isValid = false;
+                    }
+                    else
+                    {
+                        var burst = ResolveHookBurst(classSymbol, methodDecl.Identifier.Text);
+                        var accessibility = SyntaxFacts.GetText(methodSymbol.DeclaredAccessibility);
+                        foreach (var (name, priority, isAutoRegistered) in events)
+                            eventHooks.Add(
+                                new WorldEventHook(
+                                    methodDecl.Identifier.Text,
+                                    name,
+                                    priority,
+                                    isAutoRegistered,
+                                    burst,
+                                    accessibility
+                                )
+                            );
+                    }
+                }
 
                 var iterationType = GetIterationType(methodSymbol);
                 if (iterationType == null)
@@ -466,6 +510,7 @@ namespace Trecs.SourceGen
                 autoSystemInfo = new AutoSystemInfo(
                     IterationMethods: iterationMethods.ToEquatableArray(),
                     AutoRegisteredCallbacks: autoRegistered.ToEquatableArray(),
+                    EventHooks: eventHooks.ToEquatableArray(),
                     HasExecute: hasExecute,
                     HasOnReady: hasOnReady,
                     HasOnShutdown: hasOnShutdown,
@@ -714,7 +759,8 @@ namespace Trecs.SourceGen
             bool hasBurstEntry =
                 (hasExecute && isBurst)
                 || (model.Info.HasOnReady && model.OnReadyBurst.Length > 0)
-                || (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0);
+                || (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
+                || model.Info.EventHooks.Any(h => h.Burst.Length > 0);
             // Burst compiles the entries only in a [BurstCompile] type.
             if (hasBurstEntry && !model.HasUserBurstCompile)
                 builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
@@ -748,6 +794,14 @@ namespace Trecs.SourceGen
                 GenerateHookInBurst(builder, model.ClassName, "OnReady", model.OnReadyBurst);
             if (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
                 GenerateHookInBurst(builder, model.ClassName, "OnShutdown", model.OnShutdownBurst);
+            // A method with several event attributes gets one entry.
+            foreach (
+                var hook in model.Info.EventHooks.GroupBy(h => h.MethodName).Select(g => g.First())
+            )
+            {
+                if (hook.Burst.Length > 0)
+                    GenerateHookInBurst(builder, model.ClassName, hook.MethodName, hook.Burst);
+            }
             GenerateWrappers(builder, model.Info, model.IsStruct);
 
             builder.AppendLine(1, "}");
@@ -840,6 +894,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "}");
             sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            var hookMethods = info
+                .EventHooks.GroupBy(h => h.MethodName)
+                .Select(g => g.ToList())
+                .ToList();
             sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.Ready()");
             sb.AppendLine(2, "{");
             if (info.HasOnReady)
@@ -848,7 +906,69 @@ namespace Trecs.SourceGen
                     model.OnReadyBurst.Length > 0 ? "OnReadyInBurst();" : "OnReady();"
                 );
             foreach (var method in info.AutoRegisteredCallbacks)
-                sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}({accessor});");
+                sb.AppendLine(3, $"{EntityCallbackModel.GetRegisterMethod(method)}(__world);");
+            for (int i = 0; i < hookMethods.Count; i++)
+            {
+                var auto = hookMethods[i].Where(h => h.IsAutoRegistered).ToList();
+                if (auto.Count == 0)
+                    continue;
+                if (auto.Count == 1)
+                    sb.AppendLine(3, WorldEventHook.GetRegisterLines(i, auto, "").First());
+                else
+                {
+                    sb.AppendLine(3, "{");
+                    foreach (
+                        var line in WorldEventHook.GetRegisterLines(
+                            i,
+                            auto,
+                            "var __subscription = "
+                        )
+                    )
+                        sb.AppendLine(4, line);
+                    sb.AppendLine(3, "}");
+                }
+            }
+            sb.AppendLine(2, "}");
+            for (int i = 0; i < hookMethods.Count; i++)
+            {
+                var manual = hookMethods[i].Where(h => !h.IsAutoRegistered).ToList();
+                if (manual.Count == 0)
+                    continue;
+                sb.AppendLine();
+                sb.AppendLine(
+                    2,
+                    "/// <summary>Until the subscription is disposed, or else as long as the world lives.</summary>"
+                );
+                sb.AppendLine(2, GeneratedCodeAttributes.Line);
+                sb.AppendLine(
+                    2,
+                    $"{manual[0].Accessibility} EntityCallbackSubscription Register{manual[0].MethodName}()"
+                );
+                sb.AppendLine(2, "{");
+                foreach (
+                    var line in WorldEventHook.GetRegisterLines(i, manual, "var __subscription = ")
+                )
+                    sb.AppendLine(3, line);
+                sb.AppendLine(3, "return __subscription;");
+                sb.AppendLine(2, "}");
+            }
+            sb.AppendLine();
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.OnWorldEvent(int hook)");
+            sb.AppendLine(2, "{");
+            if (hookMethods.Count > 0)
+            {
+                sb.AppendLine(3, "switch (hook)");
+                sb.AppendLine(3, "{");
+                for (int i = 0; i < hookMethods.Count; i++)
+                {
+                    var hook = hookMethods[i][0];
+                    var call =
+                        hook.Burst.Length > 0 ? hook.MethodName + "InBurst" : hook.MethodName;
+                    sb.AppendLine(4, $"case {i}: {call}(); break;");
+                }
+                sb.AppendLine(3, "}");
+            }
             sb.AppendLine(2, "}");
             sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
@@ -987,6 +1107,7 @@ namespace Trecs.SourceGen
     internal sealed record AutoSystemInfo(
         EquatableArray<IterationMethodInfo> IterationMethods,
         EquatableArray<string> AutoRegisteredCallbacks,
+        EquatableArray<WorldEventHook> EventHooks,
         bool HasExecute,
         bool HasOnReady,
         bool HasOnShutdown,
@@ -996,6 +1117,7 @@ namespace Trecs.SourceGen
         public static readonly AutoSystemInfo Empty = new(
             EquatableArray<IterationMethodInfo>.Empty,
             EquatableArray<string>.Empty,
+            EquatableArray<WorldEventHook>.Empty,
             HasExecute: false,
             HasOnReady: false,
             HasOnShutdown: false,

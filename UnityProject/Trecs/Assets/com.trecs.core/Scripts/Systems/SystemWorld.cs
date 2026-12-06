@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 
 namespace Trecs
@@ -135,6 +137,109 @@ namespace Trecs
                 TrackComponent<T>(job, _data->Groups[i].Group, isWrite);
             }
         }
+
+        /// <summary>
+        /// For source-generated code: registers an entity callback that runs in Burst, for the groups
+        /// of <paramref name="query"/>. Default: it failed, and <see cref="ThrowIfFailed"/> throws.
+        /// </summary>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public EntityCallbackSubscription RegisterCallback<T>(
+            in SystemQuery query,
+            int priority,
+            EntityCallbackEvents events,
+            in T callback
+        )
+            where T : unmanaged, IEntityCallback
+        {
+            int type = JobType<T>.Index;
+            TrecsAssert.That(
+                type > 0,
+                "Unity registers entity callback types at load, but not a generic one that no code names"
+            );
+            if (
+                !_data->TryGetQuery(Index, query.Terms, out int found)
+                || !_data->TryGetPlan(
+                    new JobPlanKey
+                    {
+                        World = Index,
+                        JobType = type,
+                        Query = found,
+                    },
+                    out int plan
+                )
+            )
+            {
+                return default;
+            }
+
+            int size = UnsafeUtility.SizeOf<T>();
+            var copy = UnsafeUtility.Malloc(size, 16, Allocator.Persistent);
+            *(T*)copy = callback;
+            ref var registry = ref _data->Callbacks;
+            var subscription = registry.AddRecord(
+                new EntityCallbackRecord
+                {
+                    World = Index,
+                    JobType = type,
+                    Plan = plan,
+                    Data = copy,
+                    Size = size,
+                }
+            );
+            var groups = _data->Queries[found];
+            for (int i = groups.start; i < groups.end; i++)
+            {
+                registry.AddEntry(
+                    events,
+                    _data->Groups[i].Group,
+                    i - groups.start,
+                    priority,
+                    subscription.Record
+                );
+            }
+
+            return subscription;
+        }
+
+        internal void RemoveCallback(in EntityCallbackSubscription subscription) =>
+            _data->Callbacks.Remove(subscription);
+
+        /// <summary>
+        /// For source-generated code: registers hook <paramref name="hook"/> of this world's system
+        /// for <paramref name="worldEvent"/>.
+        /// </summary>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public EntityCallbackSubscription RegisterEventHook(
+            int hook,
+            WorldEvent worldEvent,
+            int priority
+        )
+        {
+            var subscription = _data->Callbacks.AddRecord(
+                new EntityCallbackRecord
+                {
+                    IsSystemHook = 1,
+                    World = Index,
+                    Hook = hook,
+                }
+            );
+            AddEventHook(subscription, worldEvent, priority);
+            return subscription;
+        }
+
+        /// <summary>For source-generated code: the hook of <paramref name="subscription"/> also runs for <paramref name="worldEvent"/>.</summary>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public void AddEventHook(
+            in EntityCallbackSubscription subscription,
+            WorldEvent worldEvent,
+            int priority
+        ) =>
+            _data->Callbacks.AddEntry(
+                EntityCallbackRegistry.Channel(worldEvent),
+                0,
+                priority,
+                subscription.Record
+            );
 
         /// <summary>For source-generated code, after Burst code returns to C#.</summary>
         [BurstDiscard]

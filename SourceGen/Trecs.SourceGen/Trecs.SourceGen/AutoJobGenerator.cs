@@ -1591,7 +1591,7 @@ namespace Trecs.SourceGen
         {
             var jobStructName = $"_{model.MethodName}_AutoJob";
             var jobInterface =
-                model.Callback != null ? "IPlannedFields"
+                model.Callback != null ? "IEntityCallback"
                 : model.IsPlanned ? "IJobParallelForBatch, IWorldJobFor"
                 : "IJobParallelForBatch";
 
@@ -1749,6 +1749,8 @@ namespace Trecs.SourceGen
                 $"{ind}public static void Run(in JobData data, int start, int end) => data.As<{structName}>().Execute(start, end - start);"
             );
             sb.AppendLine();
+            sb.AppendLine($"{ind}public EntityCallbackRun GetRun() => Run;");
+            sb.AppendLine();
             JobPlanEmitter.EmitAddFields(sb, ind, GetPlanFills(model));
         }
 
@@ -1806,9 +1808,7 @@ namespace Trecs.SourceGen
             var fields = passThrough.Select(p =>
                 $"{FromWorldEmitter.JobFieldPrefix}pt_{p.Name} = {p.Name}"
             );
-            var arguments =
-                $"new {structName} {{ {string.Join(", ", fields)} }}, "
-                + $"static (in JobData data, int start, int end) => {structName}.Run(data, start, end)";
+            var arguments = $"new {structName} {{ {string.Join(", ", fields)} }}";
             var lines = model.Callback!.Value.GetRegisterLines(
                 model.MethodName,
                 "static ",

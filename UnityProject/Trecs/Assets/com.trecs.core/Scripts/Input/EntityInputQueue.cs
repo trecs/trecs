@@ -22,7 +22,7 @@ namespace Trecs.Internal
         readonly List<int> _frameTempRemoveBuffer = new();
         readonly List<EntityHandle> _removeQueueBuffer = new();
 
-        SimpleSubject _systemRegistryInputsAppliedEvent;
+        EventsManager _eventsManager;
         WorldAccessor _accessor;
         int _maxClearFrame = -1;
 
@@ -75,10 +75,10 @@ namespace Trecs.Internal
             }
         }
 
-        internal void SetInputsAppliedSubject(SimpleSubject systemRegistrySubject)
+        internal void SetEventsManager(EventsManager eventsManager)
         {
-            TrecsDebugAssert.IsNull(_systemRegistryInputsAppliedEvent);
-            _systemRegistryInputsAppliedEvent = systemRegistrySubject;
+            TrecsDebugAssert.IsNull(_eventsManager);
+            _eventsManager = eventsManager;
         }
 
         public bool HasInputFrame<T>(int frame, EntityHandle entityHandle)
@@ -578,7 +578,7 @@ namespace Trecs.Internal
                 ClearInputsBeforeOrAt(_maxClearFrame);
             }
 
-            _systemRegistryInputsAppliedEvent?.Invoke();
+            _eventsManager?.InvokeWorld(WorldEvent.InputsApplied);
         }
 
         public void Dispose()

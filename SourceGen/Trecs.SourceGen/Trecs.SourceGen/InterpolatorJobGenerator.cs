@@ -157,6 +157,10 @@ namespace {nameSpace}
         {{
         }}
 
+        void Trecs.Internal.ISystemInternal.OnWorldEvent(int hook)
+        {{
+        }}
+
         public void Execute()
         {{
             var percentThroughFixedFrame = InterpolationUtil.CalculatePercentThroughFixedFrame(__world.Accessor);

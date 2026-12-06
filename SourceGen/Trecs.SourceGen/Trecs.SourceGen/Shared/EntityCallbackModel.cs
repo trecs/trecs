@@ -63,7 +63,7 @@ namespace Trecs.SourceGen.Shared
 
         /// <summary>The lines of the generated registration method.</summary>
         /// <param name="passThroughParameters">Each with a comma before it.</param>
-        /// <param name="callbackArguments">After the groups, the priority and the events.</param>
+        /// <param name="callbackArguments">After the query, the priority and the events.</param>
         public IEnumerable<string> GetRegisterLines(
             string methodName,
             string modifiers,
@@ -78,15 +78,13 @@ namespace Trecs.SourceGen.Shared
                 (true, false) => "EntityCallbackEvents.Added",
                 _ => "EntityCallbackEvents.Removed",
             };
-            const string groups = FromWorldEmitter.GenPrefix + "groups";
             return new[]
             {
                 "/// <summary>Until the subscription is disposed, or else as long as the world lives.</summary>",
                 GeneratedCodeAttributes.Line,
-                $"{modifiers}EntityEventsSubscription {GetRegisterMethod(methodName)}(WorldAccessor world{passThroughParameters})",
+                $"{modifiers}EntityCallbackSubscription {GetRegisterMethod(methodName)}(SystemWorld world{passThroughParameters})",
                 "{",
-                $"    var {groups} = world.Query(){criteriaChain}.Groups();",
-                $"    return world.RegisterCallback({groups}, {Priority}, {events}, {callbackArguments});",
+                $"    return world.RegisterCallback(world.Query(){criteriaChain}, {Priority}, {events}, {callbackArguments});",
                 "}",
             };
         }

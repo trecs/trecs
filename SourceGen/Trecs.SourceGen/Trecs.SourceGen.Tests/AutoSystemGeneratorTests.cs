@@ -179,6 +179,77 @@ public class AutoSystemGeneratorTests
         );
     }
 
+    [Test]
+    public void EventHooks_RegisterPerMethod_AndAStructHookRunsInBurst()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial class ClassSystem : Trecs.ISystem
+                {
+                    [Trecs.OnDeserializeCompleted(Priority = 3)]
+                    void Reset() { }
+
+                    [Trecs.OnSubmissionCompleted(AutoRegister = false)]
+                    [Trecs.OnDeserializeCompleted(AutoRegister = false)]
+                    [Trecs.OnSubmissionStarted]
+                    internal void Manual() { }
+                }
+
+                [Trecs.RunInBurst]
+                public partial struct StructSystem : Trecs.ISystem
+                {
+                    int _count;
+
+                    [Trecs.OnSubmissionCompleted]
+                    [Trecs.OnDeserializeCompleted]
+                    void Count() => _count++;
+                }
+
+                public partial class Invalid : Trecs.ISystem
+                {
+                    [Trecs.OnSubmissionCompleted]
+                    static void Static() { }
+
+                    [Trecs.OnSubmissionCompleted]
+                    void WithParameter(int value) { }
+                }
+            }
+            """;
+
+        var run = GeneratorTestHarness.Run(new AutoSystemGenerator(), source);
+
+        Assert.That(run.GenErrors.Count(d => d.Id == "TRECS135"), Is.EqualTo(2), run.Format());
+        string Generated(string system) =>
+            run.GeneratedTrees.Select(t => t.ToString()).Single(t => t.Contains($" {system} :"));
+        Assert.That(
+            Generated("ClassSystem"),
+            Does.Contain(
+                    "__world.RegisterEventHook(0, Trecs.Internal.WorldEvent.DeserializeCompleted, 3);"
+                )
+                .And.Contain(
+                    "__world.RegisterEventHook(1, Trecs.Internal.WorldEvent.SubmissionStarted, 0);"
+                )
+                .And.Contain("internal EntityCallbackSubscription RegisterManual()")
+                .And.Contain(
+                    "var __subscription = __world.RegisterEventHook(1, Trecs.Internal.WorldEvent.SubmissionCompleted, 0);"
+                )
+                .And.Contain(
+                    "__world.AddEventHook(__subscription, Trecs.Internal.WorldEvent.DeserializeCompleted, 0);"
+                )
+                .And.Contain("case 0: Reset(); break;")
+                .And.Contain("case 1: Manual(); break;")
+        );
+        Assert.That(
+            Generated("StructSystem"),
+            Does.Contain("WorldEvent.SubmissionCompleted, 0")
+                .And.Contain("WorldEvent.DeserializeCompleted, 0")
+                .And.Contain("case 0: CountInBurst(); break;")
+                .And.Not.Contain("case 1:")
+                .And.Contain("static void CountInBurst(in JobData system)")
+        );
+    }
+
     static GeneratorRun RunSystemAndJobGenerators(string source) =>
         GeneratorTestHarness.Run(
             new Microsoft.CodeAnalysis.IIncrementalGenerator[]

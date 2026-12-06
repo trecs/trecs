@@ -67,11 +67,11 @@ namespace Trecs.Internal
             _currentNumberEntitiesCreatedPerGroup = new int[groupCount];
             _lastNumberEntitiesCreatedPerGroup = new int[groupCount];
 
-            _currentPendingReferences = new List<EntityHandle>[groupCount];
-            _lastPendingReferences = new List<EntityHandle>[groupCount];
+            _currentPendingReferences = new UnsafeList<EntityHandle>[groupCount];
+            _lastPendingReferences = new UnsafeList<EntityHandle>[groupCount];
 
-            _currentNativeAddSortKeys = new List<ulong>[groupCount];
-            _lastNativeAddSortKeys = new List<ulong>[groupCount];
+            _currentNativeAddSortKeys = new UnsafeList<ulong>[groupCount];
+            _lastNativeAddSortKeys = new UnsafeList<ulong>[groupCount];
 
             _currentNativeAddStartIndices = new int[groupCount];
             _lastNativeAddStartIndices = new int[groupCount];
@@ -103,10 +103,10 @@ namespace Trecs.Internal
             _totalEntitiesCreatedLastFrame = 0;
 
             for (int i = 0; i < _lastPendingReferences.Length; i++)
-                _lastPendingReferences[i]?.Clear();
+                _lastPendingReferences[i].Clear();
 
             for (int i = 0; i < _lastNativeAddSortKeys.Length; i++)
-                _lastNativeAddSortKeys[i]?.Clear();
+                _lastNativeAddSortKeys[i].Clear();
 
             Array.Fill(_lastNativeAddStartIndices, -1);
         }
@@ -121,6 +121,11 @@ namespace Trecs.Internal
             _currentNumberEntitiesCreatedPerGroup = null;
             _lastNumberEntitiesCreatedPerGroup = null;
 
+            DisposeLists(_currentPendingReferences);
+            DisposeLists(_lastPendingReferences);
+            DisposeLists(_currentNativeAddSortKeys);
+            DisposeLists(_lastNativeAddSortKeys);
+
             if (_cachedSortBuffer.IsCreated)
                 _cachedSortBuffer.Dispose();
             if (_cachedSortIndices.IsCreated)
@@ -129,6 +134,16 @@ namespace Trecs.Internal
                 _cachedSortTempRefs.Dispose();
             if (_cachedReorderScratch.IsCreated)
                 _cachedReorderScratch.Dispose();
+        }
+
+        static void DisposeLists<T>(UnsafeList<T>[] lists)
+            where T : unmanaged
+        {
+            for (int i = 0; i < lists.Length; i++)
+            {
+                if (lists[i].IsCreated)
+                    lists[i].Dispose();
+            }
         }
 
         static void DisposeBuffer(IterableDictionary<TypeId, IComponentArray>[] buffer)
@@ -153,6 +168,31 @@ namespace Trecs.Internal
         {
             _currentNumberEntitiesCreatedPerGroup[groupId.Index]++;
             _totalEntitiesCreatedThisFrame++;
+        }
+
+        /// <summary>Entities of the native add path, in slot order.</summary>
+        internal unsafe void AddNativeAdds(
+            GroupIndex group,
+            EntityHandle* references,
+            ulong* sortKeys,
+            int count
+        )
+        {
+            _currentNumberEntitiesCreatedPerGroup[group.Index] += count;
+            _totalEntitiesCreatedThisFrame += count;
+            GetList(ref _currentPendingReferences[group.Index]).AddRange(references, count);
+            GetList(ref _currentNativeAddSortKeys[group.Index]).AddRange(sortKeys, count);
+        }
+
+        internal static ulong MakeSortKey(int accessorId, uint sortKey) =>
+            ((ulong)(uint)accessorId << 32) | sortKey;
+
+        static ref UnsafeList<T> GetList<T>(ref UnsafeList<T> list)
+            where T : unmanaged
+        {
+            if (!list.IsCreated)
+                list = new UnsafeList<T>(16, Allocator.Persistent);
+            return ref list;
         }
 
         // Reserved hook for post-Init configuration-change asserts. Mirrors
@@ -258,27 +298,15 @@ namespace Trecs.Internal
 
         internal bool TryGetLastPendingReferences(
             GroupIndex group,
-            out List<EntityHandle> pendingRefs
+            out UnsafeList<EntityHandle> pendingRefs
         )
         {
             pendingRefs = _lastPendingReferences[group.Index];
-            return pendingRefs != null && pendingRefs.Count > 0;
+            return pendingRefs.Length > 0;
         }
 
-        internal void AddPendingReference(GroupIndex group, EntityHandle reference)
-        {
-            ref var slot = ref _currentPendingReferences[group.Index];
-            slot ??= new List<EntityHandle>();
-            slot.Add(reference);
-        }
-
-        internal void AddPendingNativeAddSortKey(GroupIndex group, int accessorId, uint sortKey)
-        {
-            ref var slot = ref _currentNativeAddSortKeys[group.Index];
-            slot ??= new List<ulong>();
-            ulong compositeKey = ((ulong)(uint)accessorId << 32) | sortKey;
-            slot.Add(compositeKey);
-        }
+        internal void AddPendingReference(GroupIndex group, EntityHandle reference) =>
+            GetList(ref _currentPendingReferences[group.Index]).Add(reference);
 
         internal void MarkNativeAddStartIfNeeded(GroupIndex group, int currentArrayCount)
         {
@@ -303,7 +331,7 @@ namespace Trecs.Internal
             for (int gi = 0; gi < _currentPendingReferences.Length; gi++)
             {
                 var refs = _currentPendingReferences[gi];
-                if (refs == null || refs.Count == 0)
+                if (refs.Length == 0)
                 {
                     continue;
                 }
@@ -316,7 +344,7 @@ namespace Trecs.Internal
                     continue;
                 }
 
-                var count = refs.Count;
+                var count = refs.Length;
                 for (int i = startIndex; i < count; i++)
                 {
                     if (refs[i] == EntityHandle.Null)
@@ -337,11 +365,11 @@ namespace Trecs.Internal
         int _totalEntitiesCreatedThisFrame;
         int _totalEntitiesCreatedLastFrame;
 
-        List<EntityHandle>[] _currentPendingReferences;
-        List<EntityHandle>[] _lastPendingReferences;
+        UnsafeList<EntityHandle>[] _currentPendingReferences;
+        UnsafeList<EntityHandle>[] _lastPendingReferences;
 
-        List<ulong>[] _currentNativeAddSortKeys;
-        List<ulong>[] _lastNativeAddSortKeys;
+        UnsafeList<ulong>[] _currentNativeAddSortKeys;
+        UnsafeList<ulong>[] _lastNativeAddSortKeys;
 
         int[] _currentNativeAddStartIndices;
         int[] _lastNativeAddStartIndices;
@@ -400,13 +428,13 @@ namespace Trecs.Internal
             for (int gi = 0; gi < _currentNativeAddSortKeys.Length; gi++)
             {
                 var keys = _currentNativeAddSortKeys[gi];
-                if (keys == null || keys.Count <= 1)
+                if (keys.Length <= 1)
                 {
                     continue;
                 }
 
                 var group = GroupIndex.FromIndex(gi);
-                var count = keys.Count;
+                var count = keys.Length;
                 var startIndex = _currentNativeAddStartIndices[gi];
                 TrecsDebugAssert.That(
                     startIndex >= 0,

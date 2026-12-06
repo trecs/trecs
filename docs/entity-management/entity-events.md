@@ -33,7 +33,7 @@ An **instance** method runs in C#, with access to the fields of the system.
 
 A method can have both attributes. `Priority` sets the order, as [below](#priorities).
 
-The system registers its callbacks after `OnReady`, for as long as the world lives. To register one yourself, set `AutoRegister = false` and call the generated `Register[Method]`. It takes the `[PassThroughArgument]` parameters of the method, and returns a subscription that unregisters on dispose:
+The system registers its callbacks after `OnReady`, for as long as the world lives. To register one yourself, set `AutoRegister = false` and call the generated `Register[Method]`. It takes the `World` and the `[PassThroughArgument]` parameters of the method. It returns an `EntityCallbackSubscription`: `Dispose(World)` unregisters it, and without that it lasts as long as the world. Burst code can register and dispose a callback that runs in Burst:
 
 ```csharp
 [OnRemoved(AutoRegister = false)]
@@ -173,6 +173,8 @@ World.Events
     .OnRemoved(OnBulletRemoved);
 ```
 
+`[OnAdded]` and `[OnRemoved]` callbacks and `World.Events` observers share one order for each group: by priority, then by registration. `OnMoved` observers have their own.
+
 ## Disposing subscriptions
 
 Subscription objects implement `IDisposable`. Dispose to unregister the handler.
@@ -216,3 +218,21 @@ var sub = World.Events.OnSubmissionCompleted(() => Debug.Log("Submission complet
 // ...
 sub.Dispose();
 ```
+
+A handler can subscribe to another event while it runs. Subscribing to the event that is running asserts.
+
+### Hooks in a system
+
+A system takes a frame event with an attribute of the same name on an instance method without parameters: `[OnSubmissionStarted]`, `[OnSubmissionCompleted]`, `[OnDeserializeStarted]`, `[OnDeserializeCompleted]`, `[OnFixedUpdateStarted]`, `[OnFixedUpdateCompleted]`, `[OnVariableUpdateStarted]`, `[OnVariableUpdateCompleted]` and `[OnInputsApplied]`. `OnFixedPauseChanged` has no attribute, because it passes a value. `OnShutdown` has `ISystem.OnShutdown`.
+
+```csharp
+partial class HealthBarSystem : ISystem
+{
+    [OnDeserializeCompleted]
+    void SnapAll() => _stamp++;
+}
+```
+
+The method runs on the system, so a struct system keeps its state. In a struct system it runs in Burst where `Execute` does. A method can have several of these attributes. `Priority` orders the hook among the `World.Events` observers of the same event, as for entity events.
+
+The system registers its hooks after `OnReady`, for as long as the world lives. With `AutoRegister = false`, call the generated `Register[Method]()`, also from Burst. It registers the events of the method that have `AutoRegister = false`, and returns an `EntityCallbackSubscription`: `Dispose(World)` unregisters it.

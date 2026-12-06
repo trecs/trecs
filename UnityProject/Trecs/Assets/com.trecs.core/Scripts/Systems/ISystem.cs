@@ -38,8 +38,13 @@ namespace Trecs.Internal
     public interface ISystemInternal
     {
         WorldAccessor World { get; set; }
+
         void Ready();
         void Shutdown();
+
+        /// <summary>Runs an event hook. On a struct, through its box, so the hook changes the system.</summary>
+        /// <param name="hook">The index of the hook method among those of the system.</param>
+        void OnWorldEvent(int hook);
     }
 
     /// <summary>Source generation adds this to a struct system that runs its <c>Execute</c> in Burst.</summary>

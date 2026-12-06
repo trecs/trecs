@@ -28,10 +28,7 @@ namespace Trecs.Internal
         readonly EntityInputQueue _entityInputQueue;
         readonly EntitySubmitter _entitySubmitter;
 
-        SimpleSubject _fixedUpdateCompleted;
-        SimpleSubject _fixedUpdateStarted;
-        SimpleSubject _variableUpdateStarted;
-        SimpleSubject _variableUpdateCompleted;
+        EventsManager _events;
 
         SystemEnableState _enableState;
         List<SystemEntry> _systems;
@@ -433,17 +430,10 @@ namespace Trecs.Internal
             }
         }
 
-        internal void SetEventSubjects(EventsManager eventsManager)
+        internal void SetEventsManager(EventsManager eventsManager)
         {
-            TrecsDebugAssert.IsNull(_fixedUpdateStarted);
-            TrecsDebugAssert.IsNull(_fixedUpdateCompleted);
-            TrecsDebugAssert.IsNull(_variableUpdateStarted);
-            TrecsDebugAssert.IsNull(_variableUpdateCompleted);
-
-            _fixedUpdateStarted = eventsManager.FixedUpdateStartedEvent;
-            _fixedUpdateCompleted = eventsManager.FixedUpdateCompletedEvent;
-            _variableUpdateStarted = eventsManager.VariableUpdateStartedEvent;
-            _variableUpdateCompleted = eventsManager.VariableUpdateCompletedEvent;
+            TrecsDebugAssert.IsNull(_events);
+            _events = eventsManager;
         }
 
         public void Dispose()
@@ -484,8 +474,8 @@ namespace Trecs.Internal
         {
             TrecsDebugAssert.That(!_hasDisposed);
             TrecsDebugAssert.IsNotNull(
-                _fixedUpdateStarted,
-                "SetEventSubjects must be called before Initialize"
+                _events,
+                "SetEventsManager must be called before Initialize"
             );
             TrecsDebugAssert.IsNotNull(enableState);
 
@@ -625,7 +615,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("FixedUpdateStartedEvent"))
                 {
-                    _fixedUpdateStarted.Invoke();
+                    _events.InvokeWorld(WorldEvent.FixedUpdateStarted);
                 }
 
                 using (TrecsProfiling.Start("ApplyInputs"))
@@ -684,12 +674,9 @@ namespace Trecs.Internal
 
                 // This event is used to serialize/deserialize entire state
                 // and also do things like generate checksums to detect desyncs
-                if (_fixedUpdateCompleted.NumObservers > 0)
+                using (TrecsProfiling.Start("FixedUpdateCompleted Handlers"))
                 {
-                    using (TrecsProfiling.Start("FixedUpdateCompleted Handlers"))
-                    {
-                        _fixedUpdateCompleted.Invoke();
-                    }
+                    _events.InvokeWorld(WorldEvent.FixedUpdateCompleted);
                 }
 
                 TrecsDebugAssert.That(!_isExecutingSystems);
@@ -894,7 +881,7 @@ namespace Trecs.Internal
             // since they are accessed sometimes in these handlers
             using (TrecsProfiling.Start("VariableUpdateStarted Handlers"))
             {
-                _variableUpdateStarted.Invoke();
+                _events.InvokeWorld(WorldEvent.VariableUpdateStarted);
             }
 
             if (_pendingFastForwardRequest.HasValue && !_fixedIsPaused)
@@ -995,7 +982,7 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("VariableUpdateCompleted Handlers"))
             {
-                _variableUpdateCompleted.Invoke();
+                _events.InvokeWorld(WorldEvent.VariableUpdateCompleted);
             }
         }
 

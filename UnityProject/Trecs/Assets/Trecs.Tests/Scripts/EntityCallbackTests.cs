@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Unity.Collections;
 using NAssert = NUnit.Framework.Assert;
@@ -19,6 +20,26 @@ namespace Trecs.Tests
             total.Value += value.Value;
 
         public void Execute() { }
+    }
+
+    // Registers in Burst, and ends the registration in Burst at its first tick.
+    [RunInBurst]
+    partial struct BurstRegisteringSystem : ISystem
+    {
+        readonly NativeList<int> _values;
+        EntityCallbackSubscription _subscription;
+
+        public BurstRegisteringSystem(NativeList<int> values)
+            : this() => _values = values;
+
+        [OnAdded(AutoRegister = false)]
+        [ForEachEntity(typeof(TestAlpha))]
+        static void Record(in TestInt value, [PassThroughArgument] NativeList<int> values) =>
+            values.Add(value.Value);
+
+        public void OnReady() => _subscription = RegisterRecord(World, _values);
+
+        public void Execute() => _subscription.Dispose(World);
     }
 
     [TestFixture]
@@ -57,7 +78,7 @@ namespace Trecs.Tests
             var subscription = RegisterOnAdded(env.Accessor, values, isDoubled: true);
 
             AddAlphas(env.Accessor, 3);
-            subscription.Dispose();
+            subscription.Dispose(env.Accessor);
             AddAlphas(env.Accessor, 1);
 
             NAssert.AreEqual(new[] { 2, 4, 6 }, values.AsArray().ToArray());
@@ -84,6 +105,27 @@ namespace Trecs.Tests
         }
 
         [Test]
+        public void WorldDispose_FiresRemovedObserversOfEveryGroup()
+        {
+            int removed = 0;
+            var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
+            var observer = env
+                .Accessor.Events.EntitiesWithTags<TestAlpha>()
+                .OnRemoved((_, range) => removed += range.Count);
+            IDisposable shutdown = null;
+            shutdown = env.Accessor.Events.OnShutdown(() =>
+            {
+                observer.Dispose();
+                shutdown.Dispose();
+            });
+            AddAlphas(env.Accessor, 2);
+
+            env.Dispose();
+
+            NAssert.AreEqual(2, removed);
+        }
+
+        [Test]
         public void CallbacksOfASystem_RegisterOnTheirOwn()
         {
             var system = new CallbackCountingSystem();
@@ -98,6 +140,29 @@ namespace Trecs.Tests
 
             NAssert.AreEqual(3, system.Added);
             NAssert.AreEqual(6, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
+        }
+
+        [Test]
+        public void ABurstRegistration_RunsBetweenObserversByPriority_UntilBurstEndsIt()
+        {
+            using var values = new NativeList<int>(Allocator.Persistent);
+            using var env = EcsTestHelper.CreateEnvironment(
+                new WorldSettings(),
+                builder => builder.AddSystem(new BurstRegisteringSystem(values)),
+                TestTemplates.SimpleAlpha
+            );
+            var alphas = env.Accessor.Events.EntitiesWithTags<TestAlpha>();
+            using var before = alphas.WithPriority(-1).OnAdded((_, _) => values.Add(-100));
+            using var after = env
+                .Accessor.Events.EntitiesWithTags<TestAlpha>()
+                .WithPriority(1)
+                .OnAdded((_, _) => values.Add(100));
+
+            AddAlphas(env.Accessor, 1);
+            env.StepFixedFrames(1);
+            AddAlphas(env.Accessor, 1);
+
+            NAssert.AreEqual(new[] { -100, 1, 100, -100, 100 }, values.AsArray().ToArray());
         }
 
         static void AddAlphas(WorldAccessor accessor, int count)

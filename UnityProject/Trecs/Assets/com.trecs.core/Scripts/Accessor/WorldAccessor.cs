@@ -45,6 +45,9 @@ namespace Trecs
 
         internal IAccessRecorder AccessRecorder;
 
+        // The system that this accessor belongs to, which gets its world event hooks. Null for others.
+        internal ISystemInternal System;
+
         internal WorldAccessor(
             int id,
             World world,
@@ -1378,8 +1381,7 @@ namespace Trecs
             return _world.ComponentSlots.GetColumn<T>(group);
         }
 
-        internal void KeepForWorld(System.IDisposable subscription) =>
-            _eventsManager.KeepForWorld(subscription);
+        internal EventsManager EventsManager => _eventsManager;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void SyncAndRecord<T>(GroupIndex group)

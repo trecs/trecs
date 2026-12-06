@@ -488,9 +488,10 @@ namespace Trecs
             var globalGroup = _worldInfo.GlobalGroup;
 
             // Pass 1: fire OnRemoved for every observed non-global group.
-            foreach (var (group, groupRemovedSubject) in _eventsManager.ReactiveOnRemovedObservers)
+            for (int g = 0; g < _eventsManager.CallbackGroupCount; g++)
             {
-                if (group == globalGroup)
+                var group = GroupIndex.FromIndex(g);
+                if (g == globalGroup.Index || !_eventsManager.HasRemovedCallbacks(group))
                 {
                     continue;
                 }
@@ -499,7 +500,7 @@ namespace Trecs
 
                 if (count > 0)
                 {
-                    groupRemovedSubject.Invoke(new EntityRange(0, count));
+                    _eventsManager.InvokeRemoved(group, new EntityRange(0, count));
                 }
             }
 
@@ -553,7 +554,7 @@ namespace Trecs
                 CallSystemShutdownHooks();
             }
 
-            _eventsManager.ShutdownEvent.Invoke();
+            _eventsManager.InvokeWorld(WorldEvent.Shutdown);
 
             // The input queue is a peer of the heaps and component store, not
             // a leaf that should die first. Keep it alive across SystemRunner
@@ -699,6 +700,13 @@ namespace Trecs
                 {
                     systemInternal.World = CreateAccessorForSystem(system.GetType());
                 }
+
+                TrecsAssert.That(
+                    systemInternal.World.System == null,
+                    "System {0} shares its accessor with another system",
+                    system.GetType()
+                );
+                systemInternal.World.System = systemInternal;
             }
         }
 
@@ -819,9 +827,9 @@ namespace Trecs
                 "EntityInputQueue"
             );
 
-            _systemRunner.SetEventSubjects(_eventsManager);
+            _systemRunner.SetEventsManager(_eventsManager);
 
-            _entityInputQueue.SetInputsAppliedSubject(_eventsManager.InputsAppliedEvent);
+            _entityInputQueue.SetEventsManager(_eventsManager);
 
             _systemAddLocked = true;
             InitializeSystemAccessors(); // This has to happen before LoadSystems

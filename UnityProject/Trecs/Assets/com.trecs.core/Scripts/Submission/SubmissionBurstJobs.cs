@@ -54,6 +54,13 @@ namespace Trecs.Internal
 
         public int HeaderSize;
 
+        // By slot: what the main thread appends to the group's pending lists.
+        [WriteOnly]
+        public NativeArray<EntityHandle> References;
+
+        [WriteOnly]
+        public NativeArray<ulong> SortKeys;
+
         public void Execute(int idx)
         {
             unsafe
@@ -61,6 +68,11 @@ namespace Trecs.Internal
                 var work = Slots[idx];
                 var slotPtr = (byte*)work.SlotPtr;
                 var hdr = (FastAddSlotHeader*)slotPtr;
+                References[idx] = hdr->ReservedRef;
+                SortKeys[idx] = DoubleBufferedEntitiesToAdd.MakeSortKey(
+                    hdr->AccessorId,
+                    hdr->SortKey
+                );
                 var setMask = hdr->SetMask;
                 int gIdx = work.GroupIdx;
                 var layoutHeader = LayoutHeaders[gIdx];
@@ -96,6 +108,31 @@ namespace Trecs.Internal
                         );
                     }
                 }
+            }
+        }
+    }
+
+    // Maps the handles of entities added to one group, at consecutive indices.
+    [BurstCompile]
+    internal unsafe struct SetEntityHandlesJob : IJob
+    {
+        // By value: its lists share their data, and the job gets their safety handles.
+        public EntityHandleMap Map;
+
+        [NativeDisableUnsafePtrRestriction]
+        public EntityHandle* References;
+
+        public int Count;
+        public EntityIndex First;
+
+        public void Execute()
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                Map.SetEntityHandle(
+                    References[i],
+                    new EntityIndex(First.Index + i, First.GroupIndex)
+                );
             }
         }
     }
