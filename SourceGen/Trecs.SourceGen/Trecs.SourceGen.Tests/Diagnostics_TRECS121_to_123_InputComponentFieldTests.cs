@@ -174,6 +174,28 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
     }
 
     [Test]
+    public void TRECS123_RetainPlusInputNativeArrayPtr_Fires()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public partial struct CCmd : Trecs.IEntityComponent
+                {
+                    public Trecs.InputNativeArrayPtr<int> Payload;
+                }
+
+                public partial class PlayerTemplate : Trecs.ITemplate
+                {
+                    [Trecs.Input(Trecs.MissingInputBehavior.Retain)]
+                    CCmd Command;
+                }
+            }
+            """;
+
+        AssertDiagnostic(source, "TRECS123");
+    }
+
+    [Test]
     public void TRECS123_RetainPlusInputSharedPtr_Fires()
     {
         const string source = """

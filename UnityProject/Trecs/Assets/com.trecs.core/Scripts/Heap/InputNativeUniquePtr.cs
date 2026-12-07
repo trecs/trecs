@@ -80,6 +80,11 @@ namespace Trecs
             return ref UnsafeUtility.AsRef<T>(ptr);
         }
 
+        /// <summary>Main-thread read view, in Burst or C#.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly ref readonly T Read(SystemWorld world) =>
+            ref UnsafeUtility.AsRef<T>(world.Data.InputResolver.Resolve<T>(Handle));
+
         /// <summary>
         /// Burst-compatible read view. Pass a resolver obtained via
         /// <see cref="InputNativeUniqueHeap.Resolver"/>.

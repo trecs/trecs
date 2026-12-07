@@ -118,6 +118,9 @@ namespace Trecs.Internal
         // The world's sets.
         public NativeHashMap<SetId, EntitySetStorage> Sets;
 
+        /// <summary>The input heap's table, for reads of input pointers on the main thread in Burst.</summary>
+        public InputNativeUniqueResolver InputResolver;
+
         public readonly NativeSchedulerCalls Calls;
 
         // A failure that C# did not throw yet. A byte, as in JobTracker.
@@ -140,6 +143,7 @@ namespace Trecs.Internal
             VariableRng = default;
             EnableBits = default;
             Sets = default;
+            InputResolver = default;
             Worlds = new(64, allocator);
             Tracker = new JobTracker(Table, allocator);
             Plans = new(256, allocator);

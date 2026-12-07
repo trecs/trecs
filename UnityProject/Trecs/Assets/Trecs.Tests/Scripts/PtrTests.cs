@@ -1409,6 +1409,74 @@ namespace Trecs.Tests
         }
 
         [Test]
+        public void InputNativeUniqueHeap_AllocArray_ReadsItems_EmptyIsNull()
+        {
+            var heap = new InputNativeUniqueHeap(TrecsLog.Default);
+            var ptr = heap.AllocArray<int>(1, 3, out var items);
+            items[0] = 4;
+            items[1] = 5;
+            items[2] = 6;
+            var empty = heap.AllocArray<int>(1, 0, out var none);
+
+            var read = ptr.Read(heap.Resolver);
+            NAssert.AreEqual(new[] { 4, 5, 6 }, read.ToArray());
+            NAssert.IsTrue(empty.IsNull);
+            NAssert.AreEqual(0, none.Length);
+            NAssert.AreEqual(0, empty.Read(heap.Resolver).Length);
+            NAssert.AreEqual(1, heap.NumLiveAllocations);
+
+            heap.ClearAtOrBeforeFrame(1);
+            NAssert.AreEqual(0, heap.NumLiveAllocations);
+            heap.Dispose();
+        }
+
+        [Test]
+        public void InputNativeUniqueHeap_ArrayAndSingle_DoNotReadAsEachOther()
+        {
+            var heap = new InputNativeUniqueHeap(TrecsLog.Default);
+            var array = heap.AllocArray<int>(1, 1, out var items);
+            items[0] = 7;
+            var single = heap.Alloc<int>(1, 8);
+
+            NAssert.Catch(() => new InputNativeUniquePtr<int>(array.Handle).Read(heap.Resolver));
+            NAssert.Catch(() => new InputNativeArrayPtr<int>(single.Handle).Read(heap.Resolver));
+            heap.Dispose();
+        }
+
+        [Test]
+        public void InputNativeUniqueHeap_SerializeDeserialize_Arrays_RoundTrip()
+        {
+            using var buffer = new SerializationBuffer(MakeRegistry());
+
+            var src = new InputNativeUniqueHeap(TrecsLog.Default);
+            var bytes = src.AllocArray<byte>(10, 3, out var byteItems);
+            byteItems[0] = 1;
+            byteItems[1] = 2;
+            byteItems[2] = 3;
+            var doubles = src.AllocArray<double>(10, 2, out var doubleItems);
+            doubleItems[0] = 1.5;
+            doubleItems[1] = -2.25;
+            var single = src.Alloc<int>(11, 9);
+            buffer.StartWrite(version: 1, includeTypeChecks: true);
+            src.Serialize(buffer.Writer);
+            buffer.EndWrite();
+            src.Dispose();
+
+            buffer.ResetMemoryPosition();
+            var dst = new InputNativeUniqueHeap(TrecsLog.Default);
+            buffer.StartRead();
+            dst.Deserialize(buffer.Reader);
+            buffer.StopRead(verifySentinel: false);
+
+            NAssert.AreEqual(new byte[] { 1, 2, 3 }, bytes.Read(dst.Resolver).ToArray());
+            NAssert.AreEqual(new[] { 1.5, -2.25 }, doubles.Read(dst.Resolver).ToArray());
+            NAssert.AreEqual(9, single.Read(dst.Resolver));
+            var next = dst.AllocArray<int>(12, 1, out _);
+            NAssert.AreNotEqual(single.Handle, next.Handle);
+            dst.Dispose();
+        }
+
+        [Test]
         public unsafe void InputNativeUniqueHeap_ResolveUnsafePtr_WrongT_Throws()
         {
             // Wrong-T read fails the structural TypeHash check on the

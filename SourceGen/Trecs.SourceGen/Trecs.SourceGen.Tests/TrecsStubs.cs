@@ -1072,6 +1072,7 @@ internal static class TrecsStubs
             public readonly struct UniquePtr<T> where T : class { }
             public readonly struct SharedPtr<T> where T : class { }
             public readonly struct InputNativeUniquePtr<T> where T : unmanaged { }
+            public readonly struct InputNativeArrayPtr<T> where T : unmanaged { }
             public readonly struct InputNativeSharedPtr<T> where T : unmanaged { }
             public readonly struct InputUniquePtr<T> where T : class { }
             public readonly struct InputSharedPtr<T> where T : class { }

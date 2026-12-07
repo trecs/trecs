@@ -140,6 +140,54 @@ namespace Trecs
         internal InputNativeUniquePtr<T> Alloc<T>(int frame)
             where T : unmanaged => Alloc<T>(frame, default);
 
+        /// <returns>Null for no items.</returns>
+        internal unsafe InputNativeArrayPtr<T> AllocArray<T>(
+            int frame,
+            int length,
+            out Span<T> items
+        )
+            where T : unmanaged
+        {
+            TrecsDebugAssert.That(!_isDisposed);
+            TrecsDebugAssert.That(frame >= 0);
+            TrecsAssert.That(
+                length >= 0 && length <= int.MaxValue / UnsafeUtility.SizeOf<T>(),
+                "InputNativeArrayPtr.Alloc: length {0} out of range",
+                length
+            );
+            if (length == 0)
+            {
+                items = default;
+                return default;
+            }
+
+            var size = length * UnsafeUtility.SizeOf<T>();
+            var ptr = UnsafeUtility.Malloc(size, UnsafeUtility.AlignOf<T>(), Allocator.Persistent);
+            var handle = new InputPtrHandle(_nextHandleId++);
+            _allocations.Add(
+                handle,
+                new InputAllocation((IntPtr)ptr, size, InputNativeUniqueResolver.ArrayTag<T>())
+            );
+            TrackHandle(frame, handle);
+            _log.Trace(
+                "Allocated input native array type={0} handle={1} length={2} frame={3}",
+                typeof(T),
+                handle.Value,
+                length,
+                frame
+            );
+            items = new Span<T>(ptr, length);
+            return new InputNativeArrayPtr<T>(handle);
+        }
+
+        internal unsafe ReadOnlySpan<T> ResolveArray<T>(InputPtrHandle handle)
+            where T : unmanaged
+        {
+            AssertMainThread();
+            TrecsDebugAssert.That(!_isDisposed);
+            return _resolver.ResolveArray<T>(handle);
+        }
+
         internal unsafe void* ResolveUnsafePtr<T>(InputPtrHandle handle)
             where T : unmanaged
         {

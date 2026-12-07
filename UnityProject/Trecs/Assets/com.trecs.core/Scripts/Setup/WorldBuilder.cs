@@ -400,6 +400,7 @@ namespace Trecs
 
             jobScheduler.SetHandles(entityQuerier.GetEntityHandleMap());
             jobScheduler.Data.Sets = setStore.EntitySets;
+            jobScheduler.Data.InputResolver = inputNativeUniqueHeap.Resolver;
 
             var submitter = new EntitySubmitter(
                 log,

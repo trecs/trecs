@@ -200,6 +200,7 @@ When an `[Input]` component needs variable-sized or large data — a network pac
 | Type | Backing storage | When to use |
 |------|-----------------|-------------|
 | `InputNativeUniquePtr<T>` (where `T : unmanaged`) | Per-allocation native buffer (Burst-readable) | Owned, unmanaged payloads — small variable-sized buffers, one writer per allocation. |
+| `InputNativeArrayPtr<T>` (where `T : unmanaged`) | Per-allocation native buffer of any length (Burst-readable) | A variable number of unmanaged items, such as a command list. Saves only the items, where a fixed list saves its whole capacity. Null for no items. |
 | `InputNativeSharedPtr<T>` (where `T : unmanaged`) | Refcounted blob handle | Shared unmanaged data that can be referenced from multiple input components at once. |
 | `InputSharedPtr<T>` (where `T : class`) | Refcounted blob handle (managed) | Shared managed objects (read-only views, big readonly data). |
 | `InputUniquePtr<T>` (where `T : class`) | Pool-managed instance | Owned managed objects pulled from an `ITrecsPoolManager`. |
@@ -224,7 +225,15 @@ public partial class IngestPacketsSystem : ISystem
 }
 ```
 
-Input pointers have **no `Dispose`** — storage is bulk-released when the input frame retires. Reading works the same as persistent siblings (`ptr.Read(world)` or `ptr.Read(in resolver)` from a job).
+An `InputNativeArrayPtr<T>` takes its items at allocation, from a span or a list, or gives a span to fill:
+
+```csharp
+var ptr = InputNativeArrayPtr.Alloc<Command>(World, pendingCommands);
+// In a Fixed system, in Burst or C#; empty for null:
+foreach (var command in input.Commands.Read(World)) { /* ... */ }
+```
+
+Input pointers have **no `Dispose`** — storage is bulk-released when the input frame retires. Reading works the same as persistent siblings: `ptr.Read(world)` on the main thread, with a `SystemWorld` in Burst too, or `ptr.Read(in resolver)` from a job.
 
 ### Source-generator rules
 

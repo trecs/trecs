@@ -105,7 +105,7 @@ public partial class ProcessInputSystem : ISystem
 
 ## Variable-sized input payloads
 
-Plain `[Input]` components hold fixed-size data. When an input value is variable-sized or large enough that copying it into a component is wasteful (a network packet, a serialized command list, a managed object reference), use one of the **input pointer** types (`InputNativeUniquePtr<T>`, `InputNativeSharedPtr<T>`, `InputSharedPtr<T>`, `InputUniquePtr<T>`) on the `[Input]` field. They mirror the persistent pointer types but their backing storage is bulk-released when the target input frame retires, so there is no `Dispose`.
+Plain `[Input]` components hold fixed-size data. When an input value is variable-sized or large enough that copying it into a component is wasteful (a network packet, a serialized command list, a managed object reference), use one of the **input pointer** types (`InputNativeUniquePtr<T>`, `InputNativeArrayPtr<T>`, `InputNativeSharedPtr<T>`, `InputSharedPtr<T>`, `InputUniquePtr<T>`) on the `[Input]` field. They mirror the persistent pointer types but their backing storage is bulk-released when the target input frame retires, so there is no `Dispose`.
 
 See [Pointers — input pointer types](../experimental/pointers.md#input-pointer-types) for the full table, the allocation pattern, and the source-generator rules (TRECS121–123) that constrain pointer fields inside `[Input]` components.
 

@@ -359,6 +359,7 @@ namespace Trecs.SourceGen.Template
         private static readonly string[] InputPtrTypeNames =
         {
             "InputNativeUniquePtr",
+            "InputNativeArrayPtr",
             "InputNativeSharedPtr",
             "InputUniquePtr",
             "InputSharedPtr",

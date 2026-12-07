@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs.Internal
 {
@@ -55,6 +56,38 @@ namespace Trecs.Internal
             );
             return (void*)alloc.Ptr;
         }
+
+        /// <summary>
+        /// Type-checked resolve of an <see cref="InputNativeArrayPtr{T}"/>. Null gives an empty span.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public unsafe ReadOnlySpan<T> ResolveArray<T>(InputPtrHandle handle)
+            where T : unmanaged
+        {
+            if (handle.IsNull)
+            {
+                return default;
+            }
+
+            var found = _allocations.TryGetValue(handle, out var alloc);
+            TrecsAssert.That(
+                found,
+                "InputNativeUniqueResolver: handle {0} not found (already-trimmed frame, stale handle, or wrong heap?)",
+                handle.Value
+            );
+            TrecsAssert.That(
+                alloc.TypeHash == ArrayTag<T>(),
+                "InputNativeUniqueResolver: handle {0} is no array of the type read (allocated as TypeId={1})",
+                handle.Value,
+                alloc.TypeHash.Value
+            );
+            return new ReadOnlySpan<T>((void*)alloc.Ptr, alloc.Size / UnsafeUtility.SizeOf<T>());
+        }
+
+        // An array allocation's type tag: the element's TypeId, changed so that a single value of the element type
+        // never matches it. Derived, not a TypeId of its own, so explicit type ids need no extra entry.
+        internal static TypeId ArrayTag<T>()
+            where T : unmanaged => new(TypeId<T>.Value.Value ^ unchecked((int)0x9E3779B9));
     }
 
     /// <summary>
