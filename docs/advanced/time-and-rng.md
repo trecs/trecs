@@ -70,6 +70,14 @@ float fixedRand = World.FixedRng.Next();
 float varRand = World.VariableRng.Next();
 ```
 
+`Rng` is a struct, and these properties return it by `ref`, also in Burst code of a struct system. A copy draws its own stream and leaves the world's where it was, so keep a `ref` for several draws:
+
+```csharp
+ref var rng = ref World.Rng;
+float x = rng.Next();
+float y = rng.Next();
+```
+
 Fork the RNG for independent sub-sequences:
 
 ```csharp

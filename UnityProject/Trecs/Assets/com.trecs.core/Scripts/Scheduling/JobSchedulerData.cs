@@ -108,6 +108,16 @@ namespace Trecs.Internal
 
         public EntityCallbackRegistry Callbacks;
 
+        // The world's streams: one place, so that every accessor and system draws from it.
+        public Rng FixedRng;
+        public Rng VariableRng;
+
+        // The world's. Set once the systems are known.
+        public SystemEnableBits EnableBits;
+
+        // The world's sets.
+        public NativeHashMap<SetId, EntitySetStorage> Sets;
+
         public readonly NativeSchedulerCalls Calls;
 
         // A failure that C# did not throw yet. A byte, as in JobTracker.
@@ -126,6 +136,10 @@ namespace Trecs.Internal
             Table = worldInfo == null ? default : new ComponentTable(worldInfo, allocator);
             HandleMap = default;
             HandleIdsByGroup = default;
+            FixedRng = default;
+            VariableRng = default;
+            EnableBits = default;
+            Sets = default;
             Worlds = new(64, allocator);
             Tracker = new JobTracker(Table, allocator);
             Plans = new(256, allocator);

@@ -16,99 +16,59 @@ namespace Trecs
     public readonly ref struct SetAccessor<T>
         where T : struct, IEntitySet
     {
-        readonly WorldAccessor _world;
-        readonly SetId _setId;
+        readonly SystemWorld _world;
 
-        internal SetAccessor(WorldAccessor world)
+        internal SetAccessor(SystemWorld world)
         {
             _world = world;
-            _setId = EntitySet<T>.Value.Id;
         }
 
         /// <summary>
-        /// Queue an Add for the next submission. No sync — the per-set deferred
-        /// queues are independent of any outstanding job state.
+        /// Queues adding the entity for the next submission.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredAdd(EntityIndex entityIndex)
-        {
-            // Slot 0 is the main-thread writer slot — see NativeSetDeferredQueues
-            // for the full slot-layout invariant (worker threads always get a
-            // non-zero index, so no concurrent write to slot 0 is possible).
-            _world.GetSetDeferredQueues(_setId).AddQueue.GetBag(0).Enqueue(entityIndex);
-        }
+        public void DeferredAdd(EntityIndex entityIndex) =>
+            _world.ToNative().DeferredSetAdd<T>(entityIndex);
+
+        /// <inheritdoc cref="DeferredAdd(EntityIndex)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void DeferredAdd(EntityHandle entityHandle) =>
+            _world.ToNative().DeferredSetAdd<T>(entityHandle);
 
         /// <summary>
-        /// Queue an Add for the next submission. See
-        /// <see cref="DeferredAdd(EntityIndex)"/>.
+        /// Queues removing the entity for the next submission.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredAdd(EntityHandle entityHandle)
-        {
-            DeferredAdd(entityHandle.ToIndex(_world));
-        }
+        public void DeferredRemove(EntityIndex entityIndex) =>
+            _world.ToNative().DeferredSetRemove<T>(entityIndex);
+
+        /// <inheritdoc cref="DeferredRemove(EntityIndex)"/>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void DeferredRemove(EntityHandle entityHandle) =>
+            _world.ToNative().DeferredSetRemove<T>(entityHandle);
 
         /// <summary>
-        /// Queue a Remove for the next submission. No sync.
+        /// Queues clearing the set for the next submission.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredRemove(EntityIndex entityIndex)
-        {
-            // Slot 0 is the main-thread writer slot — see NativeSetDeferredQueues
-            // for the full slot-layout invariant.
-            _world.GetSetDeferredQueues(_setId).RemoveQueue.GetBag(0).Enqueue(entityIndex);
-        }
+        public void DeferredClear() => _world.ToNative().DeferredSetClear<T>();
 
         /// <summary>
-        /// Queue a Remove for the next submission. See
-        /// <see cref="DeferredRemove(EntityIndex)"/>.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredRemove(EntityHandle entityHandle)
-        {
-            DeferredRemove(entityHandle.ToIndex(_world));
-        }
-
-        /// <summary>
-        /// Queue a Clear for the next submission. At submission time, a queued
-        /// clear supersedes any queued <see cref="DeferredAdd(EntityIndex)"/> /
-        /// <see cref="DeferredRemove(EntityIndex)"/> for the same set, regardless
-        /// of call order — analogous to how a queued remove supersedes a queued
-        /// move on an entity. Use <see cref="SetWrite{T}.Clear"/> if you need
-        /// the clear to take effect within the current frame.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredClear()
-        {
-            _world.GetSetDeferredQueues(_setId).RequestClear();
-        }
-
-        /// <summary>
-        /// Returns a synchronous read-only view after syncing outstanding writer jobs.
-        /// Cache the result for repeated access in a tight loop.
+        /// Synchronous read view. Waits for the jobs that write the set, once.
         /// </summary>
         public SetRead<T> Read
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                _world.SyncSetForRead(_setId);
-                return new SetRead<T>(_world, _world.GetSetCollection(_setId));
-            }
+            get => new(_world.ToNative(), _world.SyncSetForRead(SetId<T>.Value));
         }
 
         /// <summary>
-        /// Returns a synchronous read+write view after syncing all outstanding jobs.
-        /// Cache the result for repeated access in a tight loop.
+        /// Synchronous read and write view. Waits for all jobs that use the set, once.
         /// </summary>
         public SetWrite<T> Write
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                _world.SyncSetForWrite(_setId);
-                return new SetWrite<T>(_world, _setId, _world.GetSetCollection(_setId));
-            }
+            get => new(_world.ToNative(), _world.SyncSetForWrite(SetId<T>.Value));
         }
     }
 }

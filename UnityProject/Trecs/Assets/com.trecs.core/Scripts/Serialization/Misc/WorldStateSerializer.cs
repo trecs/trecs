@@ -650,7 +650,7 @@ namespace Trecs
 
         void DeserializeImpl(ISerializationReader reader)
         {
-            reader.ReadInPlace("rngSeed", _world.FixedRng);
+            reader.Read("rngSeed", ref _world.FixedRng);
             _world.SystemRunner._currentFixedFrameCount = reader.Read<int>("FixedFrameCount");
             _world.SystemRunner._elapsedFixedTime = reader.Read<float>("FixedElapsedTime");
             ReadBlockGuard(BlockGuard.AfterTimingFields, reader);

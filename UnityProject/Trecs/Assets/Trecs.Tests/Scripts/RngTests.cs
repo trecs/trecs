@@ -15,7 +15,7 @@ namespace Trecs.Tests
         [Test]
         public void TestNextInt()
         {
-            var rng = new Rng();
+            var rng = new Rng(12345);
 
             var found = new HashSet<int>();
             var countdown = 10;
@@ -36,7 +36,7 @@ namespace Trecs.Tests
         [Test]
         public void TestNext()
         {
-            var rng = new Rng();
+            var rng = new Rng(12345);
 
             for (int i = 0; i < 10; i++)
             {

@@ -14,18 +14,18 @@ namespace Trecs
     public readonly ref struct SetWrite<T>
         where T : struct, IEntitySet
     {
-        readonly WorldAccessor _world;
-        readonly SetId _setId;
+        readonly NativeWorldAccessor _world;
+        readonly EntitySetStorage _set;
 
         [NativeDisableContainerSafetyRestriction]
         readonly NativeList<SetGroupEntry> _entriesPerGroup;
 
         readonly NativeList<GroupIndex> _registeredGroups;
 
-        internal SetWrite(WorldAccessor world, SetId setId, in EntitySetStorage set)
+        internal SetWrite(in NativeWorldAccessor world, in EntitySetStorage set)
         {
             _world = world;
-            _setId = setId;
+            _set = set;
             _entriesPerGroup = set._entriesPerGroup;
             _registeredGroups = set._registeredGroups;
         }
@@ -61,7 +61,7 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Clear()
         {
-            _world.ClearSet(_setId);
+            _set.Clear();
         }
 
         // ── Read operations (write-sync is a superset of read-sync) ──────

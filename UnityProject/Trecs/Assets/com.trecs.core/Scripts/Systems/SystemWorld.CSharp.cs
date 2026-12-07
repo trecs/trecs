@@ -34,15 +34,6 @@ namespace Trecs
         /// <inheritdoc cref="WorldAccessor.StepFixedFrame"/>
         public void StepFixedFrame() => Accessor.StepFixedFrame();
 
-        /// <inheritdoc cref="WorldAccessor.Rng"/>
-        public Rng Rng => Accessor.Rng;
-
-        /// <inheritdoc cref="WorldAccessor.FixedRng"/>
-        public Rng FixedRng => Accessor.FixedRng;
-
-        /// <inheritdoc cref="WorldAccessor.VariableRng"/>
-        public Rng VariableRng => Accessor.VariableRng;
-
         /// <inheritdoc cref="WorldAccessor.DebugName"/>
         public string DebugName => Accessor.DebugName;
 
@@ -101,27 +92,6 @@ namespace Trecs
 
         /// <inheritdoc cref="WorldAccessor.Submit"/>
         public void Submit() => Accessor.Submit();
-
-        /// <inheritdoc cref="WorldAccessor.RemoveEntitiesWithTags(TagSet)"/>
-        public void RemoveEntitiesWithTags(TagSet tags) => Accessor.RemoveEntitiesWithTags(tags);
-
-        public void RemoveEntitiesWithTags<T1>()
-            where T1 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2, T3>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2, T3>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2, T3, T4>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2, T3, T4>.Value);
 
         /// <inheritdoc cref="WorldAccessor.CountEntitiesInGroups"/>
         public int CountEntitiesInGroups(ReadOnlyList<GroupIndex> groups) =>
@@ -209,34 +179,8 @@ namespace Trecs
         public NativeArray<EntityHandle> ReserveEntityHandles(int count, Allocator allocator) =>
             Accessor.ReserveEntityHandles(count, allocator);
 
-        /// <inheritdoc cref="WorldAccessor.Set{T}"/>
-        public SetAccessor<T> Set<T>()
-            where T : struct, IEntitySet => Accessor.Set<T>();
-
-        /// <inheritdoc cref="WorldAccessor.Set(SetId)"/>
-        public SetByIdAccessor Set(SetId setId) => Accessor.Set(setId);
-
         /// <inheritdoc cref="WorldAccessor.GetSystems"/>
         public IReadOnlyList<SystemEntry> GetSystems() => Accessor.GetSystems();
-
-        /// <inheritdoc cref="WorldAccessor.SetSystemPaused"/>
-        public void SetSystemPaused(int systemIndex, bool paused) =>
-            Accessor.SetSystemPaused(systemIndex, paused);
-
-        /// <inheritdoc cref="WorldAccessor.IsSystemPaused"/>
-        public bool IsSystemPaused(int systemIndex) => Accessor.IsSystemPaused(systemIndex);
-
-        /// <inheritdoc cref="WorldAccessor.SetSystemEnabled"/>
-        public void SetSystemEnabled(int systemIndex, EnableChannel channel, bool enabled) =>
-            Accessor.SetSystemEnabled(systemIndex, channel, enabled);
-
-        /// <inheritdoc cref="WorldAccessor.IsSystemEnabled"/>
-        public bool IsSystemEnabled(int systemIndex, EnableChannel channel) =>
-            Accessor.IsSystemEnabled(systemIndex, channel);
-
-        /// <inheritdoc cref="WorldAccessor.IsSystemEffectivelyEnabled"/>
-        public bool IsSystemEffectivelyEnabled(int systemIndex) =>
-            Accessor.IsSystemEffectivelyEnabled(systemIndex);
 
         /// <inheritdoc cref="WorldAccessor.BlobCache"/>
         public BlobCache BlobCache => Accessor.BlobCache;

@@ -1520,13 +1520,12 @@ namespace Trecs.Internal
 
         internal unsafe NativeWorldAccessor ProvideNativeWorldAccessor(
             int accessorId,
-            bool canMutateSimulation,
+            NativeWorldAccessorFlags flags,
             NativeWorldTickInfo tickInfo
         )
         {
-            var flags = NativeWorldAccessorFlags.None;
-            if (canMutateSimulation)
-                flags |= NativeWorldAccessorFlags.AllowSimulationMutation;
+            bool canMutateSimulation =
+                (flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0;
 
             // Stamp the chunk-store resolver with the same role bit so the Burst-job
             // Write paths reachable through it (TrecsList.Write, NativeUniquePtr.Write)

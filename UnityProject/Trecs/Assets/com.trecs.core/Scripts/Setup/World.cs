@@ -38,8 +38,6 @@ namespace Trecs
         readonly ComponentArraySerializerRegistry _componentArraySerializerRegistry;
         IAccessRecorder _accessRecorder;
         readonly WorldSettings _settings;
-        readonly Rng _fixedRng;
-        readonly Rng _variableUpdateRng;
         readonly WorldInfo _worldInfo;
         readonly EntityInputQueue _entityInputQueue;
         readonly EventsManager _eventsManager;
@@ -115,12 +113,15 @@ namespace Trecs
             _settings = settings ?? new WorldSettings();
             _blobCache = blobCache;
             _nativeBlobBoxPool = nativeBlobBoxPool;
-            _fixedRng = new Rng(_settings.RandomSeed);
             _interpolatedPreviousSaverManager = interpolatedPreviousSaverManager;
 
+            ref var schedulerData = ref systemRunner.JobScheduler.Data;
+            schedulerData.FixedRng = new Rng(
+                _settings.RandomSeed ?? (ulong)System.Environment.TickCount
+            );
             // Not important that we use a deterministic seed for variable rng
             // but also no harm in doing so
-            _variableUpdateRng = _fixedRng.Fork();
+            schedulerData.VariableRng = schedulerData.FixedRng.Fork();
             _worldInfo = worldInfo;
 
             _heapAllocator = new EcsHeapAllocator(
@@ -320,12 +321,12 @@ namespace Trecs
         /// Do not use this inside systems!  Use the Rng from Accessor instead
         /// This is important so that variable systems use a different rng compared to fixed
         /// </summary>
-        internal Rng FixedRng
+        internal ref Rng FixedRng
         {
             get
             {
                 TrecsDebugAssert.That(!_isDisposed);
-                return _fixedRng;
+                return ref _systemRunner.JobScheduler.Data.FixedRng;
             }
         }
 
@@ -333,12 +334,12 @@ namespace Trecs
         /// Do not use this inside systems!  Use the Rng from Accessor instead
         /// This is important so that variable systems use a different rng compared to fixed
         /// </summary>
-        internal Rng VariableRng
+        internal ref Rng VariableRng
         {
             get
             {
                 TrecsDebugAssert.That(!_isDisposed);
-                return _variableUpdateRng;
+                return ref _systemRunner.JobScheduler.Data.VariableRng;
             }
         }
 
@@ -838,6 +839,7 @@ namespace Trecs
             var loadInfo = _systemLoader.LoadSystems(this, _systems);
 
             _systemEnableState.Initialize(loadInfo.Systems.Count);
+            _systemRunner.JobScheduler.Data.EnableBits = _systemEnableState.Bits;
 
             using (TrecsProfiling.Start("SystemRunner.Initialize"))
             {
@@ -1007,8 +1009,6 @@ namespace Trecs
                 entitiesDb: _querier,
                 worldInfo: _worldInfo,
                 eventsManager: _eventsManager,
-                fixedRng: _fixedRng,
-                variableRng: _variableUpdateRng,
                 entityInputQueue: _entityInputQueue,
                 role: role,
                 isInput: isInput,

@@ -214,15 +214,18 @@ namespace Trecs
         public readonly bool HasAnyCriteria => !Terms.IsEmpty;
 
         /// <inheritdoc cref="QueryBuilder.InSet{T}"/>
-        public readonly SparseQueryBuilder InSet<T>()
-            where T : struct, IEntitySet => ToBuilder().InSet<T>();
+        public readonly SystemSetQuery InSet<T>()
+            where T : struct, IEntitySet => new(this, SetId<T>.Value);
 
         /// <inheritdoc cref="QueryBuilder.InSet(EntitySet)"/>
-        public readonly SparseQueryBuilder InSet(EntitySet entitySet) =>
-            ToBuilder().InSet(entitySet);
+        public readonly SystemSetQuery InSet(EntitySet entitySet) => new(this, entitySet.Id);
 
         /// <inheritdoc cref="QueryBuilder.InSet(SetId)"/>
-        public readonly SparseQueryBuilder InSet(SetId setId) => ToBuilder().InSet(setId);
+        public readonly SystemSetQuery InSet(SetId setId) => new(this, setId);
+
+        /// <summary>The group matches the criteria: has the tags and components.</summary>
+        public readonly bool Matches(GroupIndex group) =>
+            Contains(ref World.Data, GroupRange(), group);
 
         /// <inheritdoc cref="QueryBuilder.Groups"/>
         public readonly ReadOnlyList<GroupIndex> Groups() => ToBuilder().Groups();
@@ -233,7 +236,21 @@ namespace Trecs
         // C# only.
         readonly QueryBuilder ToBuilder() => Terms.ToBuilder(World.Accessor);
 
-        readonly RangeInt GroupRange()
+        // Into the world's query groups.
+        internal static bool Contains(ref JobSchedulerData data, RangeInt groups, GroupIndex group)
+        {
+            for (int i = groups.start; i < groups.end; i++)
+            {
+                if (data.Groups[i].Group == group)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal readonly RangeInt GroupRange()
         {
             TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
             bool found = World.Data.TryGetQuery(World.Index, Terms, out int query);
@@ -287,6 +304,156 @@ namespace Trecs
             query.Terms.Add(kind, id);
             return query;
         }
+    }
+
+    /// <summary>
+    /// Like <see cref="SparseQueryBuilder"/>, for Burst code on the main thread: the entities of a
+    /// set in the groups of a query. Iterating waits for the jobs that write the set.
+    /// </summary>
+    public readonly struct SystemSetQuery
+    {
+        readonly SystemQuery _query;
+        readonly SetId _set;
+
+        internal SystemSetQuery(SystemQuery query, SetId set)
+        {
+            _query = query;
+            _set = set;
+        }
+
+        public SystemSetGroupSliceIterator GroupSlices()
+        {
+            bool isFiltered = _query.HasAnyCriteria;
+            return new(
+                _query.World,
+                _query.World.SyncSetForRead(_set),
+                isFiltered ? _query.GroupRange() : default,
+                isFiltered
+            );
+        }
+
+        public SystemSetIndexIterator Indices() => new(GroupSlices());
+
+        public SystemSetHandleIterator Handles() => new(Indices(), _query.World);
+
+        public int Count()
+        {
+            int count = 0;
+            foreach (var _ in Indices())
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>What <see cref="SystemSetQuery.GroupSlices"/> returns: groups with members only.</summary>
+    public struct SystemSetGroupSliceIterator
+    {
+        readonly SystemWorld _world;
+        readonly EntitySetStorage _set;
+
+        // Into the world's query groups. Not filtered: every group of the set.
+        readonly RangeInt _groups;
+        readonly bool _isFiltered;
+        int _registered;
+        internal SetGroupEntry Entry;
+
+        internal SystemSetGroupSliceIterator(
+            SystemWorld world,
+            EntitySetStorage set,
+            RangeInt groups,
+            bool isFiltered
+        )
+        {
+            _world = world;
+            _set = set;
+            _groups = groups;
+            _isFiltered = isFiltered;
+            _registered = -1;
+            Entry = default;
+        }
+
+        public readonly SparseGroupSlice Current => new(Entry.GroupIndex, Entry.Indices);
+
+        public readonly SystemSetGroupSliceIterator GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (++_registered < _set._registeredGroups.Length)
+            {
+                var group = _set._registeredGroups[_registered];
+                if (_isFiltered && !SystemQuery.Contains(ref _world.Data, _groups, group))
+                {
+                    continue;
+                }
+
+                Entry = _set._entriesPerGroup[group.Index];
+                if (Entry.Count > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>What <see cref="SystemSetQuery.Indices"/> returns.</summary>
+    public struct SystemSetIndexIterator
+    {
+        SystemSetGroupSliceIterator _slices;
+        int _count;
+        int _index;
+
+        internal SystemSetIndexIterator(SystemSetGroupSliceIterator slices)
+        {
+            _slices = slices;
+            _count = 0;
+            _index = 0;
+        }
+
+        public readonly EntityIndex Current =>
+            new(_slices.Entry.Indices[_index], _slices.Entry.GroupIndex);
+
+        public readonly SystemSetIndexIterator GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            _index++;
+            while (_index >= _count)
+            {
+                if (!_slices.MoveNext())
+                {
+                    return false;
+                }
+
+                _count = _slices.Entry.Count;
+                _index = 0;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>What <see cref="SystemSetQuery.Handles"/> returns.</summary>
+    public struct SystemSetHandleIterator
+    {
+        SystemSetIndexIterator _indices;
+        readonly NativeWorldAccessor _world;
+
+        internal SystemSetHandleIterator(SystemSetIndexIterator indices, SystemWorld world)
+        {
+            _indices = indices;
+            _world = world.ToNative();
+        }
+
+        public readonly EntityHandle Current => _indices.Current.ToHandle(_world);
+
+        public readonly SystemSetHandleIterator GetEnumerator() => this;
+
+        public bool MoveNext() => _indices.MoveNext();
     }
 
     /// <summary>Like <see cref="IndexQueryIterator"/>, for Burst code on the main thread.</summary>

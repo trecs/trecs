@@ -76,7 +76,7 @@ namespace Trecs.Samples.JobSystem
         void SpawnParticles(int count)
         {
             float halfSize = _areaSize / 2f;
-            var rng = World.Rng;
+            ref var rng = ref World.Rng;
 
             for (int i = 0; i < count; i++)
             {

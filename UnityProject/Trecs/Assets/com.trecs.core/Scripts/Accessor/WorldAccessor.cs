@@ -29,8 +29,6 @@ namespace Trecs
         readonly EntityQuerier _entitiesDb;
         readonly WorldInfo _worldInfo;
         readonly EventsManager _eventsManager;
-        readonly Rng _fixedRng;
-        readonly Rng _variableRng;
         readonly EntityInputQueue _entityInputQueue;
         readonly AccessorRole _role;
         readonly bool _isInput;
@@ -58,8 +56,6 @@ namespace Trecs
             EntityQuerier entitiesDb,
             WorldInfo worldInfo,
             EventsManager eventsManager,
-            Rng fixedRng,
-            Rng variableRng,
             EntityInputQueue entityInputQueue,
             AccessorRole role,
             bool isInput,
@@ -75,8 +71,6 @@ namespace Trecs
             _entitiesDb = entitiesDb;
             _worldInfo = worldInfo;
             _eventsManager = eventsManager;
-            _fixedRng = fixedRng;
-            _variableRng = variableRng;
             _entityInputQueue = entityInputQueue;
             _role = role;
             _isInput = isInput;
@@ -229,7 +223,7 @@ namespace Trecs
         /// in fixed-update or <see cref="VariableRng"/> in variable-update systems. Each phase
         /// has an independent stream to preserve determinism.
         /// </summary>
-        public Rng Rng
+        public ref Rng Rng
         {
             get
             {
@@ -238,13 +232,13 @@ namespace Trecs
                 if (phaseDefault == PhaseDefault.Fixed)
                 {
                     AssertCanMakeStructuralChanges();
-                    return _fixedRng;
+                    return ref JobScheduler.Data.FixedRng;
                 }
 
                 if (phaseDefault == PhaseDefault.Variable)
                 {
                     AssertCanAccessVariableData();
-                    return _variableRng;
+                    return ref JobScheduler.Data.VariableRng;
                 }
 
                 throw TrecsDebugAssert.CreateException(
@@ -289,12 +283,12 @@ namespace Trecs
         /// record/replay — safe for use in gameplay logic that must reproduce on
         /// replay. Only callable from Fixed or Unrestricted accessors.
         /// </summary>
-        public Rng FixedRng
+        public ref Rng FixedRng
         {
             get
             {
                 AssertCanMakeStructuralChanges();
-                return _fixedRng;
+                return ref JobScheduler.Data.FixedRng;
             }
         }
 
@@ -303,13 +297,13 @@ namespace Trecs
         /// Variable or Unrestricted accessors. Not deterministic across record/replay
         /// — use <see cref="FixedRng"/> for replayable randomness.
         /// </summary>
-        public Rng VariableRng
+        public ref Rng VariableRng
         {
             get
             {
                 AssertCanAccessVariableData();
 
-                return _variableRng;
+                return ref JobScheduler.Data.VariableRng;
             }
         }
 
@@ -912,7 +906,12 @@ namespace Trecs
         /// </para>
         /// </summary>
         public NativeWorldAccessor ToNative() =>
-            _structuralOps.GetNativeWorldAccessor(Id, CanMutateSimulation, GetNativeTick());
+            _structuralOps.GetNativeWorldAccessor(
+                Id,
+                (CanMutateSimulation ? NativeWorldAccessorFlags.AllowSimulationMutation : 0)
+                    | (IsUnrestricted || !IsFixed ? NativeWorldAccessorFlags.AllowVariableData : 0),
+                GetNativeTick()
+            );
 
         NativeWorldTickInfo GetNativeTick()
         {
@@ -971,7 +970,7 @@ namespace Trecs
         public SetAccessor<T> Set<T>()
             where T : struct, IEntitySet
         {
-            return new SetAccessor<T>(this);
+            return new SetAccessor<T>(ToSystemWorld());
         }
 
         /// <summary>
@@ -981,19 +980,7 @@ namespace Trecs
         /// </summary>
         public SetByIdAccessor Set(SetId setId)
         {
-            return new SetByIdAccessor(this, setId);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal NativeSetDeferredQueues GetSetDeferredQueues(SetId setId)
-        {
-            AssertCanMakeStructuralChanges();
-            return _structuralOps.GetDeferredQueues(setId);
-        }
-
-        internal void ClearSet(SetId setId)
-        {
-            GetSetCollection(setId).Clear();
+            return new SetByIdAccessor(ToSystemWorld(), setId);
         }
 
         /// <summary>
@@ -1537,11 +1524,6 @@ namespace Trecs
             }
 
             setCollection.FlushJobWrites();
-        }
-
-        internal EntitySetStorage GetSetCollection(SetId setId)
-        {
-            return _structuralOps.GetSet(setId);
         }
 
         internal EntityHandleMap GetEntityHandleMap()

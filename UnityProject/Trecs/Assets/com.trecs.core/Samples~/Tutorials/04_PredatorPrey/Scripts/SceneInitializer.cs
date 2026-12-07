@@ -25,7 +25,7 @@ namespace Trecs.Samples.PredatorPrey
             _goManager.RegisterFactory(PredatorPreyPrefabs.Predator, CreatePredator);
             _goManager.RegisterFactory(PredatorPreyPrefabs.Prey, CreatePrey);
 
-            var rng = _world.FixedRng;
+            ref var rng = ref _world.FixedRng;
 
             for (int i = 0; i < _settings.PredatorCount; i++)
             {

@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Trecs.Collections;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -67,6 +68,41 @@ namespace Trecs.Tests
         }
     }
 
+    public struct AlphaSet : IEntitySet<TestAlpha> { }
+
+    // Draws once from the fixed stream, fills a set, asks which groups a query matches, then
+    // pauses itself, system 0.
+    [RunInBurst]
+    partial struct WorldStateStructSystem : ISystem
+    {
+        public void Execute()
+        {
+            World.FixedRng.NextUint();
+            var set = World.Set<AlphaSet>().Write;
+            GroupIndex group = default;
+            foreach (var entity in World.Query().WithTags<TestAlpha>().Indices())
+            {
+                group = entity.GroupIndex;
+                if (World.Component<TestInt>(entity).Read.Value % 2 == 1)
+                    set.Add(entity);
+            }
+
+            int inSet = World.Query().WithTags<TestAlpha>().InSet<AlphaSet>().Count();
+            int read = World.Set<AlphaSet>().Read.Count;
+            int matches = World.Query().WithTags<TestAlpha>().Matches(group) ? 1 : 0;
+            int notMatches = World.Query().WithoutTags<TestAlpha>().Matches(group) ? 1 : 0;
+            World.GlobalComponent<TestGlobalInt>().Write.Value =
+                inSet * 1000 + read * 100 + matches * 10 + notMatches;
+            World.SetSystemPaused(0, true);
+        }
+    }
+
+    [RunInBurst]
+    partial struct RemoveByTagStructSystem : ISystem
+    {
+        public void Execute() => World.RemoveEntitiesWithTags<TestAlpha>();
+    }
+
     partial struct TestNotInTemplate : IEntityComponent { }
 
     [RunInBurst]
@@ -125,10 +161,51 @@ namespace Trecs.Tests
             NAssert.AreEqual(2, env.Accessor.CountEntitiesWithTags<TestAlpha>());
         }
 
-        static TestEnvironment CreateEnvironment(ISystem system) =>
+        [Test]
+        public void WorldState_InBurst_Rng_Sets_GroupMatch_Pause()
+        {
+            using var env = CreateEnvironment(new WorldStateStructSystem(), seed: 7);
+            NAssert.IsInstanceOf<WorldStateStructSystem>(env.Accessor.GetSystems()[0].System);
+            AddAlphas(env, 3);
+
+            env.StepFixedFrames(2);
+
+            // The world forks VariableRng from it. Paused after the first frame, so the system drew once.
+            var expected = new Rng(7);
+            expected.Fork();
+            expected.NextUint();
+            NAssert.AreEqual(expected.GetState(), env.Accessor.FixedRng.GetState());
+            NAssert.AreEqual(2210, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
+            NAssert.IsTrue(env.Accessor.IsSystemPaused(0));
+        }
+
+        [Test]
+        public void RemoveEntitiesWithTags_InBurst_RemovesAll()
+        {
+            using var env = CreateEnvironment(new RemoveByTagStructSystem());
+            AddAlphas(env, 3);
+
+            env.StepFixedFrames(1);
+            env.Accessor.Submit();
+
+            NAssert.AreEqual(0, env.Accessor.CountEntitiesWithTags<TestAlpha>());
+        }
+
+        static void AddAlphas(TestEnvironment env, int count)
+        {
+            for (int i = 1; i <= count; i++)
+            {
+                env.Accessor.AddEntity(TestTags.Alpha)
+                    .Set(new TestInt { Value = i })
+                    .AssertComplete();
+            }
+            env.Accessor.Submit();
+        }
+
+        static TestEnvironment CreateEnvironment(ISystem system, ulong? seed = null) =>
             EcsTestHelper.CreateEnvironment(
-                new WorldSettings(),
-                builder => builder.AddSystem(system),
+                new WorldSettings { RandomSeed = seed },
+                builder => builder.AddSystem(system).AddSet<AlphaSet>(),
                 globalsTemplate: TestGlobalsTemplate.Template,
                 TestTemplates.SimpleAlpha
             );

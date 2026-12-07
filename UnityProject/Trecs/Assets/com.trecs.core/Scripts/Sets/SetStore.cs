@@ -102,11 +102,6 @@ namespace Trecs.Internal
             return EntitySets[entitySet.Id];
         }
 
-        internal NativeSetDeferredQueues GetDeferredQueues(SetId setId)
-        {
-            return DeferredQueues[setId];
-        }
-
         /// <summary>
         /// Flush pending job writes on all sets.
         /// Called at phase boundaries after CompleteAllOutstanding().

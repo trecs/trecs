@@ -1,4 +1,3 @@
-using System;
 using Trecs.Internal;
 
 namespace Trecs.Collections
@@ -7,18 +6,20 @@ namespace Trecs.Collections
     /// Deterministic random number generator using xoshiro128** algorithm.
     /// Reference: https://prng.di.unimi.it/ (public domain / CC0)
     /// Seeded via SplitMix64 to expand a single ulong seed into 128-bit state.
+    /// A value: a copy draws its own stream. Draw from the world's through a ref
+    /// (<c>ref var rng = ref World.FixedRng</c>). Default: invalid, all-zero state.
     /// </summary>
-    public sealed class Rng
+    public struct Rng
     {
         uint _s0,
             _s1,
             _s2,
             _s3;
 
-        public Rng(ulong? seed = null)
+        public Rng(ulong seed)
         {
             // Use SplitMix64 to expand the seed into 128 bits of state
-            ulong sm = seed ?? (ulong)Environment.TickCount;
+            ulong sm = seed;
             ulong t0 = SplitMix64(ref sm);
             ulong t1 = SplitMix64(ref sm);
             _s0 = (uint)t0;
@@ -46,7 +47,7 @@ namespace Trecs.Collections
             return new Rng(s0, s1, s2, s3);
         }
 
-        public (uint s0, uint s1, uint s2, uint s3) GetState()
+        public readonly (uint s0, uint s1, uint s2, uint s3) GetState()
         {
             return (_s0, _s1, _s2, _s3);
         }
@@ -80,6 +81,10 @@ namespace Trecs.Collections
 
         uint NextState()
         {
+            TrecsDebugAssert.That(
+                (_s0 | _s1 | _s2 | _s3) != 0,
+                "Rng state is all-zero: a default Rng, not seeded"
+            );
             uint result = RotateLeft(_s1 * 5, 7) * 9;
             uint t = _s1 << 9;
 

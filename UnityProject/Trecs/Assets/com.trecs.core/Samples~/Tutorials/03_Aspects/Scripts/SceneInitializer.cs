@@ -24,7 +24,7 @@ namespace Trecs.Samples.Aspects
         {
             _goManager.RegisterFactory(AspectsPrefabs.Boid, CreateBoidGameObject);
 
-            var rng = _world.FixedRng;
+            ref var rng = ref _world.FixedRng;
             float halfSize = _settings.AreaSize / 2f;
 
             for (int i = 0; i < _settings.BoidCount; i++)

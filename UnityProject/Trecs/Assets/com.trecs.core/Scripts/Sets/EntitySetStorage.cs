@@ -183,7 +183,7 @@ namespace Trecs.Internal
 
         /// <summary>
         /// Clear all entries and drain pending job write queues. Used by
-        /// the immediate-clear path (<see cref="WorldAccessor.ClearSet"/>),
+        /// the immediate-clear path (<see cref="SetWrite{T}.Clear"/>),
         /// where a writer job may have completed but its enqueued entries
         /// haven't been flushed yet — those need to be discarded so the set
         /// stays empty after the call.

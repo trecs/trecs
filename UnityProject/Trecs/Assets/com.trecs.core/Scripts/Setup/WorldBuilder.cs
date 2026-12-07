@@ -399,6 +399,7 @@ namespace Trecs
             );
 
             jobScheduler.SetHandles(entityQuerier.GetEntityHandleMap());
+            jobScheduler.Data.Sets = setStore.EntitySets;
 
             var submitter = new EntitySubmitter(
                 log,

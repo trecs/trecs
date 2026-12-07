@@ -27,7 +27,7 @@ namespace Trecs.Samples.Partitions
         {
             _goManager.RegisterFactory(PartitionsPrefabs.Ball, CreateBall);
 
-            var rng = _world.FixedRng;
+            ref var rng = ref _world.FixedRng;
 
             for (int i = 0; i < _ballCount; i++)
             {

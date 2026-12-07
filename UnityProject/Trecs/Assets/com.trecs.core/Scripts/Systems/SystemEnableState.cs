@@ -43,43 +43,107 @@ namespace Trecs.Internal
     /// <item>Paused: deterministic, included in world snapshot/recording state.</item>
     /// </list>
     /// </summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class SystemEnableState
+    /// <summary>
+    /// Which systems run: for C# and Burst code. Veto bits: a set bit is a channel or a pause
+    /// that blocks the system, so independent callers (Editor / Playback / User) never clobber
+    /// each other. Copies share the arrays.
+    /// </summary>
+    internal struct SystemEnableBits
     {
         const int BitsPerWord = 64;
         const int WordMask = BitsPerWord - 1;
 
-        // Veto-bit storage: bit set = that channel is *blocking* the system.
-        // Default 0 = no channels blocking = system runs. This composes
-        // naturally — each channel only writes its own bit, so independent
-        // callers (Editor / Playback / User) can never clobber each other's
-        // intent. The user-facing API (SetSystemEnabled with `enabled`) hides
-        // this polarity: enabled=true clears the bit, enabled=false sets it.
-        int[] _channelMasks;
-        NativeArray<ulong> _pausedWords;
-        int _systemCount;
-        int _wordCount;
+        public NativeArray<int> ChannelMasks;
+        public NativeArray<ulong> PausedWords;
+
+        public SystemEnableBits(int systemCount)
+        {
+            ChannelMasks = new NativeArray<int>(
+                systemCount,
+                Allocator.Persistent,
+                NativeArrayOptions.ClearMemory
+            );
+            // At least one word, so the buffer is valid for an empty world.
+            PausedWords = new NativeArray<ulong>(
+                Math.Max((systemCount + BitsPerWord - 1) / BitsPerWord, 1),
+                Allocator.Persistent,
+                NativeArrayOptions.ClearMemory
+            );
+        }
+
+        public readonly int SystemCount => ChannelMasks.Length;
+
+        public readonly int WordCount => PausedWords.Length;
+
+        public readonly bool IsEnabled(int systemIndex, EnableChannel channel)
+        {
+            AssertValidIndex(systemIndex);
+            return (ChannelMasks[systemIndex] & (int)channel) == 0;
+        }
+
+        public void SetEnabled(int systemIndex, EnableChannel channel, bool enabled)
+        {
+            AssertValidIndex(systemIndex);
+            ChannelMasks[systemIndex] = enabled
+                ? ChannelMasks[systemIndex] & ~(int)channel
+                : ChannelMasks[systemIndex] | (int)channel;
+        }
+
+        public readonly bool IsPaused(int systemIndex)
+        {
+            AssertValidIndex(systemIndex);
+            return (PausedWords[systemIndex / BitsPerWord] & (1ul << (systemIndex & WordMask)))
+                != 0;
+        }
+
+        public void SetPaused(int systemIndex, bool paused)
+        {
+            AssertValidIndex(systemIndex);
+            int word = systemIndex / BitsPerWord;
+            ulong mask = 1ul << (systemIndex & WordMask);
+            PausedWords[word] = paused ? PausedWords[word] | mask : PausedWords[word] & ~mask;
+        }
+
+        // Once per system per tick.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ShouldSkip(int systemIndex) =>
+            ChannelMasks[systemIndex] != 0
+            || (PausedWords[systemIndex / BitsPerWord] & (1ul << (systemIndex & WordMask))) != 0;
+
+        public readonly bool IsEffectivelyEnabled(int systemIndex)
+        {
+            AssertValidIndex(systemIndex);
+            return !ShouldSkip(systemIndex);
+        }
+
+        public void Dispose()
+        {
+            ChannelMasks.Dispose();
+            PausedWords.Dispose();
+        }
+
+        readonly void AssertValidIndex(int systemIndex) =>
+            TrecsAssert.That(
+                (uint)systemIndex < (uint)ChannelMasks.Length,
+                "System index out of range"
+            );
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public sealed class SystemEnableState
+    {
+        SystemEnableBits _bits;
         bool _isInitialized;
         bool _isDisposed;
+
+        internal SystemEnableBits Bits => _bits;
 
         public void Initialize(int systemCount)
         {
             TrecsDebugAssert.That(!_isInitialized);
             TrecsDebugAssert.That(!_isDisposed);
             TrecsDebugAssert.That(systemCount >= 0);
-
-            _systemCount = systemCount;
-            _channelMasks = new int[systemCount];
-
-            // Always allocate at least one word so the buffer is valid even
-            // for empty worlds.
-            _wordCount = Math.Max((systemCount + BitsPerWord - 1) / BitsPerWord, 1);
-            _pausedWords = new NativeArray<ulong>(
-                _wordCount,
-                Allocator.Persistent,
-                NativeArrayOptions.ClearMemory
-            );
-
+            _bits = new SystemEnableBits(systemCount);
             _isInitialized = true;
         }
 
@@ -87,9 +151,9 @@ namespace Trecs.Internal
         {
             TrecsDebugAssert.That(!_isDisposed);
 
-            if (_pausedWords.IsCreated)
+            if (_isInitialized)
             {
-                _pausedWords.Dispose();
+                _bits.Dispose();
             }
 
             _isDisposed = true;
@@ -100,85 +164,26 @@ namespace Trecs.Internal
             get
             {
                 TrecsDebugAssert.That(_isInitialized);
-                return _systemCount;
+                return _bits.SystemCount;
             }
         }
 
-        public bool IsSystemEnabled(int systemIndex, EnableChannel channel)
-        {
-            TrecsDebugAssert.That(_isInitialized);
-            AssertValidIndex(systemIndex);
-            return (_channelMasks[systemIndex] & (int)channel) == 0;
-        }
+        public bool IsSystemEnabled(int systemIndex, EnableChannel channel) =>
+            _bits.IsEnabled(systemIndex, channel);
 
-        public void SetSystemEnabled(int systemIndex, EnableChannel channel, bool enabled)
-        {
-            TrecsDebugAssert.That(_isInitialized);
-            AssertValidIndex(systemIndex);
+        public void SetSystemEnabled(int systemIndex, EnableChannel channel, bool enabled) =>
+            _bits.SetEnabled(systemIndex, channel, enabled);
 
-            if (enabled)
-            {
-                _channelMasks[systemIndex] &= ~(int)channel;
-            }
-            else
-            {
-                _channelMasks[systemIndex] |= (int)channel;
-            }
-        }
+        public bool IsSystemPaused(int systemIndex) => _bits.IsPaused(systemIndex);
 
-        public bool IsSystemPaused(int systemIndex)
-        {
-            TrecsDebugAssert.That(_isInitialized);
-            AssertValidIndex(systemIndex);
+        public void SetSystemPaused(int systemIndex, bool paused) =>
+            _bits.SetPaused(systemIndex, paused);
 
-            var wordIndex = systemIndex / BitsPerWord;
-            var bitIndex = systemIndex & WordMask;
-            return (_pausedWords[wordIndex] & (1ul << bitIndex)) != 0;
-        }
-
-        public void SetSystemPaused(int systemIndex, bool paused)
-        {
-            TrecsDebugAssert.That(_isInitialized);
-            AssertValidIndex(systemIndex);
-
-            var wordIndex = systemIndex / BitsPerWord;
-            var bitIndex = systemIndex & WordMask;
-            var mask = 1ul << bitIndex;
-
-            if (paused)
-            {
-                _pausedWords[wordIndex] |= mask;
-            }
-            else
-            {
-                _pausedWords[wordIndex] &= ~mask;
-            }
-        }
-
-        // Hot path: called once per system per tick from SystemRunner.ExecuteSystem.
-        // Returns true if the system should be skipped (any channel disabled OR paused).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ShouldSkipSystem(int systemIndex)
-        {
-            if (_channelMasks[systemIndex] != 0)
-            {
-                return true;
-            }
+        public bool ShouldSkipSystem(int systemIndex) => _bits.ShouldSkip(systemIndex);
 
-            var wordIndex = systemIndex / BitsPerWord;
-            var bitIndex = systemIndex & WordMask;
-            return (_pausedWords[wordIndex] & (1ul << bitIndex)) != 0;
-        }
-
-        // Convenience inverse of ShouldSkipSystem with a bounds-check assert,
-        // for debug UIs / tests that want to ask "would this system run right now"
-        // without manually combining channel checks and IsSystemPaused.
-        public bool IsSystemEffectivelyEnabled(int systemIndex)
-        {
-            TrecsDebugAssert.That(_isInitialized);
-            AssertValidIndex(systemIndex);
-            return !ShouldSkipSystem(systemIndex);
-        }
+        public bool IsSystemEffectivelyEnabled(int systemIndex) =>
+            _bits.IsEffectivelyEnabled(systemIndex);
 
         public unsafe void Serialize(ISerializationWriter writer)
         {
@@ -188,17 +193,13 @@ namespace Trecs.Internal
             // and reapplied by their respective owners (BundleReplayer for
             // EnableChannel.Playback, the editor for EnableChannel.Editor,
             // and application code for EnableChannel.User) on each session.
-            writer.Write("SystemCount", _systemCount);
-            writer.Write("WordCount", _wordCount);
-
-            if (_wordCount > 0)
-            {
-                writer.BlitWriteRawBytes(
-                    "PausedBits",
-                    NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(_pausedWords),
-                    _wordCount * sizeof(ulong)
-                );
-            }
+            writer.Write("SystemCount", _bits.SystemCount);
+            writer.Write("WordCount", _bits.WordCount);
+            writer.BlitWriteRawBytes(
+                "PausedBits",
+                NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(_bits.PausedWords),
+                _bits.WordCount * sizeof(ulong)
+            );
         }
 
         public unsafe void Deserialize(ISerializationReader reader)
@@ -208,26 +209,12 @@ namespace Trecs.Internal
             var serializedSystemCount = reader.Read<int>("SystemCount");
             var serializedWordCount = reader.Read<int>("WordCount");
 
-            TrecsDebugAssert.IsEqual(serializedSystemCount, _systemCount);
-            TrecsDebugAssert.IsEqual(serializedWordCount, _wordCount);
-
-            if (_wordCount > 0)
-            {
-                reader.BlitReadRawBytes(
-                    "PausedBits",
-                    NativeArrayUnsafeUtility.GetUnsafePtr(_pausedWords),
-                    _wordCount * sizeof(ulong)
-                );
-            }
-        }
-
-        void AssertValidIndex(int systemIndex)
-        {
-            TrecsDebugAssert.That(
-                systemIndex >= 0 && systemIndex < _systemCount,
-                "System index {0} out of range [0, {1})",
-                systemIndex,
-                _systemCount
+            TrecsDebugAssert.IsEqual(serializedSystemCount, _bits.SystemCount);
+            TrecsDebugAssert.IsEqual(serializedWordCount, _bits.WordCount);
+            reader.BlitReadRawBytes(
+                "PausedBits",
+                NativeArrayUnsafeUtility.GetUnsafePtr(_bits.PausedWords),
+                _bits.WordCount * sizeof(ulong)
             );
         }
     }

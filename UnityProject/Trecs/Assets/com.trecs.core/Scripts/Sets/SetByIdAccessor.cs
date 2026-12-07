@@ -12,10 +12,10 @@ namespace Trecs
     /// </summary>
     public readonly ref struct SetByIdAccessor
     {
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly SetId _setId;
 
-        internal SetByIdAccessor(WorldAccessor world, SetId setId)
+        internal SetByIdAccessor(SystemWorld world, SetId setId)
         {
             _world = world;
             _setId = setId;
@@ -27,11 +27,7 @@ namespace Trecs
         public SetReadById Read
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                _world.SyncSetForRead(_setId);
-                return new SetReadById(_world.GetSetCollection(_setId));
-            }
+            get => new(_world.SyncSetForRead(_setId));
         }
     }
 

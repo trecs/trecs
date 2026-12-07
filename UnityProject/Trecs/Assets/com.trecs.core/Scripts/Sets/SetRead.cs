@@ -13,14 +13,14 @@ namespace Trecs
     public readonly ref struct SetRead<T>
         where T : struct, IEntitySet
     {
-        readonly WorldAccessor _world;
+        readonly NativeWorldAccessor _world;
 
         [NativeDisableContainerSafetyRestriction]
         readonly NativeList<SetGroupEntry> _entriesPerGroup;
 
         readonly NativeList<GroupIndex> _registeredGroups;
 
-        internal SetRead(WorldAccessor world, in EntitySetStorage set)
+        internal SetRead(in NativeWorldAccessor world, in EntitySetStorage set)
         {
             _world = world;
             _entriesPerGroup = set._entriesPerGroup;

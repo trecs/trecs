@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Burst;
 using Unity.Collections;
@@ -124,6 +125,144 @@ namespace Trecs
             where T2 : struct, ITag
             where T3 : struct, ITag
             where T4 : struct, ITag => Query().WithTags<T1, T2, T3, T4>().Count();
+
+        /// <inheritdoc cref="WorldAccessor.Rng"/>
+        public ref Rng Rng
+        {
+            get
+            {
+                var world = ToNative();
+                TrecsAssert.That(
+                    world.CanMutateSimulation != world.CanUseVariableData,
+                    "An Unrestricted-role accessor has no phase: use FixedRng or VariableRng"
+                );
+                if (world.CanMutateSimulation)
+                {
+                    return ref _data->FixedRng;
+                }
+
+                return ref _data->VariableRng;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.FixedRng"/>
+        public ref Rng FixedRng
+        {
+            get
+            {
+                ToNative().AssertStructuralChangesAllowed();
+                return ref _data->FixedRng;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.VariableRng"/>
+        public ref Rng VariableRng
+        {
+            get
+            {
+                ToNative().AssertCanUseVariableData();
+                return ref _data->VariableRng;
+            }
+        }
+
+        /// <summary>Removes, at the next submission, every entity that has the tags.</summary>
+        public void RemoveEntitiesWithTags(TagSet tags) => RemoveEntities(Query().WithTags(tags));
+
+        public void RemoveEntitiesWithTags<T1>()
+            where T1 : struct, ITag => RemoveEntities(Query().WithTags<T1>());
+
+        public void RemoveEntitiesWithTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2>());
+
+        public void RemoveEntitiesWithTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2, T3>());
+
+        public void RemoveEntitiesWithTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2, T3, T4>());
+
+        void RemoveEntities(in SystemQuery query)
+        {
+            var world = ToNative();
+            foreach (var entity in query.Indices())
+            {
+                world.RemoveEntity(entity);
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.Set{T}"/>
+        public SetAccessor<T> Set<T>()
+            where T : struct, IEntitySet => new(this);
+
+        /// <inheritdoc cref="WorldAccessor.Set(SetId)"/>
+        public SetByIdAccessor Set(SetId setId) => new(this, setId);
+
+        /// <inheritdoc cref="WorldAccessor.SetSystemPaused"/>
+        public void SetSystemPaused(int systemIndex, bool paused)
+        {
+            ToNative().AssertStructuralChangesAllowed();
+            _data->EnableBits.SetPaused(systemIndex, paused);
+        }
+
+        /// <inheritdoc cref="WorldAccessor.IsSystemPaused"/>
+        public bool IsSystemPaused(int systemIndex) => _data->EnableBits.IsPaused(systemIndex);
+
+        /// <inheritdoc cref="WorldAccessor.SetSystemEnabled"/>
+        public void SetSystemEnabled(int systemIndex, EnableChannel channel, bool enabled)
+        {
+            ToNative().AssertCanUseVariableData();
+            _data->EnableBits.SetEnabled(systemIndex, channel, enabled);
+        }
+
+        /// <inheritdoc cref="WorldAccessor.IsSystemEnabled"/>
+        public bool IsSystemEnabled(int systemIndex, EnableChannel channel) =>
+            _data->EnableBits.IsEnabled(systemIndex, channel);
+
+        /// <inheritdoc cref="WorldAccessor.IsSystemEffectivelyEnabled"/>
+        public bool IsSystemEffectivelyEnabled(int systemIndex) =>
+            _data->EnableBits.IsEffectivelyEnabled(systemIndex);
+
+        // Waits for the jobs that write the set, then takes in what they added and removed.
+        internal EntitySetStorage SyncSetForRead(SetId id) => SyncSet(id, isWrite: false);
+
+        // Also waits for the jobs that read the set.
+        internal EntitySetStorage SyncSetForWrite(SetId id)
+        {
+            ToNative().AssertStructuralChangesAllowed();
+            return SyncSet(id, isWrite: true);
+        }
+
+        EntitySetStorage SyncSet(SetId id, bool isWrite)
+        {
+            bool found = _data->Sets.TryGetValue(id, out var set);
+            TrecsAssert.That(found, "The world has no such set: add it with WorldBuilder.AddSet");
+            ref var tracker = ref _data->Tracker;
+            if (tracker.OutstandingCount > 0)
+            {
+                int resource = ResourceId.Set(id).Value;
+                var groups = set._registeredGroups;
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    int slot = tracker.GetSlot(resource, groups[i]);
+                    if (isWrite)
+                    {
+                        tracker.CompleteForWrite(slot);
+                    }
+                    else
+                    {
+                        tracker.CompleteForRead(slot);
+                    }
+                }
+            }
+
+            set.FlushJobWrites();
+            return set;
+        }
 
         // Group null: the globals. False: the group lacks the component.
         internal bool TrackComponent<T>(in PendingJob job, GroupIndex group, bool isWrite)

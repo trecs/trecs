@@ -144,23 +144,14 @@ namespace Trecs
             return result;
         }
 
-        internal NativeSetDeferredQueues GetDeferredQueues(SetId setId)
-        {
-            return _setStore.GetDeferredQueues(setId);
-        }
-
         internal NativeWorldAccessor GetNativeWorldAccessor(
             int accessorId,
-            bool canMutateSimulation,
+            NativeWorldAccessorFlags flags,
             NativeWorldTickInfo tickInfo
         )
         {
             TrecsDebugAssert.That(!_isDisposed);
-            return _entitySubmitter.ProvideNativeWorldAccessor(
-                accessorId,
-                canMutateSimulation,
-                tickInfo
-            );
+            return _entitySubmitter.ProvideNativeWorldAccessor(accessorId, flags, tickInfo);
         }
 
         internal NativeArray<EntityHandle> BatchClaimIds(int count, Allocator allocator)

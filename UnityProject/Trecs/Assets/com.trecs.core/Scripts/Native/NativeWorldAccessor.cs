@@ -19,6 +19,10 @@ namespace Trecs
         // gates collapse into one flag because they share the same role check —
         // there is no role that can do one but not the other.
         AllowSimulationMutation = 1 << 0,
+
+        // Permission for variable-update state: the VariableRng stream, the channels of
+        // system enable state. Set on Variable-role and Unrestricted-role accessors.
+        AllowVariableData = 1 << 1,
     }
 
     // What the AddEntity fast path needs. Built at world init. Constructor-only passthrough —
@@ -425,13 +429,28 @@ namespace Trecs
         }
 
         [Conditional("DEBUG")]
-        readonly void AssertStructuralChangesAllowed()
+        internal readonly void AssertStructuralChangesAllowed()
         {
             TrecsDebugAssert.That(
                 (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0,
                 "Attempted structural change (add/remove/move) from a non-fixed context. "
                     + "Structural changes are only allowed from Fixed-role and "
                     + "Unrestricted-role accessors."
+            );
+        }
+
+        internal readonly bool CanMutateSimulation =>
+            (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0;
+
+        internal readonly bool CanUseVariableData =>
+            (_flags & NativeWorldAccessorFlags.AllowVariableData) != 0;
+
+        [Conditional("DEBUG")]
+        internal readonly void AssertCanUseVariableData()
+        {
+            TrecsDebugAssert.That(
+                CanUseVariableData,
+                "Variable-update state needs a Variable-role or Unrestricted-role accessor"
             );
         }
 
@@ -563,12 +582,10 @@ namespace Trecs
         // ── Deferred Set Operations ─────────────────────────────────
 
         /// <summary>
-        /// Returns a Burst-compatible gateway for an entity set. Only
-        /// <c>DeferredAdd</c> / <c>DeferredRemove</c> / <c>DeferredClear</c>
-        /// are exposed — Burst can't sync, so there's no <c>.Read</c> /
-        /// <c>.Write</c> counterpart to <see cref="SetAccessor{T}"/>.
-        /// Operations are buffered and applied at the next
-        /// <c>Submit()</c> call on the main thread.
+        /// Returns a gateway for an entity set, for jobs: only
+        /// <c>DeferredAdd</c> / <c>DeferredRemove</c> / <c>DeferredClear</c>,
+        /// applied at the next submission. On the main thread,
+        /// <see cref="SystemWorld.Set{T}"/> also has <c>.Read</c> and <c>.Write</c>.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public NativeSetAccessor<TSet> Set<TSet>()
