@@ -189,7 +189,7 @@ namespace Trecs.Tests
             new FlagAllEntitiesJob().ScheduleParallel(a);
 
             // Simulate phase boundary: CompleteAllOutstanding + FlushJobWrites
-            a.JobScheduler.CompleteAllOutstanding();
+            a.Accessor.JobScheduler.CompleteAllOutstanding();
             env.World.GetSetStore().FlushAllSetJobWrites();
 
             // Set should contain entries after flush (no auto-clear)
@@ -414,7 +414,7 @@ namespace Trecs.Tests
 
             // Verify scheduler has outstanding jobs
             NAssert.IsTrue(
-                a.JobScheduler.HasOutstandingJobs,
+                a.Accessor.JobScheduler.HasOutstandingJobs,
                 "Scheduler should track the writing job"
             );
 

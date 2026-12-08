@@ -28,12 +28,12 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove some
-            a.RemoveEntity(refs[0]);
-            a.RemoveEntity(refs[2]);
+            refs[0].Remove(a);
+            refs[2].Remove(a);
             a.Submit();
 
             // Move some
-            a.SetTag<TestPartitionB>(refs[1].ToIndex(a));
+            refs[1].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             // Add more

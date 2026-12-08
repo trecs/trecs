@@ -10,18 +10,18 @@ namespace Trecs
     /// </summary>
     public static class InputUniquePtr
     {
-        public static InputUniquePtr<T> Alloc<T>(WorldAccessor world)
+        public static InputUniquePtr<T> Alloc<T>(SystemWorld world)
             where T : class
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputUniqueHeap.Alloc<T>(world.FixedFrame);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputUniqueHeap.Alloc<T>(world.FixedFrame);
         }
 
-        public static InputUniquePtr<T> Alloc<T>(WorldAccessor world, T value)
+        public static InputUniquePtr<T> Alloc<T>(SystemWorld world, T value)
             where T : class
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputUniqueHeap.Alloc<T>(world.FixedFrame, value);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputUniqueHeap.Alloc<T>(world.FixedFrame, value);
         }
     }
 
@@ -53,14 +53,15 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly T Get(WorldAccessor world) => world.InputUniqueHeap.ResolveValue<T>(Handle);
+        public readonly T Get(SystemWorld world) =>
+            world.Accessor.InputUniqueHeap.ResolveValue<T>(Handle);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool TryGet(WorldAccessor world, out T value) =>
-            world.InputUniqueHeap.TryResolveValue<T>(Handle, out value);
+        public readonly bool TryGet(SystemWorld world, out T value) =>
+            world.Accessor.InputUniqueHeap.TryResolveValue<T>(Handle, out value);
 
-        public readonly bool CanGet(WorldAccessor world) =>
-            world.InputUniqueHeap.ContainsEntry(Handle);
+        public readonly bool CanGet(SystemWorld world) =>
+            world.Accessor.InputUniqueHeap.ContainsEntry(Handle);
 
         public readonly bool Equals(InputUniquePtr<T> other) => Handle.Equals(other.Handle);
 

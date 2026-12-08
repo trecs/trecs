@@ -24,8 +24,8 @@ namespace Trecs.Tests
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
             var entityIdx = new EntityIndex(0, groupA);
 
-            a.SetTag<TestPartitionB>(entityIdx);
-            a.RemoveEntity(entityIdx);
+            entityIdx.SetTag<TestPartitionB>(a);
+            entityIdx.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -44,8 +44,8 @@ namespace Trecs.Tests
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
             var entityIdx = new EntityIndex(0, groupA);
 
-            a.RemoveEntity(entityIdx);
-            a.SetTag<TestPartitionB>(entityIdx);
+            entityIdx.Remove(a);
+            entityIdx.SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -96,7 +96,7 @@ namespace Trecs.Tests
             var entityIdx = new EntityIndex(0, groupA);
 
             // Managed swap queued first, then native remove
-            a.SetTag<TestPartitionB>(entityIdx);
+            entityIdx.SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(entityIdx);
             a.Submit();
 
@@ -122,7 +122,7 @@ namespace Trecs.Tests
             var entityIdx = new EntityIndex(0, groupA);
 
             // Managed remove queued first, then native swap
-            a.RemoveEntity(entityIdx);
+            entityIdx.Remove(a);
             nativeEcs.SetTag<TestPartitionB>(entityIdx);
             a.Submit();
 
@@ -148,8 +148,8 @@ namespace Trecs.Tests
             var entityIdx = new EntityIndex(0, groupA);
 
             // Remove the same entity twice via managed path
-            a.RemoveEntity(entityIdx);
-            a.RemoveEntity(entityIdx);
+            entityIdx.Remove(a);
+            entityIdx.Remove(a);
             a.Submit();
 
             // Only one entity should be removed, leaving one
@@ -194,7 +194,7 @@ namespace Trecs.Tests
             var entityIdx = new EntityIndex(0, groupA);
 
             // Remove the same entity via both managed and native
-            a.RemoveEntity(entityIdx);
+            entityIdx.Remove(a);
             nativeEcs.RemoveEntity(entityIdx);
             a.Submit();
 
@@ -225,7 +225,7 @@ namespace Trecs.Tests
             // Swap entity 0, then native-remove entity 0.
             // Entities 1 and 2 should be unaffected.
             var entityIdx = new EntityIndex(0, groupA);
-            a.SetTag<TestPartitionB>(entityIdx);
+            entityIdx.SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(entityIdx);
             a.Submit();
 
@@ -282,11 +282,11 @@ namespace Trecs.Tests
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
 
             // Entity 0: managed swap + native remove → removed
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(new EntityIndex(0, groupA));
 
             // Entity 1: managed remove + native swap → removed
-            a.RemoveEntity(new EntityIndex(1, groupA));
+            (new EntityIndex(1, groupA)).Remove(a);
             nativeEcs.SetTag<TestPartitionB>(new EntityIndex(1, groupA));
 
             // Entity 2: native duplicate remove → removed once
@@ -351,7 +351,7 @@ namespace Trecs.Tests
             // Entity 1: managed swap to B
             // Entity 2: stays
             nativeEcs.SetTag<TestPartitionB>(refs[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(refs[1].ToIndex(a));
+            refs[1].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.CountEntitiesWithTags(PartitionA));
@@ -382,7 +382,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // In same submission: remove entity 0 (managed), add entity (native)
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             using var newRefs = a.ReserveEntityHandles(1, Allocator.Temp);
             var nativeInit = nativeEcs.AddEntity(TestTags.Alpha, sortKey: 0, newRefs[0]);
             nativeInit.Set(new TestInt { Value = 99 });
@@ -419,7 +419,7 @@ namespace Trecs.Tests
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
 
             // Swap entity 0 then native-remove it. Entity 1 should survive with correct data.
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(new EntityIndex(0, groupA));
             a.Submit();
 

@@ -314,28 +314,6 @@ namespace Trecs
 {
     public static class TrecsDictionary
     {
-        /// <summary>
-        /// Allocates a dictionary with room for at least <paramref name="initialCapacity"/>
-        /// entries. Capacity fills the heap slot.
-        /// </summary>
-        public static TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
-            WorldAccessor world,
-            int initialCapacity = 0,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where TKey : unmanaged, IEquatable<TKey>
-            where TValue : unmanaged
-        {
-            world.AssertCanMutateHeap();
-            return Alloc<TKey, TValue>(
-                world.NativeUniqueChunkStore,
-                initialCapacity,
-                callerFile,
-                callerLine
-            );
-        }
-
         internal static unsafe TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
             NativeHeap heap,
             int initialCapacity = 0,
@@ -433,12 +411,6 @@ namespace Trecs
         }
 
         public readonly bool IsNull => Handle.IsNull;
-
-        public readonly void Dispose(WorldAccessor world)
-        {
-            world.AssertCanMutateHeap();
-            Dispose(world.NativeUniqueChunkStore);
-        }
 
         internal readonly unsafe void Dispose(NativeHeap heap)
         {
@@ -577,14 +549,14 @@ namespace Trecs
         /// </summary>
         public static void EnsureCapacity<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
-            WorldAccessor world,
+            SystemWorld world,
             int minCapacity
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            world.AssertCanMutateHeap();
-            dict.EnsureCapacity(world.NativeUniqueChunkStore, minCapacity);
+            world.Accessor.AssertCanMutateHeap();
+            dict.EnsureCapacity(world.Accessor.NativeUniqueChunkStore, minCapacity);
         }
     }
 

@@ -23,7 +23,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.GetEntityHandleBufferForJob(group);
+            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(3, buffer.Length);
         }
@@ -40,7 +40,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.GetEntityHandleBufferForJob(group);
+            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
 
             // Buffer iteration order is group-storage order. For each slot,
             // the handle must match what GetEntityHandle(EntityIndex) reports.
@@ -73,7 +73,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Destroy the entity — bumps the forward-map slot's Version on removal.
-            a.RemoveEntity(originalHandle);
+            originalHandle.Remove(a);
             a.Submit();
 
             // Create a new entity; the submitter should reuse the freed slot.
@@ -95,7 +95,7 @@ namespace Trecs.Tests
             // The buffer must return the NEW handle (new Version), not the stale one.
             // If the two-load path ever reads a stale Version, this fails.
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.GetEntityHandleBufferForJob(group);
+            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(1, buffer.Length);
             NAssert.AreEqual(newHandle, buffer[0]);
@@ -126,11 +126,11 @@ namespace Trecs.Tests
 
             // Removing the middle entity triggers swap-back of #3 into index 1.
             // The reverse map's int at index 1 gets rewritten with #3's Id.
-            a.RemoveEntity(init2.Handle);
+            init2.Handle.Remove(a);
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.GetEntityHandleBufferForJob(group);
+            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(2, buffer.Length);
 

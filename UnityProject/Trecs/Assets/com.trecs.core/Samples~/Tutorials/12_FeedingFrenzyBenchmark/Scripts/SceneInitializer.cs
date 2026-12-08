@@ -18,7 +18,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
             World = world.CreateAccessor(AccessorRole.Unrestricted);
         }
 
-        WorldAccessor World { get; }
+        SystemWorld World { get; }
 
         public void Initialize()
         {

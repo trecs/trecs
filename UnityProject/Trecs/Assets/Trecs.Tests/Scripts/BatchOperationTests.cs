@@ -59,7 +59,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity at index 2 (value 30)
-            a.RemoveEntity(entityHandles[2]);
+            entityHandles[2].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(4, a.CountEntitiesWithTags(TestTags.Alpha));
@@ -88,9 +88,9 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entities at indices 1, 4, 7
-            a.RemoveEntity(entityHandles[1]);
-            a.RemoveEntity(entityHandles[4]);
-            a.RemoveEntity(entityHandles[7]);
+            entityHandles[1].Remove(a);
+            entityHandles[4].Remove(a);
+            entityHandles[7].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(7, a.CountEntitiesWithTags(TestTags.Alpha));
@@ -146,9 +146,9 @@ namespace Trecs.Tests
             NAssert.AreEqual(10, a.CountEntitiesWithTags(TestTags.Alpha));
 
             // Remove 3
-            a.RemoveEntity(entityHandles[0]);
-            a.RemoveEntity(entityHandles[5]);
-            a.RemoveEntity(entityHandles[9]);
+            entityHandles[0].Remove(a);
+            entityHandles[5].Remove(a);
+            entityHandles[9].Remove(a);
             a.Submit();
             NAssert.AreEqual(7, a.CountEntitiesWithTags(TestTags.Alpha));
 
@@ -183,9 +183,9 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entity 1 to partition B
-            a.SetTag<TestPartitionB>(entityHandles[1].ToIndex(a));
+            entityHandles[1].ToIndex(a).SetTag<TestPartitionB>(a);
             // Remove entity 3
-            a.RemoveEntity(entityHandles[3]);
+            entityHandles[3].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, a.CountEntitiesWithTags(partitionA));
@@ -222,10 +222,10 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove from the end first, then middle - tests multi-hop swap-back
-            a.RemoveEntity(entityHandles[9]);
-            a.RemoveEntity(entityHandles[8]);
-            a.RemoveEntity(entityHandles[5]);
-            a.RemoveEntity(entityHandles[2]);
+            entityHandles[9].Remove(a);
+            entityHandles[8].Remove(a);
+            entityHandles[5].Remove(a);
+            entityHandles[2].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(6, a.CountEntitiesWithTags(TestTags.Alpha));
@@ -276,7 +276,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move one Gamma entity to PartitionB, then bulk-remove all Alpha
-            a.SetTag<TestPartitionB>(gammaRefs[0].ToIndex(a));
+            gammaRefs[0].ToIndex(a).SetTag<TestPartitionB>(a);
             a.RemoveEntitiesWithTags(TestTags.Alpha);
             a.Submit();
 

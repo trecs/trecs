@@ -13,7 +13,7 @@ namespace Trecs
     public static class InputNativeArrayPtr
     {
         /// <returns>Null for no items.</returns>
-        public static InputNativeArrayPtr<T> Alloc<T>(WorldAccessor world, ReadOnlySpan<T> items)
+        public static InputNativeArrayPtr<T> Alloc<T>(SystemWorld world, ReadOnlySpan<T> items)
             where T : unmanaged
         {
             var ptr = Alloc<T>(world, items.Length, out var target);
@@ -22,7 +22,7 @@ namespace Trecs
         }
 
         /// <returns>Null for no items.</returns>
-        public static InputNativeArrayPtr<T> Alloc<T>(WorldAccessor world, IReadOnlyList<T> items)
+        public static InputNativeArrayPtr<T> Alloc<T>(SystemWorld world, IReadOnlyList<T> items)
             where T : unmanaged
         {
             var ptr = Alloc<T>(world, items.Count, out var target);
@@ -39,14 +39,18 @@ namespace Trecs
         /// </summary>
         /// <returns>Null when length is 0.</returns>
         public static InputNativeArrayPtr<T> Alloc<T>(
-            WorldAccessor world,
+            SystemWorld world,
             int length,
             out Span<T> items
         )
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeUniqueHeap.AllocArray<T>(world.FixedFrame, length, out items);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeUniqueHeap.AllocArray<T>(
+                world.FixedFrame,
+                length,
+                out items
+            );
         }
     }
 
@@ -72,10 +76,6 @@ namespace Trecs
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get { return Handle.IsNull; }
         }
-
-        /// <summary>Main-thread read, in C#.</summary>
-        public readonly ReadOnlySpan<T> Read(WorldAccessor world) =>
-            world.InputNativeUniqueHeap.ResolveArray<T>(Handle);
 
         /// <summary>Main-thread read, in Burst or C#.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

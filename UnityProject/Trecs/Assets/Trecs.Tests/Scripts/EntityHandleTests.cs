@@ -97,7 +97,7 @@ namespace Trecs.Tests
             var entityHandle = init.Handle;
             a.Submit();
 
-            a.RemoveEntity(entityHandle);
+            entityHandle.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(entityHandle.Exists(a));
@@ -146,7 +146,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove the second entity
-            a.RemoveEntity(entityHandle2);
+            entityHandle2.Remove(a);
             a.Submit();
 
             // First entity should still be valid
@@ -169,7 +169,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var entityIndex = entityHandle.ToIndex(a);
-            a.SetTag<TestPartitionB>(entityIndex);
+            entityIndex.SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.IsTrue(entityHandle.Exists(a));
@@ -202,7 +202,7 @@ namespace Trecs.Tests
             var entityHandle2 = init2.Handle;
 
             // Remove the middle entity (triggers swap-back)
-            a.RemoveEntity(init1.Handle);
+            init1.Handle.Remove(a);
             a.Submit();
 
             // Both remaining entity refs should still resolve to valid entity indices
@@ -240,12 +240,12 @@ namespace Trecs.Tests
                 roundRefs[i] = r.Handle;
             }
             a.Submit();
-            a.RemoveEntity(roundRefs[0]);
-            a.RemoveEntity(roundRefs[2]);
+            roundRefs[0].Remove(a);
+            roundRefs[2].Remove(a);
             a.Submit();
 
             // Round 2: move tracked entity to PartitionB, add 3 more, remove 1
-            a.SetTag<TestPartitionB>(trackedRef.ToIndex(a));
+            trackedRef.ToIndex(a).SetTag<TestPartitionB>(a);
             var round2Refs = new EntityHandle[3];
             for (int i = 0; i < 3; i++)
             {
@@ -255,7 +255,7 @@ namespace Trecs.Tests
                 round2Refs[i] = r.Handle;
             }
             a.Submit();
-            a.RemoveEntity(round2Refs[1]);
+            round2Refs[1].Remove(a);
             a.Submit();
 
             // Round 3: add 5 more to PartitionA

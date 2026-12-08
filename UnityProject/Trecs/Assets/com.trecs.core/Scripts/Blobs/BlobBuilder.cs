@@ -319,7 +319,7 @@ namespace Trecs
         /// <see cref="BuildNativeBlobAllocation"/> +
         /// <see cref="NativeSharedPtr.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>.
         /// </summary>
-        public NativeSharedPtr<T> Build<T>(WorldAccessor world, BlobId blobId)
+        public NativeSharedPtr<T> Build<T>(SystemWorld world, BlobId blobId)
             where T : unmanaged
         {
             var alloc = BuildNativeBlobAllocation();

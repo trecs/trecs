@@ -257,8 +257,6 @@ namespace Trecs.Internal
                 _scheduler.CompleteAllOutstanding();
             }
 
-            _scheduler.GetWorld(record.World).UpdateSystemWorld();
-
             // The plan fills the fields of a copy: the record keeps the pass-through arguments.
             byte* copy = stackalloc byte[record.Size];
             UnsafeUtility.MemCpy(copy, record.Data, record.Size);

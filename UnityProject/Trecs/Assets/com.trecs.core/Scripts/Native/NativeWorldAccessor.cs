@@ -51,27 +51,6 @@ namespace Trecs
         }
     }
 
-    // Snapshot of per-tick world state — phase-aware time and frame counters —
-    // captured on the main thread in WorldAccessor.ToNative so Burst jobs can read
-    // them without bouncing back to managed SystemRunner state. Constructor-only
-    // passthrough; NativeWorldAccessor copies the values into its own public
-    // readonly fields.
-    internal readonly struct NativeWorldTickInfo
-    {
-        public readonly float DeltaTime;
-        public readonly float ElapsedTime;
-        public readonly int Frame;
-        public readonly int FixedFrame;
-
-        public NativeWorldTickInfo(float deltaTime, float elapsedTime, int frame, int fixedFrame)
-        {
-            DeltaTime = deltaTime;
-            ElapsedTime = elapsedTime;
-            Frame = frame;
-            FixedFrame = fixedFrame;
-        }
-    }
-
     /// <summary>
     /// Burst-compatible struct providing all non-generic ECS operations for use in parallel jobs.
     /// This is the native counterpart to <see cref="WorldAccessor"/> — obtain one via
@@ -128,37 +107,36 @@ namespace Trecs
         [ReadOnly]
         readonly UnsafeHashMap<long, int> _typeIdToCi;
 
-        // [group]: the first row of a removed entity, which still has a handle. Only in an entity
-        // callback. Not a native container: the safety system would walk it in every scheduled job.
-        UnsafeList<int> _removedStarts;
+        // [group]: the first row of a removed entity, which still has a handle while remove
+        // callbacks run. Not a native container: the safety system would walk it in every scheduled job.
+        readonly UnsafeList<int> _removedStarts;
 
-        NativeWorldTickInfo _tick;
+        [NativeDisableUnsafePtrRestriction]
+        readonly unsafe WorldTime* _time;
+
+        // Of the role: picks the clock while systems execute.
+        readonly byte _isFixed;
 
         /// <summary>
         /// The time step for the current phase (fixed or variable), in seconds.
-        /// Populated by <see cref="WorldAccessor.ToNative"/>.
         /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
         /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
         /// </summary>
-        public readonly float DeltaTime => _tick.DeltaTime;
+        public readonly unsafe float DeltaTime => _time->DeltaTime(_isFixed != 0);
 
         /// <summary>
         /// The total elapsed simulation time for the current phase, in seconds.
-        /// Populated by <see cref="WorldAccessor.ToNative"/>.
         /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
         /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
         /// </summary>
-        public readonly float ElapsedTime => _tick.ElapsedTime;
+        public readonly unsafe float ElapsedTime => _time->ElapsedTime(_isFixed != 0);
 
         /// <summary>
-        /// The frame count for the phase this accessor was created in —
-        /// <see cref="FixedFrame"/> for jobs scheduled from a fixed-update system,
-        /// or the variable-update frame count for jobs scheduled from a
-        /// variable-update system. Mirrors the phase-aware <see cref="WorldAccessor.Frame"/>.
-        /// For accessors created outside system execution (no phase context) this
-        /// falls back to <see cref="FixedFrame"/>.
+        /// The frame count of the phase: <see cref="FixedFrame"/> for a fixed accessor, the
+        /// variable frame for any other, while systems execute. Outside systems,
+        /// <see cref="FixedFrame"/>.
         /// </summary>
-        public readonly int Frame => _tick.Frame;
+        public readonly unsafe int Frame => _time->Frame(_isFixed != 0);
 
         /// <summary>
         /// Number of fixed-update frames the simulation has executed. Deterministic
@@ -166,7 +144,7 @@ namespace Trecs
         /// use this as a stable time axis inside jobs. Mirrors
         /// <see cref="WorldAccessor.FixedFrame"/>.
         /// </summary>
-        public readonly int FixedFrame => _tick.FixedFrame;
+        public readonly unsafe int FixedFrame => _time->FixedFrame;
 
 #pragma warning disable 649
         [NativeSetThreadIndex]
@@ -178,6 +156,10 @@ namespace Trecs
         /// Only resolves entries flushed to the native heap (not pending adds from the current frame).
         /// </summary>
         internal NativeSharedPtrResolver SharedPtrResolver => _sharedPtrResolver;
+
+        internal readonly int AccessorId => _accessorId;
+
+        internal readonly bool IsFixed => _isFixed != 0;
 
         internal InputNativeSharedPtrResolver InputSharedPtrResolver => _inputSharedPtrResolver;
 
@@ -200,7 +182,9 @@ namespace Trecs
             NativeHeapResolver chunkStoreResolver,
             NativeHashMap<SetId, NativeSetDeferredQueues> deferredQueues,
             FastAddNativeInfo fastAdd,
-            NativeWorldTickInfo tickInfo
+            WorldTime* time,
+            UnsafeList<int> removedStarts,
+            bool isFixed
         )
         {
             _moveQueue = moveQueue;
@@ -218,22 +202,13 @@ namespace Trecs
             _layoutEntriesPtr = fastAdd.LayoutEntriesPtr;
             _typeIdToCi = fastAdd.TypeIdToCi;
             _threadIndex = 0;
-            _removedStarts = default;
-            _tick = tickInfo;
+            _removedStarts = removedStarts;
+            _time = time;
+            _isFixed = (byte)(isFixed ? 1 : 0);
         }
 
         internal void MarkOnMainThread() =>
             _chunkStoreResolver = _chunkStoreResolver.OnMainThread();
-
-        internal void SetRemovedStarts(UnsafeList<int> removedStarts)
-        {
-            _removedStarts = removedStarts;
-        }
-
-        internal void SetTick(in NativeWorldTickInfo tick)
-        {
-            _tick = tick;
-        }
 
         // ── Entity Add ──────────────────────────────────────────────
         //

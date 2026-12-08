@@ -150,12 +150,12 @@ namespace Trecs.Tests
         [ForEachEntity(Tag = typeof(QId1))]
         void RunWithAltAccessor(
             in TestInt value,
-            WorldAccessor loopAccessor,
-            [PassThroughArgument] WorldAccessor altAccessor
+            SystemWorld loopAccessor,
+            [PassThroughArgument] SystemWorld altAccessor
         )
         {
             _altAccessorObservedValues.Add(value.Value);
-            _altAccessorIsSame = ReferenceEquals(loopAccessor, altAccessor);
+            _altAccessorIsSame = loopAccessor.Id == altAccessor.Id;
         }
 
         [Test]

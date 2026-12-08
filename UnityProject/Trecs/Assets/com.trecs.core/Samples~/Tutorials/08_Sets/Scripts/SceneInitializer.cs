@@ -5,7 +5,7 @@ namespace Trecs.Samples.Sets
 {
     public class SceneInitializer
     {
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly SampleSettings _settings;
         readonly RenderableGameObjectManager _goManager;
 

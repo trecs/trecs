@@ -44,7 +44,7 @@ namespace Trecs.Tests
             for (int i = 0; i < removeCount; i++)
             {
                 // Remove every other entity to create scattered removals
-                a.RemoveEntity(entityIds[i * 2]);
+                (entityIds[i * 2]).Remove(a);
             }
 
             var sw = Stopwatch.StartNew();
@@ -98,7 +98,7 @@ namespace Trecs.Tests
             int moveCount = count / 2;
             for (int i = 0; i < moveCount; i++)
             {
-                a.SetTag<TestPartitionB>(entityIds[i * 2].ToIndex(a));
+                (entityIds[i * 2].ToIndex(a)).SetTag<TestPartitionB>(a);
             }
 
             var sw = Stopwatch.StartNew();
@@ -193,11 +193,11 @@ namespace Trecs.Tests
             int moveCount = count / 4;
             for (int i = 0; i < removeCount; i++)
             {
-                a.RemoveEntity(entityIds[i]);
+                entityIds[i].Remove(a);
             }
             for (int i = 0; i < moveCount; i++)
             {
-                a.SetTag<TestPartitionB>(entityIds[removeCount + i].ToIndex(a));
+                (entityIds[removeCount + i].ToIndex(a)).SetTag<TestPartitionB>(a);
             }
             // Also add new entities
             int addCount = count / 4;
@@ -248,7 +248,7 @@ namespace Trecs.Tests
             // Remove ALL entities (worst case for swap-back chains without descending sort)
             for (int i = 0; i < count; i++)
             {
-                a.RemoveEntity(entityIds[i]);
+                entityIds[i].Remove(a);
             }
 
             var sw = Stopwatch.StartNew();

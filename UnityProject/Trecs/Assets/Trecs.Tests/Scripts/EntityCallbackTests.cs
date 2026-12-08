@@ -95,8 +95,8 @@ namespace Trecs.Tests
             AddAlphas(env.Accessor, 5);
 
             var group = env.Accessor.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            env.Accessor.RemoveEntity(new EntityIndex(0, group));
-            env.Accessor.RemoveEntity(new EntityIndex(2, group));
+            (new EntityIndex(0, group)).Remove(env.Accessor);
+            (new EntityIndex(2, group)).Remove(env.Accessor);
             env.Accessor.Submit();
 
             values.Sort();
@@ -165,7 +165,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(new[] { -100, 1, 100, -100, 100 }, values.AsArray().ToArray());
         }
 
-        static void AddAlphas(WorldAccessor accessor, int count)
+        static void AddAlphas(SystemWorld accessor, int count)
         {
             for (int i = 1; i <= count; i++)
             {

@@ -328,7 +328,7 @@ namespace Trecs.SourceGen
 
                 bool isWorldAccessor = SymbolAnalyzer.IsExactType(
                     paramType,
-                    "WorldAccessor",
+                    "SystemWorld",
                     TrecsNamespaces.Trecs
                 );
                 if (isWorldAccessor)
@@ -484,7 +484,7 @@ namespace Trecs.SourceGen
                         callArgs.Add(s.IsRef ? $"ref __{s.ParamName}" : $"in __{s.ParamName}");
                         break;
                     case RunOnceParamKind.WorldAccessor:
-                        callArgs.Add("__world");
+                        callArgs.Add("__systemWorld");
                         break;
                     case RunOnceParamKind.Custom:
                         var prefix =

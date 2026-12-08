@@ -32,7 +32,7 @@ namespace Trecs.Samples.ReactiveEvents
                 .AddTo(_disposables);
         }
 
-        WorldAccessor World { get; }
+        SystemWorld World { get; }
 
         [ForEachEntity]
         void OnBubbleAdded(in Position position)

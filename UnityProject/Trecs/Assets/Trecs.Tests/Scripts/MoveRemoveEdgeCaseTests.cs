@@ -34,8 +34,8 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, a.CountEntitiesWithTags(TestTags.Gamma));
 
             // Remove first, then move — remove should win
-            a.RemoveEntity(handle.ToIndex(a));
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
+            handle.ToIndex(a).Remove(a);
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -61,8 +61,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move first, then remove — remove should win
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
-            a.RemoveEntity(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
+            handle.ToIndex(a).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -98,8 +98,8 @@ namespace Trecs.Tests
             NAssert.AreEqual(5, a.CountEntitiesWithTags(PartitionASet));
 
             // Move entity 1 to PartitionB, remove entity 4 (at the tail — will be swap-back source)
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
-            a.RemoveEntity(handles[4]);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[4].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -141,8 +141,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move tail entity (4) to PartitionB, remove middle entity (2)
-            a.SetTag<TestPartitionB>(handles[4].ToIndex(a));
-            a.RemoveEntity(handles[2]);
+            handles[4].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[2].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, a.CountEntitiesWithTags(PartitionASet));
@@ -181,11 +181,11 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entities 2, 5 to PartitionB. Remove entities 7, 8, 9 (tail entities).
-            a.SetTag<TestPartitionB>(handles[2].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[5].ToIndex(a));
-            a.RemoveEntity(handles[7]);
-            a.RemoveEntity(handles[8]);
-            a.RemoveEntity(handles[9]);
+            handles[2].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[5].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[7].Remove(a);
+            handles[8].Remove(a);
+            handles[9].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(5, a.CountEntitiesWithTags(PartitionASet));
@@ -240,12 +240,12 @@ namespace Trecs.Tests
                     {
                         if (handleB.Exists(a))
                         {
-                            a.RemoveEntity(handleB);
+                            handleB.Remove(a);
                         }
                     }
                 );
 
-            a.RemoveEntity(handleA);
+            handleA.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handleA.Exists(a), "Entity A should be removed");
@@ -281,14 +281,14 @@ namespace Trecs.Tests
                     {
                         if (handles[6].Exists(a))
                         {
-                            a.RemoveEntity(handles[6]);
+                            handles[6].Remove(a);
                         }
                     }
                 );
 
             // Remove entities 0 and 3 directly
-            a.RemoveEntity(handles[0]);
-            a.RemoveEntity(handles[3]);
+            handles[0].Remove(a);
+            handles[3].Remove(a);
             a.Submit();
 
             // 0, 3, and 6 should be removed (6 by callback)
@@ -338,7 +338,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(42, capturedValue, "Should read TestInt from removed entity");
@@ -378,8 +378,8 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.RemoveEntity(handles[1]);
-            a.RemoveEntity(handles[3]);
+            handles[1].Remove(a);
+            handles[3].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, capturedValues.Count);

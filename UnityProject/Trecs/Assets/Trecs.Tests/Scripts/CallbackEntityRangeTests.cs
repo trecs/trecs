@@ -42,7 +42,7 @@ namespace Trecs.Tests
                 );
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
-            a.RemoveEntity(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(1, removedCount, "Should report 1 removed entity");
@@ -78,9 +78,9 @@ namespace Trecs.Tests
                 );
 
             // Remove 3 entities
-            a.RemoveEntity(handles[0]);
-            a.RemoveEntity(handles[2]);
-            a.RemoveEntity(handles[4]);
+            handles[0].Remove(a);
+            handles[2].Remove(a);
+            handles[4].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, totalRemoved, "Callback should report 3 removed entities");
@@ -118,10 +118,10 @@ namespace Trecs.Tests
                 );
 
             // Move entities 0, 1 to PartitionB; remove entities 4, 5
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
-            a.RemoveEntity(handles[4]);
-            a.RemoveEntity(handles[5]);
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[4].Remove(a);
+            handles[5].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, removedCount, "Should report exactly 2 removed entities");
@@ -173,7 +173,7 @@ namespace Trecs.Tests
                 );
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             var groupB = a.WorldInfo.GetSingleGroupWithTags(PartitionB);
@@ -218,9 +218,9 @@ namespace Trecs.Tests
                 );
 
             // Move 3 entities
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[2].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[4].ToIndex(a));
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[2].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[4].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(3, movedValues.Count);
@@ -259,10 +259,10 @@ namespace Trecs.Tests
                 );
 
             // Move 0,1 to PartitionB; remove 4,5
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
-            a.RemoveEntity(handles[4]);
-            a.RemoveEntity(handles[5]);
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[4].Remove(a);
+            handles[5].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, movedCount, "Move callback should only count moved entities");
@@ -340,7 +340,7 @@ namespace Trecs.Tests
                 );
 
             // Remove entity 0, add 2 new entities — all in same submission
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 100 })
                 .Set(new TestVec())

@@ -41,7 +41,7 @@ namespace Trecs.Tests
                 // Remove all entities
                 for (int i = 0; i < 10; i++)
                 {
-                    a.RemoveEntity(roundRefs[i]);
+                    roundRefs[i].Remove(a);
                 }
                 a.Submit();
             }
@@ -75,7 +75,7 @@ namespace Trecs.Tests
                 }
                 foreach (var r in toRemove)
                 {
-                    a.RemoveEntity(r);
+                    r.Remove(a);
                     activeRefs.Remove(r);
                 }
                 a.Submit();
@@ -212,7 +212,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move to PartitionB
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             // Get the new index and convert back to ref

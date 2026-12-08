@@ -46,7 +46,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, read.Count);
 
             // Remove entity 0 - entity 2 will swap-back to index 0
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             a.Submit();
 
             // After swap-back, the entity now at index 0 (formerly index 2) should NOT be in the set
@@ -84,7 +84,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 2 (not in set)
-            a.RemoveEntity(refs[2]);
+            refs[2].Remove(a);
             a.Submit();
 
             // Set should still contain entity 0
@@ -125,7 +125,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(2, set.Read.Count);
 
             // Remove entity 0 -> entity 2 swaps to index 0
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             a.Submit();
 
             // After removal + swap-back:
@@ -163,7 +163,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, set.Read.Count);
 
             // Remove entity 1 (middle) -> entity 3 swaps to index 1
-            a.RemoveEntity(refs[1]);
+            refs[1].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, a.CountEntitiesWithTags(Tag<QId1>.Value));
@@ -209,8 +209,8 @@ namespace Trecs.Tests
             NAssert.AreEqual(2, set.Read.Count);
 
             // Remove both filtered entities
-            a.RemoveEntity(refs[1]);
-            a.RemoveEntity(refs[3]);
+            refs[1].Remove(a);
+            refs[3].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, a.CountEntitiesWithTags(Tag<QId1>.Value));
@@ -272,7 +272,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove filtered entity
-            a.RemoveEntity(init.Handle);
+            init.Handle.Remove(a);
             a.Submit();
 
             // Add a new entity (gets index 0 since group is empty)
@@ -355,8 +355,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entities 0 and 2 (both in set)
-            a.RemoveEntity(refs[0]);
-            a.RemoveEntity(refs[2]);
+            refs[0].Remove(a);
+            refs[2].Remove(a);
             a.Submit();
 
             // After removal + swap-backs, query through set should yield correct count
@@ -403,7 +403,7 @@ namespace Trecs.Tests
             // Remove every 5th entity (some in set, some not)
             for (int i = 0; i < total; i += 5)
             {
-                a.RemoveEntity(refs[i]);
+                refs[i].Remove(a);
             }
             a.Submit();
 
@@ -527,7 +527,7 @@ namespace Trecs.Tests
 
             // Now: deferred remove entity 0 from set AND structural remove entity 0
             set.Write.Remove(new EntityIndex(0, group));
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             a.Submit();
 
             // After submission:
@@ -565,7 +565,7 @@ namespace Trecs.Tests
 
             // Deferred add entity 1 to set, AND remove entity 0 structurally
             set.Write.Add(new EntityIndex(1, group));
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             a.Submit();
 
             // After submission:
@@ -607,7 +607,7 @@ namespace Trecs.Tests
 
             // Deferred add entity 0 to set, AND remove entity 0 structurally
             set.Write.Add(new EntityIndex(0, group));
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             a.Submit();
 
             // After submission:

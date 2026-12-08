@@ -70,7 +70,7 @@ namespace Trecs.Tests
 
             // Remove scattered entities causing multiple swap-backs
             for (int i = 0; i < 20; i += 3)
-                a.RemoveEntity(handles[i]);
+                handles[i].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(42, a.GlobalComponent<TestGlobalInt>().Read.Value);
@@ -124,7 +124,7 @@ namespace Trecs.Tests
             a.GlobalComponent<TestGlobalInt>().Write.Value = 123;
 
             for (int i = 0; i < 5; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(123, a.GlobalComponent<TestGlobalInt>().Read.Value);
@@ -156,9 +156,9 @@ namespace Trecs.Tests
 
             // Mix: move 0-2, remove 3-5, add 3 new
             for (int i = 0; i < 3; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             for (int i = 3; i < 6; i++)
-                a.RemoveEntity(handles[i]);
+                handles[i].Remove(a);
             for (int i = 0; i < 3; i++)
             {
                 a.AddEntity(PartitionA)
@@ -239,8 +239,8 @@ namespace Trecs.Tests
             a.Submit();
             NAssert.IsTrue(globalHandle.Exists(a), "After adds");
 
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].Remove(a);
             a.Submit();
             NAssert.IsTrue(globalHandle.Exists(a), "After move+remove");
 
@@ -279,7 +279,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(

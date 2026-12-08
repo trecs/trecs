@@ -62,7 +62,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, set.Read.Count);
 
             // Move entity to PartitionB
-            a.SetTag<FMPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
 
             // Entity should still be in the set, but now under the PartitionB group
@@ -93,7 +93,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move to PartitionB
-            a.SetTag<FMPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
 
             // Query through set should find the entity
@@ -134,7 +134,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entity 1 (NOT in set) to PartitionB
-            a.SetTag<FMPartitionB>(init1.Handle.ToIndex(a));
+            init1.Handle.ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
 
             // Set should still have exactly 1 entity
@@ -171,9 +171,9 @@ namespace Trecs.Tests
             NAssert.AreEqual(3, set.Read.Count);
 
             // Move entities 0 and 2 (in set) plus entity 1 (not in set) to PartitionB
-            a.SetTag<FMPartitionB>(refs[0].ToIndex(a));
-            a.SetTag<FMPartitionB>(refs[1].ToIndex(a));
-            a.SetTag<FMPartitionB>(refs[2].ToIndex(a));
+            refs[0].ToIndex(a).SetTag<FMPartitionB>(a);
+            refs[1].ToIndex(a).SetTag<FMPartitionB>(a);
+            refs[2].ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
 
             // Set should still have 3 entities (0 and 2 moved but still tracked, 4 stayed)
@@ -225,8 +225,8 @@ namespace Trecs.Tests
             NAssert.AreEqual(3, set.Read.Count);
 
             // Move entity 0 to PartitionB, remove entity 1
-            a.SetTag<FMPartitionB>(refs[0].ToIndex(a));
-            a.RemoveEntity(refs[1]);
+            refs[0].ToIndex(a).SetTag<FMPartitionB>(a);
+            refs[1].Remove(a);
             a.Submit();
 
             // Entity 0: moved (still in set at new group)
@@ -263,8 +263,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 0 (in set), move entity 1 (NOT in set) to PartitionB
-            a.RemoveEntity(refs[0]);
-            a.SetTag<FMPartitionB>(refs[1].ToIndex(a));
+            refs[0].Remove(a);
+            refs[1].ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
 
             // Entity 0 removed -> set loses it
@@ -298,17 +298,17 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, set.Read.Count);
 
             // Move A -> B
-            a.SetTag<FMPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
             NAssert.AreEqual(1, set.Read.Count, "After A->B");
 
             // Move B -> A
-            a.SetTag<FMPartitionA>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<FMPartitionA>(a);
             a.Submit();
             NAssert.AreEqual(1, set.Read.Count, "After B->A");
 
             // Move A -> B again
-            a.SetTag<FMPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<FMPartitionB>(a);
             a.Submit();
             NAssert.AreEqual(1, set.Read.Count, "After A->B again");
 

@@ -41,7 +41,7 @@ namespace Trecs.Tests
             // Entity 5's move gets reverted. The swap-back plan creates a multi-hop chain
             // that UpdateRemoveIndicesAfterMoveSwapBack must fully resolve.
             for (int i = 0; i < 9; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(handles[5].ToIndex(a));
             a.Submit();
 
@@ -94,7 +94,7 @@ namespace Trecs.Tests
 
             // Move entities 0-17 to PartitionB, native-remove entities 3, 7, 12
             for (int i = 0; i < 18; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(handles[3].ToIndex(a));
             nativeEcs.RemoveEntity(handles[7].ToIndex(a));
             nativeEcs.RemoveEntity(handles[12].ToIndex(a));
@@ -152,10 +152,10 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entities 0, 1, 2 to PartitionB. Then remove entity 1 (reverts its move).
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[2].ToIndex(a));
-            a.RemoveEntity(handles[1].ToIndex(a));
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[2].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].ToIndex(a).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.CountEntitiesWithTags(PartitionA), "Entities 3,4 stay");
@@ -190,7 +190,7 @@ namespace Trecs.Tests
 
             // Move 0,1,2,3,4,5 to PartitionB. Native-remove entity 3 (reverts its move).
             for (int i = 0; i < 6; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             nativeEcs.RemoveEntity(handles[3].ToIndex(a));
             a.Submit();
 
@@ -234,8 +234,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // In same submission: remove entity 0, move entity 1 to B, add new entity
-            a.RemoveEntity(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
+            handles[0].ToIndex(a).Remove(a);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
             var newHandle = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 99 })
                 .Set(new TestVec())
@@ -274,7 +274,7 @@ namespace Trecs.Tests
 
             // Native remove entity 0, managed move entity 1, native add new
             nativeEcs.RemoveEntity(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
             using var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             var nativeInit = nativeEcs.AddEntity(PartitionA, sortKey: 0, refs[0]);
             nativeInit.Set(new TestInt { Value = 55 });
@@ -329,7 +329,7 @@ namespace Trecs.Tests
             a.Submit();
 
             for (int i = 0; i < 5; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -372,8 +372,8 @@ namespace Trecs.Tests
             // Move entities 0,1,2 to PartitionB, then remove them all
             for (int i = 0; i < 3; i++)
             {
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
-                a.RemoveEntity(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
+                handles[i].ToIndex(a).Remove(a);
             }
             a.Submit();
 
@@ -409,7 +409,7 @@ namespace Trecs.Tests
             // Move all 3 managed, remove all 3 native
             for (int i = 0; i < 3; i++)
             {
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
                 nativeEcs.RemoveEntity(handles[i].ToIndex(a));
             }
             a.Submit();
@@ -446,7 +446,7 @@ namespace Trecs.Tests
 
             // Move first 80 to PartitionB, native-remove every 10th among those (0,10,20,...,70)
             for (int i = 0; i < 80; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
             for (int i = 0; i < 80; i += 10)
                 nativeEcs.RemoveEntity(handles[i].ToIndex(a));
             a.Submit();
@@ -503,16 +503,16 @@ namespace Trecs.Tests
 
             // Frame 2: Move 0-4 to PartitionB, remove 5
             for (int i = 0; i < 5; i++)
-                a.SetTag<TestPartitionB>(handles[i].ToIndex(a));
-            a.RemoveEntity(handles[5]);
+                handles[i].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[5].Remove(a);
             a.Submit();
             NAssert.AreEqual(4, a.CountEntitiesWithTags(PartitionA));
             NAssert.AreEqual(5, a.CountEntitiesWithTags(PartitionB));
 
             // Frame 3: Move 0-4 back to PartitionA, remove 6, add 2 new in PartitionA
             for (int i = 0; i < 5; i++)
-                a.SetTag<TestPartitionA>(handles[i].ToIndex(a));
-            a.RemoveEntity(handles[6]);
+                handles[i].ToIndex(a).SetTag<TestPartitionA>(a);
+            handles[6].Remove(a);
             var newH1 = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 100 })
                 .Set(new TestVec())
@@ -570,7 +570,7 @@ namespace Trecs.Tests
                 .Set(new TestVec())
                 .AssertComplete()
                 .Handle;
-            a.RemoveEntity(existing);
+            existing.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.CountEntitiesWithTags(PartitionA));
@@ -596,7 +596,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -616,7 +616,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -637,8 +637,8 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
-            a.RemoveEntity(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
+            handle.ToIndex(a).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));

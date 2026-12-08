@@ -443,21 +443,21 @@ namespace Trecs
         }
 
         public EntityEventsSubscription OnAdded(
-            Action<GroupIndex, EntityRange, WorldAccessor> observer
+            Action<GroupIndex, EntityRange, SystemWorld> observer
         )
         {
             return OnAdded((group, indices) => observer(group, indices, _world));
         }
 
         public EntityEventsSubscription OnRemoved(
-            Action<GroupIndex, EntityRange, WorldAccessor> observer
+            Action<GroupIndex, EntityRange, SystemWorld> observer
         )
         {
             return OnRemoved((group, indices) => observer(group, indices, _world));
         }
 
         public EntityEventsSubscription OnMoved(
-            Action<GroupIndex, EntityRange, WorldAccessor> observer
+            Action<GroupIndex, EntityRange, SystemWorld> observer
         )
         {
             return OnMoved((from, to, indices) => observer(to, indices, _world));

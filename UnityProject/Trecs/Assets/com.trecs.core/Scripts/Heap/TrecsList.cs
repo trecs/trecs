@@ -136,23 +136,6 @@ namespace Trecs
     /// </summary>
     public static class TrecsList
     {
-        /// <summary>
-        /// Allocates a list with room for at least <paramref name="initialCapacity"/>
-        /// elements. Capacity fills the heap slot, so 0 still gives room for a few small
-        /// elements.
-        /// </summary>
-        public static TrecsList<T> Alloc<T>(
-            WorldAccessor world,
-            int initialCapacity = 0,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T : unmanaged
-        {
-            world.AssertCanMutateHeap();
-            return Alloc<T>(world.NativeUniqueChunkStore, initialCapacity, callerFile, callerLine);
-        }
-
         internal static unsafe TrecsList<T> Alloc<T>(
             NativeHeap heap,
             int initialCapacity = 0,
@@ -237,12 +220,6 @@ namespace Trecs
         public readonly bool IsNull => Handle.IsNull;
 
         // Readonly so an OnRemoved observer, which gets the component as `in`, can dispose.
-        public readonly void Dispose(WorldAccessor world)
-        {
-            world.AssertCanMutateHeap();
-            Dispose(world.NativeUniqueChunkStore);
-        }
-
         internal readonly unsafe void Dispose(NativeHeap heap)
         {
             ResolveSlot(in heap.Resolver, out _);
@@ -367,13 +344,13 @@ namespace Trecs
         /// </summary>
         public static void EnsureCapacity<T>(
             this ref TrecsList<T> list,
-            WorldAccessor world,
+            SystemWorld world,
             int minCapacity
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            list.EnsureCapacity(world.NativeUniqueChunkStore, minCapacity);
+            world.Accessor.AssertCanMutateHeap();
+            list.EnsureCapacity(world.Accessor.NativeUniqueChunkStore, minCapacity);
         }
     }
 }

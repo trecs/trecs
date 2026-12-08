@@ -52,30 +52,6 @@ namespace Trecs
         /// <inheritdoc cref="WorldAccessor.HasOutstandingJobs"/>
         public bool HasOutstandingJobs => Accessor.HasOutstandingJobs;
 
-        /// <inheritdoc cref="WorldAccessor.GlobalEntityHandle"/>
-        public EntityHandle GlobalEntityHandle => Accessor.GlobalEntityHandle;
-
-        /// <inheritdoc cref="WorldAccessor.GlobalEntityIndex"/>
-        public EntityIndex GlobalEntityIndex => Accessor.GlobalEntityIndex;
-
-        /// <inheritdoc cref="WorldAccessor.VariableElapsedTime"/>
-        public float VariableElapsedTime => Accessor.VariableElapsedTime;
-
-        /// <inheritdoc cref="WorldAccessor.FixedDeltaTime"/>
-        public float FixedDeltaTime => Accessor.FixedDeltaTime;
-
-        /// <inheritdoc cref="WorldAccessor.VariableDeltaTime"/>
-        public float VariableDeltaTime => Accessor.VariableDeltaTime;
-
-        /// <inheritdoc cref="WorldAccessor.FixedElapsedTime"/>
-        public float FixedElapsedTime => Accessor.FixedElapsedTime;
-
-        /// <inheritdoc cref="WorldAccessor.InterpolatedFixedElapsedTime"/>
-        public float InterpolatedFixedElapsedTime => Accessor.InterpolatedFixedElapsedTime;
-
-        /// <inheritdoc cref="WorldAccessor.VariableFrame"/>
-        public int VariableFrame => Accessor.VariableFrame;
-
         /// <inheritdoc cref="WorldAccessor.Events"/>
         public EntityEventsBuilder Events => Accessor.Events;
 
@@ -170,10 +146,6 @@ namespace Trecs
         /// <inheritdoc cref="WorldAccessor.WarmupAllGroups"/>
         public void WarmupAllGroups(int initialCapacityPerGroup = 1) =>
             Accessor.WarmupAllGroups(initialCapacityPerGroup);
-
-        /// <inheritdoc cref="WorldAccessor.ComponentBuffer"/>
-        public ComponentBufferAccessor<T> ComponentBuffer<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent => Accessor.ComponentBuffer<T>(group);
 
         /// <inheritdoc cref="WorldAccessor.ReserveEntityHandles"/>
         public NativeArray<EntityHandle> ReserveEntityHandles(int count, Allocator allocator) =>

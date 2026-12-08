@@ -19,26 +19,31 @@ namespace Trecs
     public static class NativeUniquePtr
     {
         public static NativeUniquePtr<T> Alloc<T>(
-            WorldAccessor world,
+            SystemWorld world,
             in T value,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return Alloc<T>(world.NativeUniqueChunkStore, in value, callerFile, callerLine);
+            world.Accessor.AssertCanMutateHeap();
+            return Alloc<T>(
+                world.Accessor.NativeUniqueChunkStore,
+                in value,
+                callerFile,
+                callerLine
+            );
         }
 
         public static NativeUniquePtr<T> Alloc<T>(
-            WorldAccessor world,
+            SystemWorld world,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return Alloc<T>(world.NativeUniqueChunkStore, default, callerFile, callerLine);
+            world.Accessor.AssertCanMutateHeap();
+            return Alloc<T>(world.Accessor.NativeUniqueChunkStore, default, callerFile, callerLine);
         }
 
         internal static unsafe NativeUniquePtr<T> Alloc<T>(
@@ -66,16 +71,16 @@ namespace Trecs
         /// See <see cref="NativeUniquePtr{T}"/> docs for the ownership contract.
         /// </summary>
         public static NativeUniquePtr<T> AllocTakingOwnership<T>(
-            WorldAccessor world,
+            SystemWorld world,
             NativeBlobAllocation alloc,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
+            world.Accessor.AssertCanMutateHeap();
             return AllocTakingOwnership<T>(
-                world.NativeUniqueChunkStore,
+                world.Accessor.NativeUniqueChunkStore,
                 alloc,
                 callerFile,
                 callerLine
@@ -138,10 +143,10 @@ namespace Trecs
             Handle = handle;
         }
 
-        public readonly void Dispose(WorldAccessor world)
+        public readonly void Dispose(SystemWorld world)
         {
-            world.AssertCanMutateHeap();
-            Dispose(world.NativeUniqueChunkStore);
+            world.Accessor.AssertCanMutateHeap();
+            Dispose(world.Accessor.NativeUniqueChunkStore);
         }
 
         internal readonly void Dispose(NativeHeap chunkStore)
@@ -153,15 +158,6 @@ namespace Trecs
             var entry = chunkStore.ResolveEntry(Handle);
             AssertPersistentTypeHash(entry.TypeHash);
             chunkStore.Free(Handle);
-        }
-
-        /// <summary>
-        /// Opens a safety-checked read view. Main-thread only; for in-job access use the
-        /// <see cref="Read(in NativeHeapResolver)"/> overload.
-        /// </summary>
-        public readonly NativeUniqueRead<T> Read(WorldAccessor world)
-        {
-            return Read(world.NativeUniqueChunkStore.Resolver);
         }
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
@@ -300,7 +296,7 @@ namespace Trecs
         /// </summary>
         public static NativeUniqueWrite<T> Write<T>(
             this ref NativeUniquePtr<T> ptr,
-            WorldAccessor world
+            SystemWorld world
         )
             where T : unmanaged => ptr.Write(world);
 

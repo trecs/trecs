@@ -9,7 +9,7 @@ namespace Trecs
         /// Use when storing a reference to this entity in another component or across frames.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static EntityHandle Handle<TAspect>(this TAspect aspect, WorldAccessor world)
+        public static EntityHandle Handle<TAspect>(this TAspect aspect, SystemWorld world)
             where TAspect : struct, IAspect => aspect.EntityIndex.ToHandle(world);
 
         /// <summary>
@@ -24,7 +24,7 @@ namespace Trecs
             where TAspect : struct, IAspect => aspect.EntityIndex.ToHandle(world);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Remove<TAspect>(this TAspect aspect, WorldAccessor world)
+        public static void Remove<TAspect>(this TAspect aspect, SystemWorld world)
             where TAspect : struct, IAspect => aspect.EntityIndex.Remove(world);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

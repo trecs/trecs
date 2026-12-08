@@ -88,7 +88,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
+            (new EntityIndex(0, group)).Remove(a);
             a.Submit();
 
             var found = a.TryComponent<TestInt>(new EntityIndex(0, group), out _);

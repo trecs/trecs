@@ -108,7 +108,7 @@ namespace Trecs.Tests
                 );
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
+            (new EntityIndex(0, group)).Remove(a);
             a.Submit();
 
             NAssert.Greater(callCount, 0);
@@ -171,7 +171,7 @@ namespace Trecs.Tests
                 );
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.Greater(callCount, 0);
@@ -206,7 +206,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.SetTag<TestPartitionB>(new EntityIndex(0, expectedGroupA));
+            (new EntityIndex(0, expectedGroupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(expectedGroupA, observedFrom);
@@ -278,7 +278,7 @@ namespace Trecs.Tests
                 );
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(

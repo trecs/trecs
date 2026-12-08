@@ -41,7 +41,7 @@ namespace Trecs.Tests
 
             // Bulk remove all PartitionA, individually remove the alpha entity
             a.RemoveEntitiesWithTags(PartitionA);
-            a.RemoveEntity(alphaHandle);
+            alphaHandle.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
@@ -72,7 +72,7 @@ namespace Trecs.Tests
             // Move entity 0 to PartitionB, then bulk remove PartitionA
             // The bulk remove sees entity 0 still in PartitionA and removes it,
             // superseding the move.
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
             a.RemoveEntitiesWithTags(PartitionA);
             a.Submit();
 
@@ -136,7 +136,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 0 individually, then bulk remove all PartitionA
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.RemoveEntitiesWithTags(PartitionA);
             a.Submit();
 
@@ -174,7 +174,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             // Original removed, callback-added entity exists
@@ -209,7 +209,7 @@ namespace Trecs.Tests
                         for (int idx = indices.Start; idx < indices.End; idx++)
                         {
                             var ei = new EntityIndex(idx, group);
-                            a.SetTag<TestPartitionB>(ei);
+                            ei.SetTag<TestPartitionB>(a);
                         }
                     }
                 );
@@ -282,7 +282,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.RemoveEntity(handleA);
+            handleA.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handleA.Exists(a));
@@ -320,7 +320,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 0 (causes swap-back of entity 4 to index 0)
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.Submit();
 
             // All remaining handles should still be valid with correct data
@@ -349,7 +349,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             // Handle should still work after move
@@ -375,7 +375,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handle.Exists(a));
@@ -397,7 +397,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.RemoveEntity(oldHandle);
+            oldHandle.Remove(a);
             a.Submit();
 
             // Add new entity (may reuse internal handle slot)
@@ -433,11 +433,11 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entities at scattered positions
-            a.RemoveEntity(handles[1]);
-            a.RemoveEntity(handles[3]);
-            a.RemoveEntity(handles[5]);
-            a.RemoveEntity(handles[7]);
-            a.RemoveEntity(handles[9]);
+            handles[1].Remove(a);
+            handles[3].Remove(a);
+            handles[5].Remove(a);
+            handles[7].Remove(a);
+            handles[9].Remove(a);
             a.Submit();
 
             // Even-indexed entities should all survive with correct data
@@ -476,24 +476,24 @@ namespace Trecs.Tests
             var tracked = handles[3]; // Track entity 3
 
             // Frame 2: Move 0,1 to PartitionB, remove 4
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(handles[1].ToIndex(a));
-            a.RemoveEntity(handles[4]);
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[4].Remove(a);
             a.Submit();
 
             NAssert.IsTrue(tracked.Exists(a));
             NAssert.AreEqual(3, a.Component<TestInt>(tracked).Read.Value);
 
             // Frame 3: Remove 2, move 5 to PartitionB
-            a.RemoveEntity(handles[2]);
-            a.SetTag<TestPartitionB>(handles[5].ToIndex(a));
+            handles[2].Remove(a);
+            handles[5].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.IsTrue(tracked.Exists(a));
             NAssert.AreEqual(3, a.Component<TestInt>(tracked).Read.Value);
 
             // Frame 4: Move tracked to PartitionB
-            a.SetTag<TestPartitionB>(tracked.ToIndex(a));
+            tracked.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.IsTrue(tracked.Exists(a));
@@ -534,7 +534,7 @@ namespace Trecs.Tests
                 .Handle;
             a.Submit();
 
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handle.TryToIndex(a, out _));

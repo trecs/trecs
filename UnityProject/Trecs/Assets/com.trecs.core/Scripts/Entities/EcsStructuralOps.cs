@@ -147,11 +147,11 @@ namespace Trecs
         internal NativeWorldAccessor GetNativeWorldAccessor(
             int accessorId,
             NativeWorldAccessorFlags flags,
-            NativeWorldTickInfo tickInfo
+            bool isFixed
         )
         {
             TrecsAssert.That(!_isDisposed);
-            return _entitySubmitter.ProvideNativeWorldAccessor(accessorId, flags, tickInfo);
+            return _entitySubmitter.ProvideNativeWorldAccessor(accessorId, flags, isFixed);
         }
 
         internal NativeArray<EntityHandle> BatchClaimIds(int count, Allocator allocator)

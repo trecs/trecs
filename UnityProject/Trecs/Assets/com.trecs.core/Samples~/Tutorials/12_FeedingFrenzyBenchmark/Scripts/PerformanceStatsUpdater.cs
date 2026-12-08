@@ -9,7 +9,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
         const float UpdateInterval = 0.5f;
 
         readonly DisposeCollection _disposables = new();
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly Stopwatch _fixedStopwatch = new();
         readonly Stopwatch _totalStopwatch = new();
 

@@ -621,7 +621,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(2, set.Read.Count);
 
             // Remove entity 0
-            a.RemoveEntity(entityHandle);
+            entityHandle.Remove(a);
             a.Submit();
 
             // After removal with swap-back, the set should have been updated
@@ -731,7 +731,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(4, set.Read.Count);
 
             // Remove entity 1 (value 200) from the world
-            a.RemoveEntity(refs[1]);
+            refs[1].Remove(a);
             a.Submit();
 
             // Iterate set - should have 3 entities, none with value 200

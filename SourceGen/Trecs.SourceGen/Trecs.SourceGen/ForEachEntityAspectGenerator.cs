@@ -462,9 +462,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 2,
-                $"{visibility} void {methodName}(GroupIndex __group, EntityRange __indices, WorldAccessor __world{customArgsDecStr})"
+                $"{visibility} void {methodName}(GroupIndex __group, EntityRange __indices, SystemWorld __systemWorld{customArgsDecStr})"
             );
             sb.AppendLine(2, "{");
+            sb.AppendLine(3, "var __world = __systemWorld.Accessor;");
 
             EmitSetAccessorDeclarations(sb, v, indentLevel: 3, worldVar: "__world");
             HoistedSingleEmitter.Emit(sb, 3, "__world", v.HoistedSingletons);
@@ -499,6 +500,11 @@ namespace Trecs.SourceGen
             sb.AppendLine();
         }
 
+        // The user's world parameter and EntityHandle take the struct: convert once, not per entity.
+        private static bool NeedsSystemWorld(ForEachAspectValidation v) =>
+            v.HasEntityHandleParameter
+            || v.ParameterSlots.Any(s => s.Kind == ParamSlotKind.LoopWorldAccessor);
+
         /// <summary>
         /// Emits the inline dense iteration loop: foreach DenseGroupSlice → fetch buffers →
         /// for-loop over entities. <paramref name="worldVar"/>: if null, declares a local
@@ -516,7 +522,11 @@ namespace Trecs.SourceGen
         {
             string worldName = worldVar ?? "__world";
             if (worldVar == null)
+            {
                 sb.AppendLine(indentLevel, $"var {worldName} = {builderVar}.World;");
+                if (NeedsSystemWorld(v))
+                    sb.AppendLine(indentLevel, $"var __systemWorld = (SystemWorld){worldName};");
+            }
 
             EmitSetAccessorDeclarations(sb, v, indentLevel, worldName);
             HoistedSingleEmitter.Emit(sb, indentLevel, worldName, v.HoistedSingletons);
@@ -571,7 +581,11 @@ namespace Trecs.SourceGen
         {
             string worldName = worldVar ?? "__world";
             if (worldVar == null)
+            {
                 sb.AppendLine(indentLevel, $"var {worldName} = {builderVar}.World;");
+                if (NeedsSystemWorld(v))
+                    sb.AppendLine(indentLevel, $"var __systemWorld = (SystemWorld){worldName};");
+            }
 
             EmitSetAccessorDeclarations(sb, v, indentLevel, worldName);
             HoistedSingleEmitter.Emit(sb, indentLevel, worldName, v.HoistedSingletons);
@@ -668,7 +682,7 @@ namespace Trecs.SourceGen
                         args.Add("__entityHandle");
                         break;
                     case ParamSlotKind.LoopWorldAccessor:
-                        args.Add(worldVar);
+                        args.Add("__systemWorld");
                         break;
                     case ParamSlotKind.LoopSetAccessor:
                         var sa = v.SetAccessorParameters[slot.Index];
@@ -737,7 +751,7 @@ namespace Trecs.SourceGen
             if (v.HasEntityHandleParameter)
                 sb.AppendLine(
                     indentLevel,
-                    $"var __entityHandle = __entityIndex.ToHandle({worldVar});"
+                    $"var __entityHandle = __entityIndex.ToHandle(__systemWorld);"
                 );
         }
 

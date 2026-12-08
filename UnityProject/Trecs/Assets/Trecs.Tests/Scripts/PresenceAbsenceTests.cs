@@ -71,7 +71,7 @@ namespace Trecs.Tests
             var init = a.AddEntity<PaBase>().Set(new TestInt { Value = 42 }).AssertComplete();
             a.Submit();
 
-            a.SetTag<PaPresent>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<PaPresent>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.Query().WithTags<PaBase, PaPresent>().Count());
@@ -89,7 +89,7 @@ namespace Trecs.Tests
                 .AssertComplete();
             a.Submit();
 
-            a.UnsetTag<PaPresent>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<PaPresent>(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.Query().WithTags<PaBase, PaPresent>().Count());
@@ -106,7 +106,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // UnsetTag when already absent should be a no-op move (same destination group).
-            a.UnsetTag<PaPresent>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<PaPresent>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.Query().WithTags<PaBase>().WithoutTags<PaPresent>().Count());
@@ -161,7 +161,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // UnsetTag<Poisoned> should toggle just the poisoned dim, keeping McAlive.
-            a.UnsetTag<McPoisoned>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<McPoisoned>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -184,7 +184,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // SetTag<Dead> should swap the Alive/Dead variant; Poisoned stays.
-            a.SetTag<McDead>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McDead>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McDead, McPoisoned>().Count());
@@ -242,8 +242,8 @@ namespace Trecs.Tests
             // They should merge into a single move with the entity landing in
             // {McBase, McDead, McPoisoned}.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McDead>(idx);
-            a.SetTag<McPoisoned>(idx);
+            idx.SetTag<McDead>(a);
+            idx.SetTag<McPoisoned>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McDead, McPoisoned>().Count());
@@ -265,8 +265,8 @@ namespace Trecs.Tests
             // (Alive/Dead). Coalescing detects the conflict at submission and
             // throws — there is no "first wins" or "last wins" knob.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McAlive>(idx);
-            a.SetTag<McDead>(idx);
+            idx.SetTag<McAlive>(a);
+            idx.SetTag<McDead>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -285,8 +285,8 @@ namespace Trecs.Tests
             // conflict, even though they're different verbs — the framework
             // treats any pair of ops touching the same dim as a conflict.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McPoisoned>(idx);
-            a.UnsetTag<McPoisoned>(idx);
+            idx.SetTag<McPoisoned>(a);
+            idx.UnsetTag<McPoisoned>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
     }

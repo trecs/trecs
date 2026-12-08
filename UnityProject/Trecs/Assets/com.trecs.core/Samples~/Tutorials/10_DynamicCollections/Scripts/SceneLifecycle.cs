@@ -6,7 +6,7 @@ namespace Trecs.Samples.DynamicCollections
 {
     public partial class SceneLifecycle
     {
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly SampleSettings _settings;
         readonly RenderableGameObjectManager _goManager;
         readonly DisposeCollection _subscriptions = new();

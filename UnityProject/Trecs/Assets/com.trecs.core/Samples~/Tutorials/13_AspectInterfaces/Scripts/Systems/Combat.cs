@@ -34,7 +34,7 @@ namespace Trecs.Samples.AspectInterfaces
             in T target,
             float rawDamage,
             float cooldown,
-            WorldAccessor world
+            SystemWorld world
         )
             where T : struct, IHittable
         {

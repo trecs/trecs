@@ -13,33 +13,37 @@ namespace Trecs
     /// </summary>
     public static class InputNativeSharedPtr
     {
-        public static InputNativeSharedPtr<T> Alloc<T>(
-            WorldAccessor world,
-            BlobId blobId,
-            in T value
-        )
+        public static InputNativeSharedPtr<T> Alloc<T>(SystemWorld world, BlobId blobId, in T value)
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeSharedHeap.Alloc<T>(world.FixedFrame, blobId, in value);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeSharedHeap.Alloc<T>(
+                world.FixedFrame,
+                blobId,
+                in value
+            );
         }
 
-        public static InputNativeSharedPtr<T> Acquire<T>(WorldAccessor world, BlobId blobId)
+        public static InputNativeSharedPtr<T> Acquire<T>(SystemWorld world, BlobId blobId)
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeSharedHeap.Acquire<T>(world.FixedFrame, blobId);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeSharedHeap.Acquire<T>(world.FixedFrame, blobId);
         }
 
         public static bool TryAcquire<T>(
-            WorldAccessor world,
+            SystemWorld world,
             BlobId blobId,
             out InputNativeSharedPtr<T> ptr
         )
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeSharedHeap.TryAcquire<T>(world.FixedFrame, blobId, out ptr);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeSharedHeap.TryAcquire<T>(
+                world.FixedFrame,
+                blobId,
+                out ptr
+            );
         }
     }
 
@@ -67,9 +71,9 @@ namespace Trecs
             get { return BlobId.IsNull; }
         }
 
-        public readonly NativeSharedRead<T> Read(WorldAccessor world)
+        public readonly NativeSharedRead<T> Read(SystemWorld world)
         {
-            var entry = world.InputNativeSharedHeap.ResolveEntry<T>(BlobId);
+            var entry = world.Accessor.InputNativeSharedHeap.ResolveEntry<T>(BlobId);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return new NativeSharedRead<T>(
                 entry.Ptr.ToPointer(),

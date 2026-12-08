@@ -81,8 +81,8 @@ namespace Trecs.Tests
             NAssert.AreEqual(3, set.Read.Count);
 
             // Move entity 0 to PartitionB, remove entity 1, entity 2 stays
-            a.SetTag<SPPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<SPPartitionB>(a);
+            handles[1].Remove(a);
             a.Submit();
 
             // Entity 0: moved (should still be in set)
@@ -119,8 +119,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entity 0, then remove it (reverts the move)
-            a.SetTag<SPPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[0].ToIndex(a));
+            handles[0].ToIndex(a).SetTag<SPPartitionB>(a);
+            handles[0].ToIndex(a).Remove(a);
             a.Submit();
 
             // Entity 0 is gone; entity 1 should still be in set
@@ -231,7 +231,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(1, set2.Read.Count);
 
             // Remove entity 0 (in both sets)
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(1, set1.Read.Count, "Set1 should lose entity 0, keep entity 1");
@@ -260,7 +260,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entity to PartitionB
-            a.SetTag<SPPartitionB>(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<SPPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(1, set1.Read.Count, "Set1 should track entity through move");
@@ -302,8 +302,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entity 0 (set1), remove entity 1 (set2)
-            a.SetTag<SPPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<SPPartitionB>(a);
+            handles[1].Remove(a);
             a.Submit();
 
             NAssert.AreEqual(3, set1.Read.Count, "Set1: entity 0 moved but tracked, 2 and 4 stay");
@@ -345,7 +345,7 @@ namespace Trecs.Tests
 
             // Remove every 5th entity (some in set, some not)
             for (int i = 0; i < total; i += 5)
-                a.RemoveEntity(handles[i]);
+                handles[i].Remove(a);
             a.Submit();
 
             // Verify set count matches query count
@@ -399,7 +399,7 @@ namespace Trecs.Tests
 
             // Move first 20 to PartitionB, native-remove every 4th among them (0, 4, 8, 12, 16)
             for (int i = 0; i < 20; i++)
-                a.SetTag<SPPartitionB>(handles[i].ToIndex(a));
+                handles[i].ToIndex(a).SetTag<SPPartitionB>(a);
             for (int i = 0; i < 20; i += 4)
                 nativeEcs.RemoveEntity(handles[i].ToIndex(a));
             a.Submit();
@@ -452,8 +452,8 @@ namespace Trecs.Tests
             // - Remove entity 1 (not in set, but causes swap-back)
             // - Add new entity
             a.Set<SPSet>().DeferredAdd(new EntityIndex(3, groupA));
-            a.SetTag<SPPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<SPPartitionB>(a);
+            handles[1].Remove(a);
             var newHandle = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 99 })
                 .Set(new TestVec())
@@ -512,7 +512,7 @@ namespace Trecs.Tests
                 );
 
             // Remove entity 0 -> callback fires -> adds entity 3 to set
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handles[0].Exists(a));
@@ -557,12 +557,12 @@ namespace Trecs.Tests
                     (group, indices) =>
                     {
                         if (handles[2].Exists(a))
-                            a.RemoveEntity(handles[2]);
+                            handles[2].Remove(a);
                     }
                 );
 
             // Remove entity 0 -> callback removes entity 2 (which is in set)
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             a.Submit();
 
             NAssert.IsFalse(handles[0].Exists(a));
@@ -606,19 +606,19 @@ namespace Trecs.Tests
             NAssert.AreEqual(3, set.Read.Count);
 
             // Frame 2: Move entity 0 to PartitionB, remove entity 1
-            a.SetTag<SPPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<SPPartitionB>(a);
+            handles[1].Remove(a);
             a.Submit();
             NAssert.AreEqual(3, set.Read.Count, "Entity 0 moved but still tracked, 1 not in set");
 
             // Frame 3: Move entity 0 back, remove entity 4 (in set)
-            a.SetTag<SPPartitionA>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[4]);
+            handles[0].ToIndex(a).SetTag<SPPartitionA>(a);
+            handles[4].Remove(a);
             a.Submit();
             NAssert.AreEqual(2, set.Read.Count, "Lost entity 4, entity 0 moved back");
 
             // Frame 4: Remove entity 0 (in set), add new entity
-            a.RemoveEntity(handles[0]);
+            handles[0].Remove(a);
             var newHandle = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 99 })
                 .Set(new TestVec())

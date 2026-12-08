@@ -17,7 +17,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
             var wi = a.WorldInfo;
             var betaGroup = wi.GetSingleGroupWithTags(TestTags.Beta);
-            var bags = env.Accessor.World.EntitySubmitter.PerGroupAddBags;
+            var bags = env.Accessor.Accessor.World.EntitySubmitter.PerGroupAddBags;
             int slotSize = bags.SlotSize(betaGroup.Index);
 
             var refs = a.ReserveEntityHandles(2, Allocator.Temp);
@@ -89,7 +89,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
             var wi = a.WorldInfo;
             var betaGroup = wi.GetSingleGroupWithTags(TestTags.Beta);
-            var bags = env.Accessor.World.EntitySubmitter.PerGroupAddBags;
+            var bags = env.Accessor.Accessor.World.EntitySubmitter.PerGroupAddBags;
 
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             var nativeEcs = a.ToNative();
@@ -312,7 +312,7 @@ namespace Trecs.Tests
             // ScheduleParallel(WorldAccessor, count) form rather than running
             // inside an ISystem (which auto-drains at phase boundaries). Without
             // this, Submit() asserts on outstanding jobs.
-            a.JobScheduler.CompleteAllOutstanding();
+            a.Accessor.JobScheduler.CompleteAllOutstanding();
 
             a.Submit();
 
@@ -358,7 +358,7 @@ namespace Trecs.Tests
                 .ScheduleParallel(a, Count)
                 .Complete();
 
-            a.JobScheduler.CompleteAllOutstanding();
+            a.Accessor.JobScheduler.CompleteAllOutstanding();
             a.Submit();
 
             NAssert.AreEqual(Count, a.CountEntitiesWithTags(partitionATags));

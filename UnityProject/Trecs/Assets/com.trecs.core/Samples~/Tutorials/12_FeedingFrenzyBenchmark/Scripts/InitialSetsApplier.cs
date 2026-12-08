@@ -26,7 +26,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
                 .AddTo(_disposables);
         }
 
-        WorldAccessor World { get; }
+        SystemWorld World { get; }
 
         [ForEachEntity]
         void OnFishAdded(EntityHandle handle)

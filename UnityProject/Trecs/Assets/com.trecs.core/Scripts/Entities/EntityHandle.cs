@@ -136,30 +136,12 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Resolves this stable reference to a transient <see cref="EntityIndex"/> for component access.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public EntityIndex ToIndex(WorldAccessor accessor)
-        {
-            return ToIndex(accessor.World.EntityQuerier);
-        }
-
-        /// <summary>
         /// Attempts to resolve this reference to an <see cref="EntityIndex"/>, returning false if the entity no longer exists.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryToIndex(World world, out EntityIndex entityIndex)
         {
             return TryToIndex(world.EntityQuerier, out entityIndex);
-        }
-
-        /// <summary>
-        /// Attempts to resolve this reference to an <see cref="EntityIndex"/>, returning false if the entity no longer exists.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryToIndex(WorldAccessor accessor, out EntityIndex entityIndex)
-        {
-            return TryToIndex(accessor.World.EntityQuerier, out entityIndex);
         }
 
         /// <inheritdoc cref="ToIndex(WorldAccessor)"/>
@@ -213,15 +195,6 @@ namespace Trecs
         /// Returns true if this entity has been submitted and currently exists in the world.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Exists(WorldAccessor accessor)
-        {
-            return Exists(accessor.World.EntityQuerier);
-        }
-
-        /// <summary>
-        /// Returns true if this entity has been submitted and currently exists in the world.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Exists(NativeWorldAccessor accessor)
         {
             return accessor.EntityExists(this);
@@ -247,24 +220,10 @@ namespace Trecs
         //   idx.SetTag<T>(world); idx.Remove(world);
 
         /// <summary>
-        /// Schedules removal of this entity. Deferred until the next entity submission.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Remove(WorldAccessor world) => world.RemoveEntity(this);
-
-        /// <summary>
         /// Burst-safe variant of <see cref="Remove(WorldAccessor)"/>.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Remove(in NativeWorldAccessor world) => world.RemoveEntity(this);
-
-        /// <summary>
-        /// Sets <typeparamref name="T"/> as the active tag on this entity's
-        /// <see cref="IPartitionedBy{T1}"/> / <see cref="IPartitionedBy{T1, T2}"/> dimension.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void SetTag<T>(WorldAccessor world)
-            where T : struct, ITag => world.SetTag<T>(this);
 
         /// <summary>
         /// Burst-safe variant of <see cref="SetTag{T}(WorldAccessor)"/>.
@@ -272,14 +231,6 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void SetTag<T>(in NativeWorldAccessor world)
             where T : struct, ITag => world.SetTag<T>(this);
-
-        /// <summary>
-        /// Clears <typeparamref name="T"/> from this entity, moving it to the absent
-        /// partition of <typeparamref name="T"/>'s presence/absence dimension.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void UnsetTag<T>(WorldAccessor world)
-            where T : struct, ITag => world.UnsetTag<T>(this);
 
         /// <summary>
         /// Burst-safe variant of <see cref="UnsetTag{T}(WorldAccessor)"/>.
@@ -293,29 +244,13 @@ namespace Trecs
         /// Only callable from <see cref="SystemPhase.Input"/> systems.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AddInput<T>(WorldAccessor world, in T value)
-            where T : unmanaged, IEntityComponent => world.AddInput(this, value);
-
-        /// <summary>
-        /// Returns a <see cref="ComponentAccessor{T}"/> for lazy read/write access to this
-        /// entity's component of type <typeparamref name="T"/>.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ComponentAccessor<T> Component<T>(WorldAccessor world)
-            where T : unmanaged, IEntityComponent => world.Component<T>(this);
+        public void AddInput<T>(SystemWorld world, in T value)
+            where T : unmanaged, IEntityComponent => world.Accessor.AddInput(this, value);
 
         /// <inheritdoc cref="Component{T}(WorldAccessor)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public SystemComponent<T> Component<T>(SystemWorld world)
             where T : unmanaged, IEntityComponent => world.Component<T>(this);
-
-        /// <summary>
-        /// Attempts to access this entity's component of type <typeparamref name="T"/>,
-        /// returning false if the entity no longer exists or lacks the component.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryComponent<T>(WorldAccessor world, out ComponentAccessor<T> componentRef)
-            where T : unmanaged, IEntityComponent => world.TryComponent(this, out componentRef);
 
         /// <inheritdoc cref="Exists(WorldAccessor)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

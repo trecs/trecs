@@ -25,7 +25,7 @@ namespace Trecs.Tests
 
             // Remove
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
+            (new EntityIndex(0, group)).Remove(a);
             a.Submit();
             NAssert.AreEqual(0, a.CountEntitiesWithTags(TestTags.Alpha));
 
@@ -48,7 +48,7 @@ namespace Trecs.Tests
             var ref1 = init1.Handle;
             a.Submit();
 
-            a.RemoveEntity(ref1);
+            ref1.Remove(a);
             a.Submit();
 
             var init2 = a.AddEntity(TestTags.Alpha).AssertComplete();
@@ -78,13 +78,13 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move A -> B
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
             NAssert.AreEqual(1, a.CountEntitiesWithTags(PartitionB));
 
             // Move B -> A
-            a.SetTag<TestPartitionA>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionA>(a);
             a.Submit();
             NAssert.AreEqual(1, a.CountEntitiesWithTags(PartitionA));
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionB));
@@ -109,9 +109,9 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move entities 0, 2, 4 to PartitionB
-            a.SetTag<TestPartitionB>(refs[0].ToIndex(a));
-            a.SetTag<TestPartitionB>(refs[2].ToIndex(a));
-            a.SetTag<TestPartitionB>(refs[4].ToIndex(a));
+            refs[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            refs[2].ToIndex(a).SetTag<TestPartitionB>(a);
+            refs[4].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.CountEntitiesWithTags(PartitionA));
@@ -146,7 +146,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // In one submission: remove entity 1, add 2 new entities
-            a.RemoveEntity(refs[1]);
+            refs[1].Remove(a);
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 400 }).AssertComplete();
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 500 }).AssertComplete();
             a.Submit();
@@ -168,7 +168,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // In one submission: move existing entity + add new one
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.AddEntity(PartitionA).Set(new TestInt { Value = 20 }).AssertComplete();
             a.Submit();
 
@@ -193,8 +193,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 0, move entity 2 to PartitionB
-            a.RemoveEntity(refs[0]);
-            a.SetTag<TestPartitionB>(refs[2].ToIndex(a));
+            refs[0].Remove(a);
+            refs[2].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.CountEntitiesWithTags(PartitionA));
@@ -228,7 +228,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // In one submission: remove entity 0, add a new entity
-            a.RemoveEntity(refs[0]);
+            refs[0].Remove(a);
             var newInit = a.AddEntity(TestTags.Alpha)
                 .Set(new TestInt { Value = 999 })
                 .AssertComplete();
@@ -271,7 +271,7 @@ namespace Trecs.Tests
             // Remove every other entity
             for (int i = 0; i < count; i += 2)
             {
-                a.RemoveEntity(refs[i]);
+                refs[i].Remove(a);
             }
             a.Submit();
 
@@ -314,7 +314,7 @@ namespace Trecs.Tests
             // Move all to PartitionB
             for (int i = 0; i < count; i++)
             {
-                a.SetTag<TestPartitionB>(refs[i].ToIndex(a));
+                refs[i].ToIndex(a).SetTag<TestPartitionB>(a);
             }
             a.Submit();
 
@@ -324,7 +324,7 @@ namespace Trecs.Tests
             // Move all back to PartitionA
             for (int i = 0; i < count; i++)
             {
-                a.SetTag<TestPartitionA>(refs[i].ToIndex(a));
+                refs[i].ToIndex(a).SetTag<TestPartitionA>(a);
             }
             a.Submit();
 
@@ -367,7 +367,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, addedCallCount, "OnAdded should NOT fire for moved entities");
@@ -395,7 +395,7 @@ namespace Trecs.Tests
                     }
                 );
 
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, removedCallCount, "OnRemoved should NOT fire for moved entities");
@@ -429,7 +429,7 @@ namespace Trecs.Tests
             var expectedGroupA = a.WorldInfo.GetSingleGroupWithTags(PartitionA);
             var expectedGroupB = a.WorldInfo.GetSingleGroupWithTags(PartitionB);
 
-            a.SetTag<TestPartitionB>(entityHandle.ToIndex(a));
+            entityHandle.ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(1, movedCallCount, "OnMoved should fire exactly once");
@@ -658,9 +658,9 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove 2, move 1 to PartitionB
-            a.RemoveEntity(refs[0]);
-            a.RemoveEntity(refs[1]);
-            a.SetTag<TestPartitionB>(refs[2].ToIndex(a));
+            refs[0].Remove(a);
+            refs[1].Remove(a);
+            refs[2].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.Query().WithTags(PartitionA).Count());
@@ -717,11 +717,11 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entities 0, 3, 5, 7, 9
-            a.RemoveEntity(refs[0]);
-            a.RemoveEntity(refs[3]);
-            a.RemoveEntity(refs[5]);
-            a.RemoveEntity(refs[7]);
-            a.RemoveEntity(refs[9]);
+            refs[0].Remove(a);
+            refs[3].Remove(a);
+            refs[5].Remove(a);
+            refs[7].Remove(a);
+            refs[9].Remove(a);
             a.Submit();
 
             // Removed refs should be invalid
@@ -763,10 +763,10 @@ namespace Trecs.Tests
             // Entity 3: remove
             // Entity 4: move to PartitionB
             // Entity 5: stays
-            a.RemoveEntity(refs[0]);
-            a.SetTag<TestPartitionB>(refs[1].ToIndex(a));
-            a.RemoveEntity(refs[3]);
-            a.SetTag<TestPartitionB>(refs[4].ToIndex(a));
+            refs[0].Remove(a);
+            refs[1].ToIndex(a).SetTag<TestPartitionB>(a);
+            refs[3].Remove(a);
+            refs[4].ToIndex(a).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.IsFalse(refs[0].Exists(a));
@@ -812,7 +812,7 @@ namespace Trecs.Tests
             // Remove every 3rd entity
             for (int i = 0; i < count; i += 3)
             {
-                a.RemoveEntity(refs[i]);
+                refs[i].Remove(a);
             }
             a.Submit();
 
@@ -899,7 +899,7 @@ namespace Trecs.Tests
                 );
 
             // In one submission: remove existing, add new
-            a.RemoveEntity(existingRef);
+            existingRef.Remove(a);
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 2 }).AssertComplete();
             a.Submit();
 

@@ -585,10 +585,6 @@ namespace Trecs.Internal
                     case JobFieldKind.World:
                         ref var filled = ref job.Field<NativeWorldAccessor>(field.Offset);
                         filled = data.Worlds[plan.World];
-                        if (plan.IsCallback)
-                        {
-                            filled.SetRemovedStarts(data.Table.RemovedStarts);
-                        }
 
                         if (isRun)
                         {

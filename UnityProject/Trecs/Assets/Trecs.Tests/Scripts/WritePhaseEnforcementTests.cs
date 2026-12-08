@@ -327,7 +327,7 @@ namespace Trecs.Tests
     /// </summary>
     partial class FixedAlienAccessorReader : ISystem
     {
-        public WorldAccessor AlienAccessor;
+        public SystemWorld AlienAccessor;
 
         public void Execute()
         {
@@ -341,7 +341,7 @@ namespace Trecs.Tests
     [ExecuteIn(SystemPhase.Presentation)]
     partial class PresentationAlienAccessorReader : ISystem
     {
-        public WorldAccessor AlienAccessor;
+        public SystemWorld AlienAccessor;
 
         public void Execute()
         {

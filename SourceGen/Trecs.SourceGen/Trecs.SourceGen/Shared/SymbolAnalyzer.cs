@@ -109,7 +109,7 @@ namespace Trecs.SourceGen.Shared
         {
             return IsExactType(type, "EntityIndex", TrecsNamespaces.Trecs)
                 || IsExactType(type, "EntityHandle", TrecsNamespaces.Trecs)
-                || IsExactType(type, "WorldAccessor", TrecsNamespaces.Trecs)
+                || IsExactType(type, "SystemWorld", TrecsNamespaces.Trecs)
                 || IsSetAccessorType(type)
                 || IsSetReadOrWriteType(type);
         }

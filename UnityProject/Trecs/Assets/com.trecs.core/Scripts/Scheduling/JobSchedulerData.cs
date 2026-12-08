@@ -68,6 +68,46 @@ namespace Trecs.Internal
     }
 
     /// <summary>
+    /// The clocks of a world. The runner writes them only while no job runs. A handle reads the
+    /// clock of its phase: fixed for a fixed accessor in a system, variable for any other in a
+    /// system, none outside systems.
+    /// </summary>
+    internal struct WorldTime
+    {
+        public int FixedFrame;
+        public float FixedDeltaTime;
+        public float FixedElapsedTime;
+        public int VariableFrame;
+        public float VariableDeltaTime;
+        public float VariableElapsedTime;
+
+        // InterpolatedFixedElapsedTime minus FixedElapsedTime. In [-FixedDeltaTime, 0) after a
+        // catch-up; 0 shows the newest fixed state. Presentation state: not serialized.
+        public float InterpolationOffset;
+
+        public byte IsExecutingSystems;
+
+        // 1: fixed-phase DeltaTime and ElapsedTime are NaN, so that arithmetic on them shows.
+        public byte PoisonFixedTime;
+
+        public readonly float DeltaTime(bool isFixed) =>
+            IsExecutingSystems == 0 ? 0f
+            : !isFixed ? VariableDeltaTime
+            : PoisonFixedTime != 0 ? float.NaN
+            : FixedDeltaTime;
+
+        public readonly float ElapsedTime(bool isFixed) =>
+            IsExecutingSystems == 0 ? 0f
+            : !isFixed ? VariableElapsedTime
+            : PoisonFixedTime != 0 ? float.NaN
+            : FixedElapsedTime;
+
+        // Outside systems: the deterministic fixed frame.
+        public readonly int Frame(bool isFixed) =>
+            IsExecutingSystems != 0 && !isFixed ? VariableFrame : FixedFrame;
+    }
+
+    /// <summary>
     /// All that schedules the jobs of a world, for Burst code: what is where, which jobs are
     /// pending, and what the job plans say to fill. Plans, queries and lookups only get added.
     /// Main thread only.
@@ -116,6 +156,13 @@ namespace Trecs.Internal
         public Rng FixedRng;
         public Rng VariableRng;
 
+        // The runner's clocks. Every handle reads them, also in jobs.
+        public WorldTime Time;
+
+        // While a fixed system executes: its accessor, the only one that may touch ECS state, so
+        // that no service smuggles non-deterministic state into the simulation. Else 0.
+        public int ExecutingAccessorId;
+
         // The world's. Set once the systems are known.
         public SystemEnableBits EnableBits;
 
@@ -138,6 +185,8 @@ namespace Trecs.Internal
             HandleIdsByGroup = default;
             FixedRng = default;
             VariableRng = default;
+            Time = default;
+            ExecutingAccessorId = 0;
             EnableBits = default;
             Sets = default;
             InputResolver = default;
@@ -245,6 +294,7 @@ namespace Trecs.Internal
                 Component = component,
                 IsWrite = (byte)(isWrite ? 1 : 0),
             };
+            CheckIsExecutingAccessor(world);
             if (!AccessColumns.TryGetValue(key, out int column))
             {
                 column = JobPlanner.FindColumn(ref this, world, group, component, isWrite);
@@ -252,6 +302,17 @@ namespace Trecs.Internal
             }
 
             return column;
+        }
+
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckIsExecutingAccessor(int world)
+        {
+            TrecsAssert.That(
+                ExecutingAccessorId == 0 || Worlds[world].AccessorId == ExecutingAccessorId,
+                "Accessor {0} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state.",
+                Worlds[world].AccessorId
+            );
         }
 
         public int AddLookup(int resource, ReadOnlyList<GroupIndex> groups)

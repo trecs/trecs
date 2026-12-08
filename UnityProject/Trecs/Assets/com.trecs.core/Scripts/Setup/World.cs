@@ -925,7 +925,7 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Creates a standalone <see cref="WorldAccessor"/> with the given <see cref="AccessorRole"/>.
+        /// Creates a standalone <see cref="SystemWorld"/> with the given <see cref="AccessorRole"/>.
         /// The role controls component read/write rules, structural-change rules, and heap-allocation
         /// rules — see <see cref="AccessorRole"/> for the full matrix. Pick <see cref="AccessorRole.Unrestricted"/>
         /// only for non-system code (lifecycle hooks, debug tooling, event callbacks, networking,
@@ -934,7 +934,7 @@ namespace Trecs
         /// gain input-system permissions — input-queue access is only granted to system-owned
         /// accessors created from a system declared with <c>[ExecuteIn(SystemPhase.Input)]</c>.
         /// </summary>
-        public WorldAccessor CreateAccessor(
+        public SystemWorld CreateAccessor(
             AccessorRole role,
             string debugName = null,
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
@@ -952,12 +952,13 @@ namespace Trecs
             int callerLine = 0;
 #endif
             return CreateAccessorImpl(
-                role: role,
-                isInput: false,
-                debugName: debugName,
-                createdAtFile: callerFile,
-                createdAtLine: callerLine
-            );
+                    role: role,
+                    isInput: false,
+                    debugName: debugName,
+                    createdAtFile: callerFile,
+                    createdAtLine: callerLine
+                )
+                .AsSystemWorld();
         }
 
         /// <summary>

@@ -13,7 +13,7 @@ namespace Trecs.Samples.Snake
     public class SnakeSceneInitializer
     {
         readonly SnakeSettings _settings;
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly RenderableGameObjectManager _goManager;
 
         public SnakeSceneInitializer(

@@ -7,9 +7,11 @@ namespace Trecs.Tests
     {
         public World World;
 
-        WorldAccessor _accessor;
-        public WorldAccessor Accessor =>
-            _accessor ??= World.CreateAccessor(AccessorRole.Unrestricted);
+        SystemWorld _accessor;
+        public SystemWorld Accessor =>
+            _accessor.IsCreated
+                ? _accessor
+                : (_accessor = World.CreateAccessor(AccessorRole.Unrestricted));
 
         public TestEnvironment(World world)
         {

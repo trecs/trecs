@@ -13,18 +13,18 @@ namespace Trecs
     /// </summary>
     public static class InputNativeUniquePtr
     {
-        public static InputNativeUniquePtr<T> Alloc<T>(WorldAccessor world, in T value)
+        public static InputNativeUniquePtr<T> Alloc<T>(SystemWorld world, in T value)
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame, in value);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame, in value);
         }
 
-        public static InputNativeUniquePtr<T> Alloc<T>(WorldAccessor world)
+        public static InputNativeUniquePtr<T> Alloc<T>(SystemWorld world)
             where T : unmanaged
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame);
         }
     }
 
@@ -67,17 +67,6 @@ namespace Trecs
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get { return Handle.IsNull; }
-        }
-
-        /// <summary>
-        /// Main-thread read view. For Burst jobs use
-        /// <see cref="Read(in InputNativeUniqueResolver)"/>.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly ref readonly T Read(WorldAccessor world)
-        {
-            var ptr = world.InputNativeUniqueHeap.ResolveUnsafePtr<T>(Handle);
-            return ref UnsafeUtility.AsRef<T>(ptr);
         }
 
         /// <summary>Main-thread read view, in Burst or C#.</summary>

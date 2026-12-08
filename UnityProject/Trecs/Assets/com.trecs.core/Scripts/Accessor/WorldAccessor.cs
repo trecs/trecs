@@ -910,51 +910,8 @@ namespace Trecs
                 Id,
                 (CanMutateSimulation ? NativeWorldAccessorFlags.AllowSimulationMutation : 0)
                     | (IsUnrestricted || !IsFixed ? NativeWorldAccessorFlags.AllowVariableData : 0),
-                GetNativeTick()
+                IsFixed
             );
-
-        NativeWorldTickInfo GetNativeTick()
-        {
-            var phase = GetPhaseDefault();
-            float dt;
-            float et;
-
-            if (phase == PhaseDefault.Fixed && _systemRunner.AssertNoTimeInFixedPhase)
-            {
-                // Burst jobs can't throw, so we poison DeltaTime/ElapsedTime with NaN
-                // to make any arithmetic that reads them produce visibly broken output.
-                dt = float.NaN;
-                et = float.NaN;
-            }
-            else
-            {
-                dt =
-                    phase == PhaseDefault.Fixed ? _systemRunner.FixedDeltaTime
-                    : phase == PhaseDefault.Variable ? _systemRunner.VariableDeltaTime
-                    : 0f;
-                et =
-                    phase == PhaseDefault.Fixed ? _systemRunner.FixedElapsedTime
-                    : phase == PhaseDefault.Variable ? _systemRunner.VariableElapsedTime
-                    : 0f;
-            }
-
-            // Frame mirrors the phase-aware WorldAccessor.Frame: VariableFrame only
-            // crosses into a job scheduled from the variable phase. Fixed-phase and
-            // phase-less (Unrestricted) accessors get the deterministic FixedFrame so
-            // a job never reads the non-deterministic variable counter behind a Fixed
-            // accessor's back. FixedFrame is always exposed since it has no phase gate.
-            var frame =
-                phase == PhaseDefault.Variable
-                    ? _systemRunner.VariableFrame
-                    : _systemRunner.FixedFrame;
-
-            return new NativeWorldTickInfo(
-                deltaTime: dt,
-                elapsedTime: et,
-                frame: frame,
-                fixedFrame: _systemRunner.FixedFrame
-            );
-        }
 
         /// <summary>
         /// Returns a lazy-sync gateway for an entity set registered on the
@@ -1306,18 +1263,16 @@ namespace Trecs
         internal SystemWorld ToSystemWorld()
         {
             AssertIsCurrentlyExecutingAccessor();
-            return UpdateSystemWorld();
+            return AsSystemWorld();
         }
 
-        /// <summary>With the time of now.</summary>
-        internal SystemWorld UpdateSystemWorld()
+        internal SystemWorld AsSystemWorld()
         {
             if (_systemWorld < 0)
             {
                 _systemWorld = JobScheduler.AddWorld(this);
             }
 
-            JobScheduler.Data.Worlds.ElementAt(_systemWorld).SetTick(GetNativeTick());
             return new SystemWorld(JobScheduler, _systemWorld);
         }
 
@@ -1933,5 +1888,54 @@ namespace Trecs.Internal // Unsupported internal APIs
         {
             return world.JobScheduler.SyncMainThread(ResourceId.Component(componentId), group);
         }
+    }
+
+    // The same for a SystemWorld, in C#.
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static class SystemWorldBaseExtensions
+    {
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static ref NativeHeapResolver GetNativeHeapResolver(this SystemWorld world) =>
+            ref world.Accessor.GetNativeHeapResolver();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static SystemRunner GetSystemRunner(this SystemWorld world) =>
+            world.Accessor.GetSystemRunner();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static EntitySubmitter GetEntitySubmitter(this SystemWorld world) =>
+            world.Accessor.GetEntitySubmitter();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static World GetWorld(this SystemWorld world) => world.Accessor.GetWorld();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static EntityQuerier GetEntityQuerier(this SystemWorld world) =>
+            world.Accessor.GetEntityQuerier();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static EntityInputQueue GetEntityInputQueue(this SystemWorld world) =>
+            world.Accessor.GetEntityInputQueue();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static IReadOnlyList<int> GetSortedFixedSystems(this SystemWorld world) =>
+            world.Accessor.GetSortedFixedSystems();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static IReadOnlyList<int> GetSortedInputSystems(this SystemWorld world) =>
+            world.Accessor.GetSortedInputSystems();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static IReadOnlyList<int> GetSortedEarlyPresentationSystems(
+            this SystemWorld world
+        ) => world.Accessor.GetSortedEarlyPresentationSystems();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static IReadOnlyList<int> GetSortedPresentationSystems(this SystemWorld world) =>
+            world.Accessor.GetSortedPresentationSystems();
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static IReadOnlyList<int> GetSortedLatePresentationSystems(this SystemWorld world) =>
+            world.Accessor.GetSortedLatePresentationSystems();
     }
 }

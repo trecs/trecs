@@ -55,28 +55,19 @@ namespace Trecs.Internal
         long _kickIntervalTicks = SecondsToKickIntervalTicks(WorldSettings.DefaultJobKickInterval);
         long _lastKickTimestamp;
 
-        internal int _currentFixedFrameCount;
-        internal float _elapsedFixedTime;
-        float _elapsedVariableTime;
+        // The clocks live with the scheduler's data, so that Burst code reads the same values.
+        internal ref WorldTime Clock => ref _jobScheduler.Data.Time;
+
+        bool IsExecutingSystemsFlag
+        {
+            get => Clock.IsExecutingSystems != 0;
+            set => Clock.IsExecutingSystems = (byte)(value ? 1 : 0);
+        }
 
         // InterpolatedFixedElapsedTime minus FixedElapsedTime. In
         // [-FixedTimeStep, 0) after a catch-up; 0 shows the newest fixed
         // state. Presentation state: not serialized.
-        float _interpolationOffset;
-        float? _variableDeltaTime;
-        int _variableFrameCount;
-        bool _isExecutingSystems;
 
-        // Tracks the WorldAccessor.Id of the Fixed-phase system currently inside
-        // its Execute method, or 0 when no Fixed system is executing. Used by
-        // WorldAccessor.AssertIsCurrentlyExecutingAccessor to enforce the
-        // "Fixed execute uses only the executing system's accessor" rule —
-        // service-class accessors and other-system accessors are rejected so
-        // they can't smuggle non-deterministic state into the simulation
-        // (or scramble debug-attribution by recording access under the wrong
-        // accessor name). Only set during Fixed; left at 0 for variable
-        // phases since the rule doesn't apply there.
-        int _currentlyExecutingAccessorId;
         bool _isPaused = false;
         bool _fixedIsPaused = false;
         bool _stepFixedFrame = false;
@@ -119,6 +110,8 @@ namespace Trecs.Internal
             _isPaused = settings.StartPaused;
             _settings = settings;
             _jobScheduler = jobScheduler;
+            Clock.FixedDeltaTime = settings.FixedTimeStep;
+            Clock.PoisonFixedTime = (byte)(settings.AssertNoTimeInFixedPhase ? 1 : 0);
             _entityInputQueue = entityInputQueue;
             _entitySubmitter = entitySubmitter;
 
@@ -197,7 +190,7 @@ namespace Trecs.Internal
 
         public RuntimeJobScheduler JobScheduler => _jobScheduler;
         public WorldSafetyManager SafetyManager => _safetyManager;
-        internal int CurrentlyExecutingAccessorId => _currentlyExecutingAccessorId;
+        internal int CurrentlyExecutingAccessorId => _jobScheduler.Data.ExecutingAccessorId;
         internal bool WarnOnJobSyncPoints => _settings.WarnOnJobSyncPoints;
         internal bool AssertNoTimeInFixedPhase => _settings.AssertNoTimeInFixedPhase;
 
@@ -206,7 +199,7 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _isExecutingSystems;
+                return IsExecutingSystemsFlag;
             }
         }
 
@@ -215,12 +208,12 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _variableDeltaTime.Value;
+                return Clock.VariableDeltaTime;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
-                _variableDeltaTime = value;
+                Clock.VariableDeltaTime = value;
                 _variableDeltaTimeChangeEvent.Invoke(value);
             }
         }
@@ -239,15 +232,15 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _elapsedVariableTime;
+                return Clock.VariableElapsedTime;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
 
-                if (_elapsedVariableTime != value)
+                if (Clock.VariableElapsedTime != value)
                 {
-                    _elapsedVariableTime = value;
+                    Clock.VariableElapsedTime = value;
                     _elapsedVariableTimeChangeEvent.Invoke(value);
                 }
             }
@@ -267,15 +260,15 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _variableFrameCount;
+                return Clock.VariableFrame;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
 
-                if (_variableFrameCount != value)
+                if (Clock.VariableFrame != value)
                 {
-                    _variableFrameCount = value;
+                    Clock.VariableFrame = value;
                     _variableFrameCountChangeEvent.Invoke(value);
                 }
             }
@@ -304,14 +297,14 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _elapsedFixedTime;
+                return Clock.FixedElapsedTime;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
-                if (_elapsedFixedTime != value)
+                if (Clock.FixedElapsedTime != value)
                 {
-                    _elapsedFixedTime = value;
+                    Clock.FixedElapsedTime = value;
                     _fixedElapsedTimeChangeEvent.Invoke(value);
                 }
             }
@@ -331,7 +324,7 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _elapsedFixedTime + _interpolationOffset;
+                return Clock.FixedElapsedTime + Clock.InterpolationOffset;
             }
         }
 
@@ -340,12 +333,12 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _interpolationOffset;
+                return Clock.InterpolationOffset;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
-                _interpolationOffset = value;
+                Clock.InterpolationOffset = value;
             }
         }
 
@@ -354,14 +347,14 @@ namespace Trecs.Internal
             get
             {
                 TrecsAssert.That(!_hasDisposed);
-                return _currentFixedFrameCount;
+                return Clock.FixedFrame;
             }
             set
             {
                 TrecsAssert.That(!_hasDisposed);
-                if (_currentFixedFrameCount != value)
+                if (Clock.FixedFrame != value)
                 {
-                    _currentFixedFrameCount = value;
+                    Clock.FixedFrame = value;
                     _fixedCurrentFrameChangeEvent.Invoke(value);
                 }
             }
@@ -527,7 +520,7 @@ namespace Trecs.Internal
         public void Submit()
         {
             TrecsAssert.That(!_hasDisposed);
-            TrecsAssert.That(!_isExecutingSystems);
+            TrecsAssert.That(!IsExecutingSystemsFlag);
 
             using (TrecsProfiling.Start("Submit"))
             {
@@ -552,7 +545,7 @@ namespace Trecs.Internal
             if (_stepFixedFrame)
             {
                 _stepFixedFrame = false;
-                targetFrame = _currentFixedFrameCount + 1;
+                targetFrame = Clock.FixedFrame + 1;
             }
 
             var numUpdates = 0;
@@ -570,8 +563,8 @@ namespace Trecs.Internal
 
             while (
                 targetFrame.HasValue
-                    ? _currentFixedFrameCount < targetFrame.Value
-                    : _interpolationOffset >= 0
+                    ? Clock.FixedFrame < targetFrame.Value
+                    : Clock.InterpolationOffset >= 0
             )
             {
                 // A pause requested mid-loop (a recording's tail, a desync)
@@ -599,8 +592,8 @@ namespace Trecs.Internal
                     SyncJobsAndFlushWrites();
                 }
 
-                TrecsAssert.That(_isExecutingSystems);
-                _isExecutingSystems = false;
+                TrecsAssert.That(IsExecutingSystemsFlag);
+                IsExecutingSystemsFlag = false;
 
                 // Save interpolated values asap so that we interpolate changes
                 // made in inputs or the fixedUpdateStarted event, since inputs
@@ -617,7 +610,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("ApplyInputs"))
                 {
-                    _entityInputQueue.ApplyInputs(_currentFixedFrameCount);
+                    _entityInputQueue.ApplyInputs(Clock.FixedFrame);
                 }
 
                 // We can't add "TrecsAssert.That(allFixedJobs.IsCompleted)" because it seems that
@@ -625,13 +618,13 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("FixedTick"))
                 {
-                    TrecsAssert.That(!_isExecutingSystems);
-                    _isExecutingSystems = true;
+                    TrecsAssert.That(!IsExecutingSystemsFlag);
+                    IsExecutingSystemsFlag = true;
 
                     ExecuteSystemGroup(_fixedRun);
 
-                    _currentFixedFrameCount += 1;
-                    _fixedCurrentFrameChangeEvent.Invoke(_currentFixedFrameCount);
+                    Clock.FixedFrame += 1;
+                    _fixedCurrentFrameChangeEvent.Invoke(Clock.FixedFrame);
 
                     // It's tempting to let jobs keep running here, and then
                     // rely on the jobs dependencies to ensure that required
@@ -656,16 +649,16 @@ namespace Trecs.Internal
                     // order to actually enable the linked game objects
                     SyncJobsAndFlushWrites();
 
-                    TrecsAssert.That(_isExecutingSystems);
-                    _isExecutingSystems = false;
+                    TrecsAssert.That(IsExecutingSystemsFlag);
+                    IsExecutingSystemsFlag = false;
                     Submit();
                 }
 
-                _elapsedFixedTime += fixedTimeStep;
-                _fixedElapsedTimeChangeEvent.Invoke(_elapsedFixedTime);
+                Clock.FixedElapsedTime += fixedTimeStep;
+                _fixedElapsedTimeChangeEvent.Invoke(Clock.FixedElapsedTime);
                 if (!targetFrame.HasValue)
                 {
-                    _interpolationOffset -= fixedTimeStep;
+                    Clock.InterpolationOffset -= fixedTimeStep;
                 }
                 numUpdates += 1;
 
@@ -676,23 +669,23 @@ namespace Trecs.Internal
                     _events.InvokeWorld(WorldEvent.FixedUpdateCompleted);
                 }
 
-                TrecsAssert.That(!_isExecutingSystems);
-                _isExecutingSystems = true;
+                TrecsAssert.That(!IsExecutingSystemsFlag);
+                IsExecutingSystemsFlag = true;
             }
 
             if (skipForward && _settings.WarnOnFixedUpdateFallingBehind)
             {
                 _log.Warning(
                     "Fixed update is falling behind variable update!  Dropping {0} seconds to catch up",
-                    _interpolationOffset
+                    Clock.InterpolationOffset
                 );
             }
 
             // Time the loop did not run is dropped, never added to fixed time:
             // fixed time is sim state. The frame shows the newest fixed state.
-            if (targetFrame.HasValue || _interpolationOffset > 0)
+            if (targetFrame.HasValue || Clock.InterpolationOffset > 0)
             {
-                _interpolationOffset = 0;
+                Clock.InterpolationOffset = 0;
             }
 
             // The target covers exactly one catch-up: clear whether the loop
@@ -704,12 +697,12 @@ namespace Trecs.Internal
                 && numUpdates > 5
                 && (
                     !_lastSpiralOfDeathWarningVariableFrame.HasValue
-                    || _variableFrameCount - _lastSpiralOfDeathWarningVariableFrame.Value
+                    || Clock.VariableFrame - _lastSpiralOfDeathWarningVariableFrame.Value
                         > MinVariableFramesBetweenSpiralOfDeathWarnings
                 )
             )
             {
-                _lastSpiralOfDeathWarningVariableFrame = _variableFrameCount;
+                _lastSpiralOfDeathWarningVariableFrame = Clock.VariableFrame;
 
                 if (_settings.WarnOnFixedUpdateFallingBehind)
                 {
@@ -733,7 +726,7 @@ namespace Trecs.Internal
             }
 
             // Track the executing system's accessor for Fixed phase only — see
-            // _currentlyExecutingAccessorId field comment. Variable-cadence
+            // JobSchedulerData.ExecutingAccessorId comment. Variable-cadence
             // phases don't have determinism guarantees that service-class
             // accessors could break, so we leave the tracker at 0 for them.
             // A system that is a struct has its accessor behind a GC handle.
@@ -741,15 +734,13 @@ namespace Trecs.Internal
             bool trackAccessor = systemInfo.Phase == SystemPhase.Fixed;
             if (trackAccessor)
             {
-                _currentlyExecutingAccessorId = accessor.Id;
+                _jobScheduler.Data.ExecutingAccessorId = accessor.Id;
             }
 
             try
             {
                 using (systemInfo.ExecuteMarker.Auto())
                 {
-                    accessor.UpdateSystemWorld();
-
                     if (systemInfo.System is IExecuteInBurst burstSystem)
                     {
                         burstSystem.ExecuteInBurst();
@@ -770,7 +761,7 @@ namespace Trecs.Internal
             {
                 if (trackAccessor)
                 {
-                    _currentlyExecutingAccessorId = 0;
+                    _jobScheduler.Data.ExecutingAccessorId = 0;
                 }
             }
         }
@@ -852,29 +843,29 @@ namespace Trecs.Internal
             }
 
             _lastTickFrame = Time.frameCount;
-            _variableFrameCount += 1;
-            _variableDeltaTime = Time.deltaTime * _timeScale;
+            Clock.VariableFrame += 1;
+            Clock.VariableDeltaTime = Time.deltaTime * _timeScale;
             using (TrecsProfiling.Start("VariableFrameCountChange Handlers"))
             {
-                _variableFrameCountChangeEvent.Invoke(_variableFrameCount);
+                _variableFrameCountChangeEvent.Invoke(Clock.VariableFrame);
             }
             using (TrecsProfiling.Start("VariableDeltaTimeChange Handlers"))
             {
-                _variableDeltaTimeChangeEvent.Invoke(_variableDeltaTime.Value);
+                _variableDeltaTimeChangeEvent.Invoke(Clock.VariableDeltaTime);
             }
 
             _fixedIsPaused = _desiredFixedIsPaused;
 
             // Paused, the frame shows the newest fixed state. A negative time
             // scale holds at the previous state: nothing runs backwards.
-            _interpolationOffset = _fixedIsPaused
+            Clock.InterpolationOffset = _fixedIsPaused
                 ? 0
                 : Mathf.Max(
-                    _interpolationOffset + _variableDeltaTime.Value,
+                    Clock.InterpolationOffset + Clock.VariableDeltaTime,
                     -_settings.FixedTimeStep
                 );
 
-            // Do this after updating _variableFrameCount and _variableDeltaTime
+            // Do this after updating Clock.VariableFrame and Clock.VariableDeltaTime
             // since they are accessed sometimes in these handlers
             using (TrecsProfiling.Start("VariableUpdateStarted Handlers"))
             {
@@ -887,12 +878,12 @@ namespace Trecs.Internal
                 _pendingFastForwardRequest = null;
                 _desiredFixedIsPaused = true;
 
-                if (targetFrame <= _currentFixedFrameCount)
+                if (targetFrame <= Clock.FixedFrame)
                 {
                     _log.Trace(
                         "Ignored fast forward to frame {0} since current frame is already {1}",
                         targetFrame,
-                        _currentFixedFrameCount
+                        Clock.FixedFrame
                     );
                 }
                 else
@@ -910,8 +901,8 @@ namespace Trecs.Internal
                 Submit();
             }
 
-            TrecsAssert.That(!_isExecutingSystems);
-            _isExecutingSystems = true;
+            TrecsAssert.That(!IsExecutingSystemsFlag);
+            IsExecutingSystemsFlag = true;
 
             try
             {
@@ -922,7 +913,7 @@ namespace Trecs.Internal
 
                 // Drives the Input + Fixed loop, running 0..N times based on
                 // accumulated variable time and the fixed time step. Manages
-                // _isExecutingSystems internally around its inner phases and
+                // IsExecutingSystemsFlag internally around its inner phases and
                 // restores it to true on exit.
                 using (TrecsProfiling.Start("Fixed Update"))
                 {
@@ -939,9 +930,9 @@ namespace Trecs.Internal
                 SyncJobsAndFlushWrites();
 
                 // Don't shadow other exceptions here
-                // TrecsAssert.That(_isExecutingSystems);
+                // TrecsAssert.That(IsExecutingSystemsFlag);
 
-                _isExecutingSystems = false;
+                IsExecutingSystemsFlag = false;
             }
         }
 
@@ -955,8 +946,8 @@ namespace Trecs.Internal
                 return;
             }
 
-            TrecsAssert.That(!_isExecutingSystems);
-            _isExecutingSystems = true;
+            TrecsAssert.That(!IsExecutingSystemsFlag);
+            IsExecutingSystemsFlag = true;
 
             try
             {
@@ -967,15 +958,15 @@ namespace Trecs.Internal
                 SyncJobsAndFlushWrites();
 
                 // Don't shadow other exceptions here
-                // TrecsAssert.That(_isExecutingSystems);
+                // TrecsAssert.That(IsExecutingSystemsFlag);
 
-                _isExecutingSystems = false;
+                IsExecutingSystemsFlag = false;
             }
 
             Submit();
 
-            _elapsedVariableTime += _variableDeltaTime.Value;
-            _elapsedVariableTimeChangeEvent.Invoke(_elapsedVariableTime);
+            Clock.VariableElapsedTime += Clock.VariableDeltaTime;
+            _elapsedVariableTimeChangeEvent.Invoke(Clock.VariableElapsedTime);
 
             using (TrecsProfiling.Start("VariableUpdateCompleted Handlers"))
             {
@@ -988,11 +979,11 @@ namespace Trecs.Internal
             TrecsAssert.That(!_hasDisposed);
 
             // The frame shows the restored state. Variable time and frame run on.
-            _interpolationOffset = 0;
+            Clock.InterpolationOffset = 0;
 
             // Note that deserialization updates the State so need to trigger those callbacks too
-            _fixedCurrentFrameChangeEvent.Invoke(_currentFixedFrameCount);
-            _fixedElapsedTimeChangeEvent.Invoke(_elapsedFixedTime);
+            _fixedCurrentFrameChangeEvent.Invoke(Clock.FixedFrame);
+            _fixedElapsedTimeChangeEvent.Invoke(Clock.FixedElapsedTime);
         }
 
         const int MinVariableFramesBetweenSpiralOfDeathWarnings = 300;

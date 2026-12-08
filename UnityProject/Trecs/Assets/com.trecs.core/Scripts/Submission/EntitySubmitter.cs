@@ -1518,7 +1518,7 @@ namespace Trecs.Internal
         internal unsafe NativeWorldAccessor ProvideNativeWorldAccessor(
             int accessorId,
             NativeWorldAccessorFlags flags,
-            NativeWorldTickInfo tickInfo
+            bool isFixed
         )
         {
             bool canMutateSimulation =
@@ -1557,7 +1557,9 @@ namespace Trecs.Internal
                 chunkStoreResolver,
                 _setStore.DeferredQueues,
                 fastAdd,
-                tickInfo
+                (WorldTime*)UnsafeUtility.AddressOf(ref _jobScheduler.Data.Time),
+                _jobScheduler.Data.Table.RemovedStarts,
+                isFixed
             );
         }
 

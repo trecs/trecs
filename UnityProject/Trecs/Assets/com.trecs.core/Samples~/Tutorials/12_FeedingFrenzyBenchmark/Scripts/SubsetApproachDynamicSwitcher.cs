@@ -5,7 +5,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
 {
     public class SubsetApproachDynamicSwitcher
     {
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
 
         public SubsetApproachDynamicSwitcher(World world)
         {

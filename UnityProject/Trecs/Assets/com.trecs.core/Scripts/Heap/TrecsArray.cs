@@ -20,18 +20,6 @@ namespace Trecs
     /// </summary>
     public static class TrecsArray
     {
-        public static TrecsArray<T> Alloc<T>(
-            WorldAccessor world,
-            int length,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T : unmanaged
-        {
-            world.AssertCanMutateHeap();
-            return Alloc<T>(world.NativeUniqueChunkStore, length, callerFile, callerLine);
-        }
-
         internal static unsafe TrecsArray<T> Alloc<T>(
             NativeHeap chunkStore,
             int length,
@@ -181,8 +169,6 @@ namespace Trecs
         // lives on TrecsArrayExtensions as a `this ref TrecsArray<T>` extension method,
         // which requires writable access to the handle struct — the compile-time gate
         // against mutation through an IRead aspect field or an `in` parameter.
-        public readonly void Dispose(WorldAccessor world) => Dispose(world.NativeUniqueChunkStore);
-
         internal readonly unsafe void Dispose(NativeHeap chunkStore)
         {
             // Null-handle Dispose is a no-op (no slot was ever acquired). Lets
@@ -204,12 +190,6 @@ namespace Trecs
             AssertTypeHash(entry.TypeHash);
             chunkStore.Free(Handle);
         }
-
-        /// <summary>
-        /// Opens a read view. Works both on the main thread and inside Burst jobs.
-        /// </summary>
-        public readonly TrecsArrayRead<T> Read(WorldAccessor world) =>
-            Read(world.NativeUniqueChunkStore);
 
         public readonly TrecsArrayRead<T> Read(in NativeWorldAccessor nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
@@ -340,9 +320,6 @@ namespace Trecs
     /// </summary>
     public static class TrecsArrayExtensions
     {
-        public static TrecsArrayWrite<T> Write<T>(this ref TrecsArray<T> array, WorldAccessor world)
-            where T : unmanaged => array.Write(world.NativeUniqueChunkStore);
-
         /// <summary>
         /// Convenience overload that pulls the resolver out of
         /// <paramref name="nativeWorld"/>.

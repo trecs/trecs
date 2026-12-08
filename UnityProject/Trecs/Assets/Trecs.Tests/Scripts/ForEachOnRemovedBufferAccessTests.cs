@@ -83,8 +83,8 @@ namespace Trecs.Tests
             // window in the case where the bounds-check would have rejected
             // the upper-half indices specifically.
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
-            a.RemoveEntity(new EntityIndex(2, group));
+            (new EntityIndex(0, group)).Remove(a);
+            (new EntityIndex(2, group)).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, _observedValues.Count);

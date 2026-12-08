@@ -5,7 +5,7 @@ namespace Trecs.Samples.Partitions
 {
     public class SceneInitializer
     {
-        readonly WorldAccessor _world;
+        readonly SystemWorld _world;
         readonly int _ballCount;
         readonly float _spawnRadius;
         readonly RenderableGameObjectManager _goManager;

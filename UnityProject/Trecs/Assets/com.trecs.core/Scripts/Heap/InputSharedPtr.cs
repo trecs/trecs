@@ -11,29 +11,29 @@ namespace Trecs
     /// </summary>
     public static class InputSharedPtr
     {
-        public static InputSharedPtr<T> Alloc<T>(WorldAccessor world, BlobId blobId, T value)
+        public static InputSharedPtr<T> Alloc<T>(SystemWorld world, BlobId blobId, T value)
             where T : class
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputSharedHeap.Alloc<T>(world.FixedFrame, blobId, value);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputSharedHeap.Alloc<T>(world.FixedFrame, blobId, value);
         }
 
-        public static InputSharedPtr<T> Acquire<T>(WorldAccessor world, BlobId blobId)
+        public static InputSharedPtr<T> Acquire<T>(SystemWorld world, BlobId blobId)
             where T : class
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputSharedHeap.Acquire<T>(world.FixedFrame, blobId);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputSharedHeap.Acquire<T>(world.FixedFrame, blobId);
         }
 
         public static bool TryAcquire<T>(
-            WorldAccessor world,
+            SystemWorld world,
             BlobId blobId,
             out InputSharedPtr<T> ptr
         )
             where T : class
         {
-            world.AssertCanAddInputsHeap();
-            return world.InputSharedHeap.TryAcquire<T>(world.FixedFrame, blobId, out ptr);
+            world.Accessor.AssertCanAddInputsHeap();
+            return world.Accessor.InputSharedHeap.TryAcquire<T>(world.FixedFrame, blobId, out ptr);
         }
     }
 
@@ -71,14 +71,14 @@ namespace Trecs
         /// time, but checked at runtime too as defense in depth).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly T Get(WorldAccessor world)
+        public readonly T Get(SystemWorld world)
         {
             TrecsAssert.That(!IsNull, "Cannot Get on a null InputSharedPtr");
             return world.BlobCache.GetManagedBlob<T>(BlobId, updateAccessTime: true);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool TryGet(WorldAccessor world, out T value)
+        public readonly bool TryGet(SystemWorld world, out T value)
         {
             if (IsNull)
             {

@@ -323,6 +323,10 @@ namespace Trecs
             _set = set;
         }
 
+        /// <summary>C# only.</summary>
+        public static implicit operator SparseQueryBuilder(SystemSetQuery query) =>
+            ((QueryBuilder)query._query).InSet(query._set);
+
         public SystemSetGroupSliceIterator GroupSlices()
         {
             bool isFiltered = _query.HasAnyCriteria;
@@ -423,6 +427,7 @@ namespace Trecs
 
         public bool MoveNext()
         {
+            CheckNotMutated();
             _index++;
             while (_index >= _count)
             {
@@ -436,6 +441,17 @@ namespace Trecs
             }
 
             return true;
+        }
+
+        // The entry shares its dictionary with the set, so its count is the live one.
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckNotMutated()
+        {
+            TrecsAssert.That(
+                _count == 0 || _slices.Entry.Count == _count,
+                "Set entry mutated during iteration. Add / Remove / Clear on the same set + same group is not allowed while iterating that group. Use the deferred Set<T>().Defer path instead, or stage the mutations in a separate buffer and apply them after the iteration completes."
+            );
         }
     }
 

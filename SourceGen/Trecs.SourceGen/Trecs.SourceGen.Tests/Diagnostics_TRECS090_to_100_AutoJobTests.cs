@@ -58,7 +58,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     [Trecs.WrapAsJob]
-                    static void BadJob(in PlayerView player, in Trecs.WorldAccessor world) { }
+                    static void BadJob(in PlayerView player, in Trecs.SystemWorld world) { }
                 }
             }
             """;

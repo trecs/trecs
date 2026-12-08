@@ -101,7 +101,7 @@ namespace Trecs.Tests
             );
             NAssert.IsFalse(ptr.Handle.IsNull);
 
-            var sharedHeap = world.SharedHeap;
+            var sharedHeap = world.Accessor.SharedHeap;
             var resolved = sharedHeap.GetBlob<TestHeapObject>(ptr.Handle);
             NAssert.AreEqual(55, resolved.Value);
         }
@@ -117,7 +117,7 @@ namespace Trecs.Tests
                 BlobIdGenerator.FromKey(1),
                 new TestHeapObject { Value = 33 }
             );
-            var sharedHeap = world.SharedHeap;
+            var sharedHeap = world.Accessor.SharedHeap;
 
             NAssert.IsTrue(sharedHeap.CanGetBlob(ptr.Handle));
 
@@ -145,7 +145,7 @@ namespace Trecs.Tests
 
             NAssert.AreNotEqual(ptr1.Handle, ptr2.Handle);
 
-            var sharedHeap = world.SharedHeap;
+            var sharedHeap = world.Accessor.SharedHeap;
             NAssert.AreEqual(10, sharedHeap.GetBlob<TestHeapObject>(ptr1.Handle).Value);
             NAssert.AreEqual(20, sharedHeap.GetBlob<TestHeapObject>(ptr2.Handle).Value);
 

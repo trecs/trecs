@@ -49,7 +49,7 @@ namespace Trecs.Tests
                 );
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
+            (new EntityIndex(0, group)).Remove(a);
 
             NAssert.Throws<TrecsException>(() => a.Submit());
             sub.Dispose();
@@ -78,7 +78,7 @@ namespace Trecs.Tests
                 );
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
 
             NAssert.Throws<TrecsException>(() => a.Submit());
             sub.Dispose();

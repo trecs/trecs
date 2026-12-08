@@ -11,66 +11,66 @@ namespace Trecs
     /// </summary>
     public static class NativeSharedPtr
     {
-        public static NativeSharedPtr<T> Acquire<T>(WorldAccessor world, BlobId blobId)
+        public static NativeSharedPtr<T> Acquire<T>(SystemWorld world, BlobId blobId)
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return world.NativeSharedHeap.GetBlob<T>(blobId);
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.NativeSharedHeap.GetBlob<T>(blobId);
         }
 
-        public static NativeSharedPtr<T> Alloc<T>(WorldAccessor world, BlobId blobId, in T value)
+        public static NativeSharedPtr<T> Alloc<T>(SystemWorld world, BlobId blobId, in T value)
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return world.NativeSharedHeap.CreateBlob<T>(blobId, in value);
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.NativeSharedHeap.CreateBlob<T>(blobId, in value);
         }
 
-        public static bool TryGet<T>(WorldAccessor world, BlobId blobId, out NativeSharedPtr<T> ptr)
+        public static bool TryGet<T>(SystemWorld world, BlobId blobId, out NativeSharedPtr<T> ptr)
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return world.NativeSharedHeap.TryGetBlob<T>(blobId, out ptr);
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.NativeSharedHeap.TryGetBlob<T>(blobId, out ptr);
         }
 
         public static NativeSharedPtr<T> AllocTakingOwnership<T>(
-            WorldAccessor world,
+            SystemWorld world,
             BlobId blobId,
             NativeBlobAllocation alloc
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            return world.NativeSharedHeap.CreateBlobTakingOwnership<T>(blobId, alloc);
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.NativeSharedHeap.CreateBlobTakingOwnership<T>(blobId, alloc);
         }
 
         public static NativeSharedPtr<T> GetOrAlloc<T>(
-            WorldAccessor world,
+            SystemWorld world,
             BlobId blobId,
             Func<T> factory
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            if (world.NativeSharedHeap.TryGetBlob<T>(blobId, out var ptr))
+            world.Accessor.AssertCanMutateHeap();
+            if (world.Accessor.NativeSharedHeap.TryGetBlob<T>(blobId, out var ptr))
             {
                 return ptr;
             }
-            return world.NativeSharedHeap.CreateBlob<T>(blobId, factory());
+            return world.Accessor.NativeSharedHeap.CreateBlob<T>(blobId, factory());
         }
 
         public static NativeSharedPtr<T> GetOrAllocTakingOwnership<T>(
-            WorldAccessor world,
+            SystemWorld world,
             BlobId blobId,
             Func<NativeBlobAllocation> factory
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            if (world.NativeSharedHeap.TryGetBlob<T>(blobId, out var ptr))
+            world.Accessor.AssertCanMutateHeap();
+            if (world.Accessor.NativeSharedHeap.TryGetBlob<T>(blobId, out var ptr))
             {
                 return ptr;
             }
-            return world.NativeSharedHeap.CreateBlobTakingOwnership<T>(blobId, factory());
+            return world.Accessor.NativeSharedHeap.CreateBlobTakingOwnership<T>(blobId, factory());
         }
     }
 
@@ -110,21 +110,16 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeSharedPtr<T> Clone(WorldAccessor world)
+        public readonly NativeSharedPtr<T> Clone(SystemWorld world)
         {
-            world.AssertCanMutateHeap();
+            world.Accessor.AssertCanMutateHeap();
             if (IsNull)
             {
                 return default;
             }
-            bool found = world.NativeSharedHeap.TryClone<T>(Handle, out var result);
+            bool found = world.Accessor.NativeSharedHeap.TryClone<T>(Handle, out var result);
             TrecsAssert.That(found, "Failed to clone NativeSharedPtr with handle {0}", Handle);
             return result;
-        }
-
-        public readonly NativeSharedRead<T> Read(WorldAccessor world)
-        {
-            return world.NativeSharedHeap.Read(in this);
         }
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
@@ -145,10 +140,10 @@ namespace Trecs
 #endif
         }
 
-        public readonly void Dispose(WorldAccessor world)
+        public readonly void Dispose(SystemWorld world)
         {
-            world.AssertCanMutateHeap();
-            world.NativeSharedHeap.DecrementRef(Handle);
+            world.Accessor.AssertCanMutateHeap();
+            world.Accessor.NativeSharedHeap.DecrementRef(Handle);
         }
 
         public readonly bool IsNull
@@ -157,9 +152,9 @@ namespace Trecs
             get { return Handle == 0; }
         }
 
-        public readonly BlobId GetBlobId(WorldAccessor world)
+        public readonly BlobId GetBlobId(SystemWorld world)
         {
-            return world.NativeSharedHeap.GetBlobId(Handle);
+            return world.Accessor.NativeSharedHeap.GetBlobId(Handle);
         }
 
         public readonly bool Equals(NativeSharedPtr<T> other)

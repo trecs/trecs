@@ -9,17 +9,14 @@ namespace Trecs.Tests
     [TestFixture]
     public class NativeComponentLookupTests
     {
-        static NativeComponentLookupRead<TestInt> CreateLookupRead(WorldAccessor a, TagSet tags) =>
-            a.CreateNativeComponentLookupReadForJob<TestInt>(
-                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+        static NativeComponentLookupRead<TestInt> CreateLookupRead(SystemWorld a, TagSet tags) =>
+            a.Accessor.CreateNativeComponentLookupReadForJob<TestInt>(
+                a.Accessor.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 
-        static NativeComponentLookupWrite<TestInt> CreateLookupWrite(
-            WorldAccessor a,
-            TagSet tags
-        ) =>
-            a.CreateNativeComponentLookupWriteForJob<TestInt>(
-                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+        static NativeComponentLookupWrite<TestInt> CreateLookupWrite(SystemWorld a, TagSet tags) =>
+            a.Accessor.CreateNativeComponentLookupWriteForJob<TestInt>(
+                a.Accessor.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 
         #region Read Lookup — Single GroupIndex
@@ -231,7 +228,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove first entity
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
 
             var lookup = CreateLookupRead(a, TestTags.Alpha);
@@ -279,7 +276,7 @@ namespace Trecs.Tests
             var all = new LookupWriteAcrossGroupsJob().ScheduleParallel(a);
 
             // Each group job is the writer of its own group's iterated component.
-            var scheduler = a.GetJobSchedulerForJob();
+            var scheduler = a.Accessor.GetJobSchedulerForJob();
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
             var groupB = a.WorldInfo.GetSingleGroupWithTags(partitionB);
             var jobA = scheduler.IncludeReadDep(default, ResourceId.Component<TestVec>(), groupA);

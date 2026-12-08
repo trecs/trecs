@@ -13,7 +13,7 @@ namespace Trecs
     /// <summary>
     /// A <see cref="WorldAccessor"/> for Burst code on the main thread: what a system that is a
     /// struct has as its World, and what jobs get scheduled with. A WorldAccessor converts to it.
-    /// Valid as long as the world lives, and up to date while the system it belongs to runs.
+    /// Valid as long as the world lives.
     /// </summary>
     public readonly unsafe partial struct SystemWorld
     {
@@ -38,16 +38,97 @@ namespace Trecs
                 : null;
 
         /// <inheritdoc cref="WorldAccessor.DeltaTime"/>
-        public float DeltaTime => ToNative().DeltaTime;
+        public float DeltaTime => _data->Worlds.ElementAt(Index).DeltaTime;
 
         /// <inheritdoc cref="WorldAccessor.ElapsedTime"/>
-        public float ElapsedTime => ToNative().ElapsedTime;
+        public float ElapsedTime => _data->Worlds.ElementAt(Index).ElapsedTime;
 
         /// <inheritdoc cref="WorldAccessor.Frame"/>
-        public int Frame => ToNative().Frame;
+        public int Frame => _data->Worlds.ElementAt(Index).Frame;
 
         /// <inheritdoc cref="WorldAccessor.FixedFrame"/>
-        public int FixedFrame => ToNative().FixedFrame;
+        public int FixedFrame => _data->Time.FixedFrame;
+
+        /// <inheritdoc cref="WorldAccessor.VariableFrame"/>
+        public int VariableFrame
+        {
+            get
+            {
+                Native.AssertCanUseVariableData();
+                return _data->Time.VariableFrame;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.FixedDeltaTime"/>
+        public float FixedDeltaTime
+        {
+            get
+            {
+                CheckFixedTimeAllowed();
+                return _data->Time.FixedDeltaTime;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.FixedElapsedTime"/>
+        public float FixedElapsedTime
+        {
+            get
+            {
+                CheckFixedTimeAllowed();
+                return _data->Time.FixedElapsedTime;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.VariableDeltaTime"/>
+        public float VariableDeltaTime
+        {
+            get
+            {
+                Native.AssertCanUseVariableData();
+                return _data->Time.VariableDeltaTime;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.VariableElapsedTime"/>
+        public float VariableElapsedTime
+        {
+            get
+            {
+                Native.AssertCanUseVariableData();
+                return _data->Time.VariableElapsedTime;
+            }
+        }
+
+        /// <inheritdoc cref="WorldAccessor.InterpolatedFixedElapsedTime"/>
+        public float InterpolatedFixedElapsedTime
+        {
+            get
+            {
+                Native.AssertCanUseVariableData();
+                return _data->Time.FixedElapsedTime + _data->Time.InterpolationOffset;
+            }
+        }
+
+        internal float InterpolationOffset => _data->Time.InterpolationOffset;
+
+        /// <inheritdoc cref="WorldAccessor.GlobalEntityIndex"/>
+        public EntityIndex GlobalEntityIndex => new(0, _data->Facts.Global);
+
+        /// <inheritdoc cref="WorldAccessor.GlobalEntityHandle"/>
+        public EntityHandle GlobalEntityHandle => GlobalEntityIndex.ToHandle(ToNative());
+
+        ref NativeWorldAccessor Native => ref _data->Worlds.ElementAt(Index);
+
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        void CheckFixedTimeAllowed()
+        {
+            ref var time = ref _data->Time;
+            TrecsAssert.That(
+                time.IsExecutingSystems == 0 || !Native.IsFixed || time.PoisonFixedTime == 0,
+                "Cannot read wall time in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. Use FixedFrame as a tick counter instead."
+            );
+        }
 
         internal ref JobSchedulerData Data => ref *_data;
 
@@ -68,6 +149,10 @@ namespace Trecs
         public SystemComponent<T> Component<T>(EntityIndex entity)
             where T : unmanaged, IEntityComponent => new(this, entity.GroupIndex, entity.Index);
 
+        /// <inheritdoc cref="WorldAccessor.ComponentBuffer{T}"/>
+        public SystemComponentBuffer<T> ComponentBuffer<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => new(this, group);
+
         /// <inheritdoc cref="EntityHandle.Component{T}(WorldAccessor)"/>
         public SystemComponent<T> Component<T>(EntityHandle entity)
             where T : unmanaged, IEntityComponent => Component<T>(entity.ToIndex(ToNative()));
@@ -83,7 +168,7 @@ namespace Trecs
                 TypeId<T>.Value,
                 isWrite: false
             );
-            return column != ComponentTable.NoColumn;
+            return column != ComponentTable.NoColumn && entity.Index < _data->Table[column].Count;
         }
 
         /// <inheritdoc cref="EntityHandle.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
@@ -517,6 +602,78 @@ namespace Trecs
                 "The entity index is past the end of its group"
             );
             return ref values.Values.Reinterpret<T>()[_index];
+        }
+    }
+
+    /// <summary>
+    /// Like <see cref="ComponentBufferAccessor{T}"/>, for Burst code on the main thread: waits for
+    /// the jobs that use the component in the group.
+    /// </summary>
+    public readonly struct SystemComponentBuffer<T>
+        where T : unmanaged, IEntityComponent
+    {
+        readonly SystemWorld _world;
+        readonly GroupIndex _group;
+
+        internal SystemComponentBuffer(SystemWorld world, GroupIndex group)
+        {
+            _world = world;
+            _group = group;
+        }
+
+        public GroupIndex GroupIndex => _group;
+
+        public NativeComponentBufferRead<T> Read
+        {
+            get
+            {
+                int column = FindColumn(isWrite: false);
+                ref var data = ref _world.Data;
+                data.Tracker.CompleteForRead(column);
+                ref var values = ref data.Table[column];
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                return new NativeComponentBufferRead<T>(
+                    values.Values.Reinterpret<T>(),
+                    values.Safety
+                );
+#else
+                return new NativeComponentBufferRead<T>(values.Values.Reinterpret<T>());
+#endif
+            }
+        }
+
+        public NativeComponentBufferWrite<T> Write
+        {
+            get
+            {
+                int column = FindColumn(isWrite: true);
+                ref var data = ref _world.Data;
+                data.Tracker.CompleteForWrite(column);
+                ref var values = ref data.Table[column];
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                return new NativeComponentBufferWrite<T>(
+                    values.Values.Reinterpret<T>(),
+                    values.Safety
+                );
+#else
+                return new NativeComponentBufferWrite<T>(values.Values.Reinterpret<T>());
+#endif
+            }
+        }
+
+        int FindColumn(bool isWrite)
+        {
+            int column = _world.Data.GetAccessColumn(
+                _world.Index,
+                _group,
+                TypeId<T>.Value,
+                isWrite
+            );
+            TrecsAssert.That(
+                column != ComponentTable.NoColumn,
+                "The group lacks the component, or this system may not use it"
+            );
+            return column;
         }
     }
 }

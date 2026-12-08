@@ -11,18 +11,18 @@ namespace Trecs
     /// </summary>
     public static class UniquePtr
     {
-        public static UniquePtr<T> Alloc<T>(WorldAccessor world)
+        public static UniquePtr<T> Alloc<T>(SystemWorld world)
             where T : class
         {
-            world.AssertCanMutateHeap();
-            return world.UniqueHeap.AllocUnique<T>();
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.UniqueHeap.AllocUnique<T>();
         }
 
-        public static UniquePtr<T> Alloc<T>(WorldAccessor world, T value)
+        public static UniquePtr<T> Alloc<T>(SystemWorld world, T value)
             where T : class
         {
-            world.AssertCanMutateHeap();
-            return world.UniqueHeap.AllocUnique<T>(value);
+            world.Accessor.AssertCanMutateHeap();
+            return world.Accessor.UniqueHeap.AllocUnique<T>(value);
         }
     }
 
@@ -74,9 +74,9 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly T Get(WorldAccessor world)
+        public readonly T Get(SystemWorld world)
         {
-            return Get(world.UniqueHeap);
+            return Get(world.Accessor.UniqueHeap);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -97,7 +97,7 @@ namespace Trecs
             TryGet(world.UniqueHeap, out value);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool TryGet(WorldAccessor world, out T value)
+        public readonly bool TryGet(SystemWorld world, out T value)
         {
             if (IsNull)
             {
@@ -105,7 +105,7 @@ namespace Trecs
                 return false;
             }
 
-            if (world.UniqueHeap.TryGetEntry(Handle.Value, out var entry))
+            if (world.Accessor.UniqueHeap.TryGetEntry(Handle.Value, out var entry))
             {
                 TrecsAssert.That(
                     entry.Type == typeof(T),
@@ -133,13 +133,13 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool CanGet(WorldAccessor world)
+        public readonly bool CanGet(SystemWorld world)
         {
             if (IsNull)
             {
                 return false;
             }
-            return world.UniqueHeap.TryGetEntry(Handle.Value, out _);
+            return world.Accessor.UniqueHeap.TryGetEntry(Handle.Value, out _);
         }
 
         // Public Set overloads live on UniquePtrExtensions as
@@ -176,10 +176,10 @@ namespace Trecs
             Dispose(world.UniqueHeap);
         }
 
-        public readonly void Dispose(WorldAccessor world)
+        public readonly void Dispose(SystemWorld world)
         {
-            world.AssertCanMutateHeap();
-            Dispose(world.UniqueHeap);
+            world.Accessor.AssertCanMutateHeap();
+            Dispose(world.Accessor.UniqueHeap);
         }
 
         /// <remarks>
@@ -227,7 +227,7 @@ namespace Trecs
     public static class UniquePtrExtensions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Set<T>(this ref UniquePtr<T> ptr, WorldAccessor world, T value)
+        public static void Set<T>(this ref UniquePtr<T> ptr, SystemWorld world, T value)
             where T : class => ptr.Set(world, value);
     }
 }

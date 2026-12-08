@@ -81,7 +81,7 @@ namespace Trecs.Tests
             // adds McAlive — net TagSet unchanged. The coalesce loop sees
             // toGroup == from.GroupIndex and skips. One op on the dim is fine;
             // the mask only fires on a *second* op (next test).
-            a.SetTag<McAlive>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McAlive>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McAlive>().Count());
@@ -106,8 +106,8 @@ namespace Trecs.Tests
             // submission", not "no net change". Catches double-bookings across
             // systems before they paper over a real conflict elsewhere.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McAlive>(idx);
-            a.SetTag<McAlive>(idx);
+            idx.SetTag<McAlive>(a);
+            idx.SetTag<McAlive>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -126,7 +126,7 @@ namespace Trecs.Tests
             // path doesn't catch this (it only verifies the source group is
             // writable); FindDimContainingTag returns -1 at submission and
             // ApplyTagOpToPending throws.
-            a.SetTag<McBase>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McBase>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -146,7 +146,7 @@ namespace Trecs.Tests
             // no "absent" partition. The submitter throws because there is no
             // unambiguous destination — to switch off Alive you have to say
             // *to what*, which is what SetTag is for.
-            a.UnsetTag<McAlive>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<McAlive>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -165,9 +165,9 @@ namespace Trecs.Tests
             // landing in the all-present partition {PeBase, PeAlive, PePoisoned,
             // PeOnFire}.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<PeAlive>(idx);
-            a.SetTag<PePoisoned>(idx);
-            a.SetTag<PeOnFire>(idx);
+            idx.SetTag<PeAlive>(a);
+            idx.SetTag<PePoisoned>(a);
+            idx.SetTag<PeOnFire>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -201,8 +201,8 @@ namespace Trecs.Tests
             // In one submission: unset Alive, unset Poisoned, keep OnFire.
             // Coalescing must produce a single move to {PeBase, PeOnFire}.
             var idx = init.Handle.ToIndex(a);
-            a.UnsetTag<PeAlive>(idx);
-            a.UnsetTag<PePoisoned>(idx);
+            idx.UnsetTag<PeAlive>(a);
+            idx.UnsetTag<PePoisoned>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -231,13 +231,13 @@ namespace Trecs.Tests
 
             // SetTag<State2> swaps within the dim. Same single dim, single op
             // per submission, so coalescing doesn't trip.
-            a.SetTag<A3State2>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<A3State2>(a);
             a.Submit();
             NAssert.AreEqual(1, a.Query().WithTags<A3Base, A3State2>().Count());
             NAssert.AreEqual(0, a.Query().WithTags<A3Base, A3State1>().Count());
 
             // And again to the third variant.
-            a.SetTag<A3State3>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<A3State3>(a);
             a.Submit();
             NAssert.AreEqual(1, a.Query().WithTags<A3Base, A3State3>().Count());
             NAssert.AreEqual(0, a.Query().WithTags<A3Base, A3State2>().Count());
@@ -257,8 +257,8 @@ namespace Trecs.Tests
             // Two SetTag calls targeting the same arity-3 dim — same-dim
             // conflict, independent of which variants are picked.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<A3State2>(idx);
-            a.SetTag<A3State3>(idx);
+            idx.SetTag<A3State2>(a);
+            idx.SetTag<A3State3>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -276,7 +276,7 @@ namespace Trecs.Tests
             // UnsetTag is invalid on a multi-variant dim — same reason as the
             // arity-2 case (no "absent" partition exists). Verify the rule
             // generalizes to arity-3.
-            a.UnsetTag<A3State1>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<A3State1>(a);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
 
@@ -298,7 +298,7 @@ namespace Trecs.Tests
             // _managedTagOps and _nativeMoveOperationQueue feed the same
             // pending dict.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McPoisoned>(idx);
+            idx.SetTag<McPoisoned>(a);
             nativeEcs.SetTag<McDead>(idx);
             a.Submit();
 
@@ -323,7 +323,7 @@ namespace Trecs.Tests
             // SetTag<McDead> both target the Alive/Dead dim. The coalescing
             // mask is path-agnostic and must catch this.
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<McAlive>(idx);
+            idx.SetTag<McAlive>(a);
             nativeEcs.SetTag<McDead>(idx);
             NAssert.Throws<TrecsException>(() => a.Submit());
         }
@@ -346,8 +346,8 @@ namespace Trecs.Tests
                 .AssertComplete();
             a.Submit();
 
-            a.SetTag<McDead>(initA.Handle.ToIndex(a));
-            a.SetTag<McDead>(initB.Handle.ToIndex(a));
+            initA.Handle.ToIndex(a).SetTag<McDead>(a);
+            initB.Handle.ToIndex(a).SetTag<McDead>(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.Query().WithTags<McBase, McDead>().Count());
@@ -370,9 +370,9 @@ namespace Trecs.Tests
             // Each entity gets a SetTag on a different dim. The coalescer
             // builds three independent pending records; each entity lands in
             // a distinct destination group.
-            a.SetTag<PeAlive>(initA.Handle.ToIndex(a));
-            a.SetTag<PePoisoned>(initB.Handle.ToIndex(a));
-            a.SetTag<PeOnFire>(initC.Handle.ToIndex(a));
+            initA.Handle.ToIndex(a).SetTag<PeAlive>(a);
+            initB.Handle.ToIndex(a).SetTag<PePoisoned>(a);
+            initC.Handle.ToIndex(a).SetTag<PeOnFire>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -405,9 +405,9 @@ namespace Trecs.Tests
             a.Submit();
 
             var idx = init.Handle.ToIndex(a);
-            a.UnsetTag<PeAlive>(idx);
-            a.UnsetTag<PePoisoned>(idx);
-            a.UnsetTag<PeOnFire>(idx);
+            idx.UnsetTag<PeAlive>(a);
+            idx.UnsetTag<PePoisoned>(a);
+            idx.UnsetTag<PeOnFire>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -431,8 +431,8 @@ namespace Trecs.Tests
             a.Submit();
 
             var idx = init.Handle.ToIndex(a);
-            a.UnsetTag<McPoisoned>(idx);
-            a.SetTag<McDead>(idx);
+            idx.UnsetTag<McPoisoned>(a);
+            idx.SetTag<McDead>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -455,15 +455,15 @@ namespace Trecs.Tests
                 .AssertComplete();
             a.Submit();
 
-            a.SetTag<McDead>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McDead>(a);
             a.Submit();
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McDead>().Count());
 
-            a.SetTag<McAlive>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McAlive>(a);
             a.Submit();
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McAlive>().Count());
 
-            a.SetTag<McDead>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).SetTag<McDead>(a);
             a.Submit();
             NAssert.AreEqual(1, a.Query().WithTags<McBase, McDead>().Count());
         }
@@ -483,7 +483,7 @@ namespace Trecs.Tests
                 .AssertComplete();
             a.Submit();
 
-            a.UnsetTag<McPoisoned>(init.Handle.ToIndex(a));
+            init.Handle.ToIndex(a).UnsetTag<McPoisoned>(a);
             // Should not throw — single op on a dim is always fine.
             a.Submit();
 
@@ -509,10 +509,10 @@ namespace Trecs.Tests
             a.Submit();
 
             var idx = init.Handle.ToIndex(a);
-            a.SetTag<PeAlive>(idx);
-            a.SetTag<PePoisoned>(idx);
-            a.SetTag<PeOnFire>(idx);
-            a.RemoveEntity(idx);
+            idx.SetTag<PeAlive>(a);
+            idx.SetTag<PePoisoned>(a);
+            idx.SetTag<PeOnFire>(a);
+            idx.Remove(a);
             a.Submit();
 
             NAssert.IsFalse(init.Handle.Exists(a), "Entity should be removed");
@@ -563,12 +563,12 @@ namespace Trecs.Tests
                     (EntitiesMovedObserver)(
                         (fromGroup, toGroup, indices) =>
                         {
-                            a.SetTag<McPoisoned>(triggeredHandle.ToIndex(a));
+                            triggeredHandle.ToIndex(a).SetTag<McPoisoned>(a);
                         }
                     )
                 );
 
-            a.SetTag<McPoisoned>(observedHandle.ToIndex(a));
+            observedHandle.ToIndex(a).SetTag<McPoisoned>(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -598,17 +598,17 @@ namespace Trecs.Tests
             // EntityHandle (not EntityIndex) is stable across partition moves.
             // Diagnostics showed exactly one cycle is sufficient to settle
             // every allocation path on the coalesced SetTag/UnsetTag hot path.
-            a.SetTag<McPoisoned>(handle);
+            handle.SetTag<McPoisoned>(a);
             a.Submit();
-            a.UnsetTag<McPoisoned>(handle);
+            handle.UnsetTag<McPoisoned>(a);
             a.Submit();
 
             NAssert.That(
                 () =>
                 {
-                    a.SetTag<McPoisoned>(handle);
+                    handle.SetTag<McPoisoned>(a);
                     a.Submit();
-                    a.UnsetTag<McPoisoned>(handle);
+                    handle.UnsetTag<McPoisoned>(a);
                     a.Submit();
                 },
                 NIs.Not.AllocatingGCMemory(),

@@ -403,7 +403,7 @@ namespace Trecs.SourceGen
                     IterationAttributeRouting.HasFromSingleEntityAttribute(param);
 
                 // Check for WorldAccessor (forbidden on [WrapAsJob]).
-                if (SymbolAnalyzer.IsExactType(paramType, "WorldAccessor", TrecsNamespaces.Trecs))
+                if (SymbolAnalyzer.IsExactType(paramType, "SystemWorld", TrecsNamespaces.Trecs))
                 {
                     diagnostics(
                         DiagnosticInfo.Create(

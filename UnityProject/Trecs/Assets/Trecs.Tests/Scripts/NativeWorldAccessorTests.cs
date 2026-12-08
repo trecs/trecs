@@ -483,12 +483,14 @@ namespace Trecs.Tests
             var a = env.Accessor;
 
             // Fresh world starts at fixed frame 0.
-            NAssert.AreEqual(a.FixedFrame, a.ToNative().FixedFrame);
+            var native = a.ToNative();
+            NAssert.AreEqual(a.FixedFrame, native.FixedFrame);
 
             env.StepFixedFrames(3);
 
-            // The snapshot is taken at ToNative() time, so re-fetch after stepping.
-            NAssert.AreEqual(a.FixedFrame, a.ToNative().FixedFrame);
+            // A held native accessor reads the world's clock, not a copy.
+            NAssert.AreEqual(3, native.FixedFrame);
+            NAssert.AreEqual(a.FixedFrame, native.FixedFrame);
         }
 
         [Test]

@@ -6,7 +6,7 @@ namespace Trecs
     /// </summary>
     public static class InterpolationUtil
     {
-        public static float CalculatePercentThroughFixedFrame(WorldAccessor world)
+        public static float CalculatePercentThroughFixedFrame(SystemWorld world)
         {
             if (world.FixedFrame == 0)
             {
@@ -22,7 +22,7 @@ namespace Trecs
                 return 0.999f;
             }
 
-            return 1f + offset / world.FixedDeltaTime;
+            return 1f + offset / world.Data.Time.FixedDeltaTime;
         }
     }
 }

@@ -367,8 +367,8 @@ namespace Trecs
             writer.PushScope("World");
 
             writer.Write("RngSeed", _world.FixedRng);
-            writer.Write("FixedFrameCount", _world.SystemRunner._currentFixedFrameCount);
-            writer.Write("FixedElapsedTime", _world.SystemRunner._elapsedFixedTime);
+            writer.Write("FixedFrameCount", _world.SystemRunner.Clock.FixedFrame);
+            writer.Write("FixedElapsedTime", _world.SystemRunner.Clock.FixedElapsedTime);
             WriteBlockGuard(BlockGuard.AfterTimingFields, writer);
 
             var bytesBefore = writer.NumBytesWritten;
@@ -697,8 +697,8 @@ namespace Trecs
         void DeserializeImpl(ISerializationReader reader)
         {
             reader.Read("rngSeed", ref _world.FixedRng);
-            _world.SystemRunner._currentFixedFrameCount = reader.Read<int>("FixedFrameCount");
-            _world.SystemRunner._elapsedFixedTime = reader.Read<float>("FixedElapsedTime");
+            _world.SystemRunner.Clock.FixedFrame = reader.Read<int>("FixedFrameCount");
+            _world.SystemRunner.Clock.FixedElapsedTime = reader.Read<float>("FixedElapsedTime");
             ReadBlockGuard(BlockGuard.AfterTimingFields, reader);
 
             using (TrecsProfiling.Start("Reading component arrays"))

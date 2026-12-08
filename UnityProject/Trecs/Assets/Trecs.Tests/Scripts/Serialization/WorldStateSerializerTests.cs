@@ -1085,7 +1085,7 @@ namespace Trecs.Tests
                 .AssertComplete()
                 .Handle;
             a.Submit();
-            a.RemoveEntity(handle);
+            handle.Remove(a);
             a.Submit();
             NAssert.AreEqual(0, a.CountEntitiesWithTags(PartitionA));
 

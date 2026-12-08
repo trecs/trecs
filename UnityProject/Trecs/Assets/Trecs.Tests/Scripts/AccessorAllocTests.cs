@@ -7,7 +7,7 @@ namespace Trecs.Tests
     [TestFixture]
     public class AccessorAllocTests
     {
-        #region UniquePtr via WorldAccessor
+        #region UniquePtr via SystemWorld
 
         [Test]
         public void Accessor_AllocUnique_ReturnsValidPtr()
@@ -70,7 +70,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region SharedPtr via WorldAccessor
+        #region SharedPtr via SystemWorld
 
         [Test]
         public void Accessor_AllocShared_ReturnsValidPtr()

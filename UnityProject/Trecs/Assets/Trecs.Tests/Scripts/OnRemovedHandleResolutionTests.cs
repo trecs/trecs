@@ -42,7 +42,7 @@ namespace Trecs.Tests
                 );
 
             var alphaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, alphaGroup));
+            (new EntityIndex(0, alphaGroup)).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(
@@ -77,7 +77,7 @@ namespace Trecs.Tests
                 );
 
             var alphaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, alphaGroup));
+            (new EntityIndex(0, alphaGroup)).Remove(a);
             a.Submit();
 
             NAssert.AreNotEqual(EntityHandle.Null, handleCapturedInCallback);
@@ -160,8 +160,8 @@ namespace Trecs.Tests
             // tail slot in [newCount, originalCount) and survivors swap-back
             // into the freed low slots.
             var alphaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(1, alphaGroup));
-            a.RemoveEntity(new EntityIndex(3, alphaGroup));
+            (new EntityIndex(1, alphaGroup)).Remove(a);
+            (new EntityIndex(3, alphaGroup)).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, observedHandles.Count);
@@ -204,7 +204,7 @@ namespace Trecs.Tests
                 );
 
             var alphaGroup = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, alphaGroup));
+            (new EntityIndex(0, alphaGroup)).Remove(a);
             NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
 

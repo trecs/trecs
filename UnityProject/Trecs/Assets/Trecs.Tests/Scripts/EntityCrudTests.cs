@@ -111,7 +111,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            a.RemoveEntity(new EntityIndex(0, group));
+            (new EntityIndex(0, group)).Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.CountEntitiesWithTags(TestTags.Alpha));
@@ -129,7 +129,7 @@ namespace Trecs.Tests
             a.AddEntity(TestTags.Alpha).AssertComplete();
             a.Submit();
 
-            a.RemoveEntity(entityHandle);
+            entityHandle.Remove(a);
             a.Submit();
 
             NAssert.AreEqual(2, a.CountEntitiesWithTags(TestTags.Alpha));
@@ -194,7 +194,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(0, a.CountEntitiesWithTags(partitionB));
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(0, a.CountEntitiesWithTags(partitionA));
@@ -217,7 +217,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             var intComp = a.Query().WithTags(partitionB).SingleHandle().Component<TestInt>(a);
@@ -242,7 +242,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.IsTrue(entityHandle.Exists(a));
@@ -262,7 +262,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
-            a.SetTag<TestPartitionB>(new EntityIndex(0, groupA));
+            (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
             a.Submit();
 
             NAssert.AreEqual(1, a.CountEntitiesWithTags(partitionA));

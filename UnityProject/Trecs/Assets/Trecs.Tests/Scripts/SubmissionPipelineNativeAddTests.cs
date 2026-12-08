@@ -110,7 +110,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move existing to PartitionB + native add new to PartitionA
-            a.SetTag<TestPartitionB>(handle.ToIndex(a));
+            handle.ToIndex(a).SetTag<TestPartitionB>(a);
             using var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             var init = nativeEcs.AddEntity(PartitionA, sortKey: 0, refs[0]);
             init.Set(new TestInt { Value = 77 });
@@ -141,8 +141,8 @@ namespace Trecs.Tests
             a.Submit();
 
             // Move 0 to PartitionB, remove 1, native add 2 new
-            a.SetTag<TestPartitionB>(handles[0].ToIndex(a));
-            a.RemoveEntity(handles[1]);
+            handles[0].ToIndex(a).SetTag<TestPartitionB>(a);
+            handles[1].Remove(a);
             using var refs = a.ReserveEntityHandles(2, Allocator.Temp);
             for (int i = 0; i < 2; i++)
             {
@@ -264,7 +264,7 @@ namespace Trecs.Tests
             a.Submit();
 
             // Remove entity 1, native add 5 new with sort keys
-            a.RemoveEntity(existing[1]);
+            existing[1].Remove(a);
             var refs = a.ReserveEntityHandles(5, Allocator.Temp);
             for (int i = 0; i < 5; i++)
             {

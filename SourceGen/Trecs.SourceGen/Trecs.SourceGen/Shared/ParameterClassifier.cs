@@ -362,7 +362,7 @@ namespace Trecs.SourceGen.Shared
                 );
                 bool isWorldAccessor = SymbolAnalyzer.IsExactType(
                     paramType,
-                    "WorldAccessor",
+                    "SystemWorld",
                     TrecsNamespaces.Trecs
                 );
 
@@ -412,7 +412,7 @@ namespace Trecs.SourceGen.Shared
                             isRef,
                             isIn,
                             alreadyPresent: result.HasWorldAccessor,
-                            typeName: "WorldAccessor",
+                            typeName: "SystemWorld",
                             slotKind: ParamSlotKind.LoopWorldAccessor,
                             result,
                             reportDiagnostic,

@@ -321,7 +321,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        static int[] CollectValues(WorldAccessor a, TagSet tags)
+        static int[] CollectValues(SystemWorld a, TagSet tags)
         {
             var group = a.WorldInfo.GetSingleGroupWithTags(tags);
             int count = a.CountEntitiesWithTags(tags);
