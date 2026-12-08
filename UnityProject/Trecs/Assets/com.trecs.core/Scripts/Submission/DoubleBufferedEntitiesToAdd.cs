@@ -436,7 +436,7 @@ namespace Trecs.Internal
                 var group = GroupIndex.FromIndex(gi);
                 var count = keys.Length;
                 var startIndex = _currentNativeAddStartIndices[gi];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     startIndex >= 0,
                     "Native add start index not set for group {0} despite non-empty sort keys. "
                         + "MarkNativeAddStartIfNeeded must be called before AddPendingNativeAddSortKey.",
@@ -464,7 +464,7 @@ namespace Trecs.Internal
                 // Check for duplicates (adjacent after sort)
                 for (int i = 1; i < count; i++)
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         _cachedSortBuffer[i].Key != _cachedSortBuffer[i - 1].Key,
                         "Duplicate native add sort key detected in group {0} (composite key {1}). "
                             + "Each system must use unique sort keys for adds to the same group.",

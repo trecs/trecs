@@ -44,15 +44,15 @@ namespace Trecs.Tests
             var deserializedVector = _cacheHelper.ReadAll<Vector3>();
 
             // Assert
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 TestUtil.Approximately(originalVector.x, deserializedVector.x, 0.0001f),
                 "X component should match"
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 TestUtil.Approximately(originalVector.y, deserializedVector.y, 0.0001f),
                 "Y component should match"
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 TestUtil.Approximately(originalVector.z, deserializedVector.z, 0.0001f),
                 "Z component should match"
             );
@@ -77,7 +77,7 @@ namespace Trecs.Tests
             var deserializedValue = _cacheHelper.ReadAll<int>();
 
             // Assert
-            TrecsDebugAssert.That(deserializedValue == originalValue);
+            TrecsAssert.That(deserializedValue == originalValue);
         }
 
         [Test]
@@ -99,7 +99,7 @@ namespace Trecs.Tests
             var deserializedValue = (string)_cacheHelper.ReadAllObject();
 
             // Assert
-            TrecsDebugAssert.That(deserializedValue == originalValue);
+            TrecsAssert.That(deserializedValue == originalValue);
         }
 
         [Test]
@@ -121,7 +121,7 @@ namespace Trecs.Tests
             var deserializedValue = (string)_cacheHelper.ReadAllObject();
 
             // Assert
-            TrecsDebugAssert.That(deserializedValue == originalValue);
+            TrecsAssert.That(deserializedValue == originalValue);
         }
 
         [Test]
@@ -140,7 +140,7 @@ namespace Trecs.Tests
             _cacheHelper.ResetMemoryPosition();
             var deserializedValue = (string)_cacheHelper.ReadAllObject();
 
-            TrecsDebugAssert.That(deserializedValue == originalValue);
+            TrecsAssert.That(deserializedValue == originalValue);
         }
 
         [Test]
@@ -162,9 +162,7 @@ namespace Trecs.Tests
             var deserializedValue = _cacheHelper.ReadAll<float>();
 
             // Assert
-            TrecsDebugAssert.That(
-                TestUtil.Approximately(originalValue, deserializedValue, 0.0001f)
-            );
+            TrecsAssert.That(TestUtil.Approximately(originalValue, deserializedValue, 0.0001f));
         }
 
         [Test]
@@ -178,14 +176,14 @@ namespace Trecs.Tests
             _cacheHelper.WriteAll(true, TestConstants.Version, includeTypeChecks: true, flags);
             _cacheHelper.ResetMemoryPosition();
             var deserializedTrue = _cacheHelper.ReadAll<bool>();
-            TrecsDebugAssert.That(deserializedTrue);
+            TrecsAssert.That(deserializedTrue);
 
             // Test false
             _cacheHelper.ClearMemoryStream();
             _cacheHelper.WriteAll(false, TestConstants.Version, includeTypeChecks: true, flags);
             _cacheHelper.ResetMemoryPosition();
             var deserializedFalse = _cacheHelper.ReadAll<bool>();
-            TrecsDebugAssert.That(!deserializedFalse);
+            TrecsAssert.That(!deserializedFalse);
         }
 
         [Test]
@@ -215,11 +213,11 @@ namespace Trecs.Tests
             _cacheHelper.StopRead(verifySentinel: true);
 
             // Assert
-            TrecsDebugAssert.That(TestUtil.Approximately(vec.x, readVec.x, 0.0001f));
-            TrecsDebugAssert.That(TestUtil.Approximately(vec.y, readVec.y, 0.0001f));
-            TrecsDebugAssert.That(TestUtil.Approximately(vec.z, readVec.z, 0.0001f));
-            TrecsDebugAssert.That(readInt == intVal);
-            TrecsDebugAssert.That(readStr == strVal);
+            TrecsAssert.That(TestUtil.Approximately(vec.x, readVec.x, 0.0001f));
+            TrecsAssert.That(TestUtil.Approximately(vec.y, readVec.y, 0.0001f));
+            TrecsAssert.That(TestUtil.Approximately(vec.z, readVec.z, 0.0001f));
+            TrecsAssert.That(readInt == intVal);
+            TrecsAssert.That(readStr == strVal);
         }
 
         [Test]
@@ -254,15 +252,9 @@ namespace Trecs.Tests
                 var loadedValue = _cacheHelper.ReadAll<Vector3>();
 
                 // Assert
-                TrecsDebugAssert.That(
-                    TestUtil.Approximately(originalValue.x, loadedValue.x, 0.0001f)
-                );
-                TrecsDebugAssert.That(
-                    TestUtil.Approximately(originalValue.y, loadedValue.y, 0.0001f)
-                );
-                TrecsDebugAssert.That(
-                    TestUtil.Approximately(originalValue.z, loadedValue.z, 0.0001f)
-                );
+                TrecsAssert.That(TestUtil.Approximately(originalValue.x, loadedValue.x, 0.0001f));
+                TrecsAssert.That(TestUtil.Approximately(originalValue.y, loadedValue.y, 0.0001f));
+                TrecsAssert.That(TestUtil.Approximately(originalValue.z, loadedValue.z, 0.0001f));
             }
             finally
             {

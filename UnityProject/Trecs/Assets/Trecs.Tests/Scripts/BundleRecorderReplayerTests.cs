@@ -369,8 +369,8 @@ namespace Trecs.Tests
             // (4) Locker not installed. Proven via a follow-up Start with a
             // good bundle: if the replayer were still registered on the
             // queue's history-locker list, AddHistoryLocker's
-            // TrecsDebugAssert(!Contains(locker)) would fire on the
-            // duplicate add. (TrecsDebugAssert is stripped from release —
+            // TrecsAssert(!Contains(locker)) would fire on the
+            // duplicate add. (TrecsAssert is stripped from release —
             // see CLAUDE.md — but this test runs under EditMode where it's
             // live.) A clean follow-up Start additionally proves the
             // overall surface is reusable.

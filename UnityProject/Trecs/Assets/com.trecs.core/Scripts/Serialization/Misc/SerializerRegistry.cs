@@ -148,18 +148,14 @@ namespace Trecs
         public ISerializer<T> GetSerializer<T>()
         {
             var serializer = TryGetSerializer<T>();
-            TrecsDebugAssert.IsNotNull(serializer, "No serializer found for type '{0}'", typeof(T));
+            TrecsAssert.IsNotNull(serializer, "No serializer found for type '{0}'", typeof(T));
             return serializer;
         }
 
         public ISerializer GetSerializer(Type objectType)
         {
             var serializer = TryGetSerializer(objectType);
-            TrecsDebugAssert.IsNotNull(
-                serializer,
-                "No serializer found for type '{0}'",
-                objectType
-            );
+            TrecsAssert.IsNotNull(serializer, "No serializer found for type '{0}'", objectType);
             return serializer;
         }
 
@@ -190,7 +186,7 @@ namespace Trecs
         public ISerializerDelta<T> GetSerializerDelta<T>()
         {
             var serializer = TryGetSerializerDelta<T>();
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(
                 serializer,
                 "No serializer delta found for type '{0}'",
                 typeof(T)
@@ -201,11 +197,7 @@ namespace Trecs
         public ISerializerDelta GetSerializerDelta(Type objectType)
         {
             var serializer = TryGetSerializerDelta(objectType);
-            TrecsDebugAssert.IsNotNull(
-                serializer,
-                "No serializer found for type '{0}'",
-                objectType
-            );
+            TrecsAssert.IsNotNull(serializer, "No serializer found for type '{0}'", objectType);
             return serializer;
         }
 
@@ -229,7 +221,7 @@ namespace Trecs
 
         void AssertSerializerSlotEmpty(Type objectType)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_objectTypeToSerializer.ContainsKey(objectType)
                     && !_pendingLazySerializers.ContainsKey(objectType),
                 "Serializer for type {0} is already registered",
@@ -239,7 +231,7 @@ namespace Trecs
 
         void AssertSerializerDeltaSlotEmpty(Type objectType)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_objectTypeToSerializerDelta.ContainsKey(objectType)
                     && !_pendingLazySerializerDeltas.ContainsKey(objectType),
                 "Serializer delta for type {0} is already registered",
@@ -257,7 +249,7 @@ namespace Trecs
                 )
                 {
                     var objectType = interfaceCandidate.GetGenericArguments()[0];
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         !objectType.IsAbstract || objectType == typeof(Type),
                         "Expected non abstract type but found {0}",
                         objectType
@@ -266,7 +258,7 @@ namespace Trecs
                 }
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Serializer {0} does not implement {1}",
                 serializerType,
                 genericBase

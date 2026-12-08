@@ -56,7 +56,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly ref NativeBag GetBag(int index)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
                 throw new TrecsException("using invalid AtomicNativeBags");
 #endif
@@ -66,7 +66,7 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
                 throw new TrecsException("using invalid AtomicNativeBags");
 #endif
@@ -81,7 +81,7 @@ namespace Trecs.Internal
 
         public void Clear()
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
                 throw new TrecsException("using invalid AtomicNativeBags");
 #endif

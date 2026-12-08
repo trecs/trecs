@@ -37,7 +37,7 @@ namespace Trecs.Internal
             get
             {
                 var currentSize = (uint)_writeIndex - _readIndex;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if ((currentSize & (Alignment - 1)) != 0)
                     throw new TrecsException("size is expected to be a multiple of 4");
 #endif
@@ -61,7 +61,7 @@ namespace Trecs.Internal
                 var structSize = (uint)Unsafe.SizeOf<T>();
                 var writeHead = _writeIndex % capacity;
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var size = _writeIndex - _readIndex;
                 var spaceAvailable = capacity - size;
                 if (spaceAvailable - (int)structSize < 0)
@@ -111,7 +111,7 @@ namespace Trecs.Internal
             {
                 var structSize = (uint)Unsafe.SizeOf<T>();
                 var wrappedIndex = _writeIndex % capacity;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var size = _writeIndex - _readIndex;
                 var spaceAvailable = capacity - size;
                 if (spaceAvailable - (int)structSize < 0)
@@ -137,7 +137,7 @@ namespace Trecs.Internal
             unsafe
             {
                 var wrappedIndex = index.Index % capacity;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 TrecsAssert.That((index.Index & (Alignment - 1)) == 0, "invalid index detected");
 #endif
                 return ref Unsafe.AsRef<T>(ptr + wrappedIndex);
@@ -153,7 +153,7 @@ namespace Trecs.Internal
                 var structSize = (uint)Unsafe.SizeOf<T>();
                 var readHead = _readIndex % capacity;
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var size = _writeIndex - _readIndex;
                 if (size < structSize)
                     throw new TrecsException("dequeuing empty queue or unexpected type dequeued");
@@ -237,7 +237,7 @@ namespace Trecs.Internal
                         var byteCountToEnd = oldCapacity - oldReaderHead;
                         var newReaderHead = _readIndex % newCapacity;
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                         if (newReaderHead + byteCountToEnd + oldWriterHead > newCapacity)
                             throw new TrecsException(
                                 "something is wrong with my previous assumptions"

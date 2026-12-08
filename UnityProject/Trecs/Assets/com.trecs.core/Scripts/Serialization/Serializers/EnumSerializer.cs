@@ -41,14 +41,14 @@ namespace Trecs.Serialization
 
         static EnumSerializer()
         {
-            TrecsDebugAssert.That(typeof(T).IsEnum, "Expected type {0} to be an enum", typeof(T));
+            TrecsAssert.That(typeof(T).IsEnum, "Expected type {0} to be an enum", typeof(T));
             _underlyingKind = ResolveUnderlyingKind(typeof(T).GetEnumUnderlyingType());
             _isFlags = typeof(T).IsDefined(typeof(FlagsAttribute), false);
 
             if (!_isFlags)
             {
                 var values = (T[])Enum.GetValues(typeof(T));
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     values.Length <= MaxDeltaValues,
                     "Enum {0} declares {1} values; delta encoding supports at most {2}",
                     typeof(T),
@@ -61,7 +61,7 @@ namespace Trecs.Serialization
 
                 for (int i = 0; i < values.Length; i++)
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         !_valueToIndex.ContainsKey(values[i]),
                         "Enum {0} has aliased values (multiple names mapping to the same numeric value); delta encoding cannot round-trip these — declare distinct values or remove EnumSerializer's delta registration",
                         typeof(T)

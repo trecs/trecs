@@ -15,7 +15,7 @@ namespace Trecs.Internal
         public const int DefaultMaxBuffers = 64;
 
         readonly Stack<byte[]> _pool = new();
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         readonly HashSet<byte[]> _poolSet = new();
 #endif
 
@@ -42,7 +42,7 @@ namespace Trecs.Internal
             while (_pool.Count > 0)
             {
                 var candidate = _pool.Pop();
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (candidate != null)
                 {
                     _poolSet.Remove(candidate);
@@ -70,7 +70,7 @@ namespace Trecs.Internal
             while (_pool.Count > 0)
             {
                 var candidate = _pool.Pop();
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (candidate != null)
                 {
                     _poolSet.Remove(candidate);
@@ -96,7 +96,7 @@ namespace Trecs.Internal
         /// cap, the buffer is dropped for the GC to reclaim.
         ///
         /// <para>Calling this twice with the same payload is a bug — the buffer
-        /// would enter the pool twice. DEBUG builds assert on double-return.</para>
+        /// would enter the pool twice. A check catches a double return.</para>
         /// </summary>
         public void Return(ReadOnlyMemory<byte> payload)
         {
@@ -114,8 +114,8 @@ namespace Trecs.Internal
                 && seg.Array.Length > 0
             )
             {
-#if DEBUG
-                TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                TrecsAssert.That(
                     _poolSet.Add(seg.Array),
                     "SnapshotPayloadPool buffer returned twice — caller tracking is broken"
                 );
@@ -127,7 +127,7 @@ namespace Trecs.Internal
         public void Dispose()
         {
             _pool.Clear();
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _poolSet.Clear();
 #endif
         }

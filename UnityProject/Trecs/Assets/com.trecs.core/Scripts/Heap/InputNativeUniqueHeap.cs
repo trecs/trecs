@@ -84,7 +84,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _resolver;
             }
         }
@@ -93,7 +93,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _handlesByFrame.Count;
             }
         }
@@ -102,7 +102,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _allocations.Count;
             }
         }
@@ -116,8 +116,8 @@ namespace Trecs
             // (ClearAt*, ClearAll, Dispose, Serialize, Deserialize) reach the
             // heap via EntityInputQueue / EcsHeapAllocator instead, so they
             // keep their own in-heap AssertMainThread as defense-in-depth.
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(frame >= 0);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(frame >= 0);
 
             var size = UnsafeUtility.SizeOf<T>();
             var alignment = UnsafeUtility.AlignOf<T>();
@@ -148,8 +148,8 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(frame >= 0);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(frame >= 0);
             TrecsAssert.That(
                 length >= 0 && length <= int.MaxValue / UnsafeUtility.SizeOf<T>(),
                 "InputNativeArrayPtr.Alloc: length {0} out of range",
@@ -184,7 +184,7 @@ namespace Trecs
             where T : unmanaged
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _resolver.ResolveArray<T>(handle);
         }
 
@@ -192,15 +192,14 @@ namespace Trecs
             where T : unmanaged
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull, "Cannot resolve null InputPtrHandle");
-            if (!_allocations.TryGetValue(handle, out var alloc))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to resolve invalid InputNativeUniquePtr handle {0}",
-                    handle.Value
-                );
-            }
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull, "Cannot resolve null InputPtrHandle");
+            bool found = _allocations.TryGetValue(handle, out var alloc);
+            TrecsAssert.That(
+                found,
+                "Attempted to resolve invalid InputNativeUniquePtr handle {0}",
+                handle.Value
+            );
             TrecsAssert.That(
                 alloc.TypeHash == TypeId<T>.Value,
                 "InputNativeUniquePtr.Read: handle {0} type mismatch (allocated as TypeId={1}, read as {2} with TypeId={3})",
@@ -217,7 +216,7 @@ namespace Trecs
             if (!_handlesByFrame.TryGetValue(frame, out var list))
             {
                 list = _listPool.Count > 0 ? _listPool.Pop() : new List<InputPtrHandle>();
-                TrecsDebugAssert.That(list.Count == 0);
+                TrecsAssert.That(list.Count == 0);
                 _handlesByFrame.Add(frame, list);
             }
             list.Add(handle);
@@ -226,8 +225,8 @@ namespace Trecs
         internal void ClearAtOrAfterFrame(int frame)
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
 
             foreach (var (f, _) in _handlesByFrame)
             {
@@ -246,8 +245,8 @@ namespace Trecs
         internal void ClearAtOrBeforeFrame(int frame)
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
 
             foreach (var (f, _) in _handlesByFrame)
             {
@@ -266,7 +265,7 @@ namespace Trecs
         internal void ClearAll()
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             foreach (var (_, list) in _handlesByFrame)
             {
                 for (int i = 0; i < list.Count; i++)
@@ -277,7 +276,7 @@ namespace Trecs
                 _listPool.Push(list);
             }
             _handlesByFrame.Clear();
-            TrecsDebugAssert.IsEqual(
+            TrecsAssert.IsEqual(
                 _allocations.Count,
                 0,
                 "InputNativeUniqueHeap allocation leak after ClearAll"
@@ -306,7 +305,7 @@ namespace Trecs
         internal void Dispose()
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll();
             _allocations.Dispose();
             _isDisposed = true;
@@ -324,7 +323,7 @@ namespace Trecs
         internal void Serialize(ISerializationWriter writer)
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             writer.Write<uint>("IdCounter", _nextHandleId);
             writer.Write<int>("NumFrames", _handlesByFrame.Count);
@@ -358,7 +357,7 @@ namespace Trecs
         internal void Deserialize(ISerializationReader reader)
         {
             AssertMainThread();
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             // Defensive: the contract is that callers ClearAll() before
             // Deserialize, but ClearAll is cheap so we belt-and-brace here so
             // a missed call from a future caller doesn't silently leak entries.
@@ -377,7 +376,7 @@ namespace Trecs
                     var typeHash = new TypeId(reader.Read<int>("TypeHash"));
                     EnsureScratchByteCapacity(size);
                     var actual = reader.ReadBytes("Bytes", ref _scratchBytes);
-                    TrecsDebugAssert.IsEqual(
+                    TrecsAssert.IsEqual(
                         actual,
                         size,
                         "InputNativeUniqueHeap.Deserialize: bytes length mismatch"
@@ -412,7 +411,7 @@ namespace Trecs
 
         static void AssertMainThread()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "InputNativeUniqueHeap mutators and main-thread Resolve must run on the main thread; "
                     + "Burst jobs use InputNativeUniqueResolver"

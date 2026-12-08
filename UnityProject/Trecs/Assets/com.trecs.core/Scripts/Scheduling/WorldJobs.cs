@@ -56,7 +56,7 @@ namespace Trecs.Internal
             // Each call of a schedule in C# gets here, and the delegate allocates.
             if (!JobType<T>.IsRegistered)
             {
-                JobType<T>.Register(Producer<T>.GetReflectionData);
+                JobType<T>.Register(Producer<T>.GetReflectionData());
             }
         }
 
@@ -108,7 +108,7 @@ namespace Trecs.Internal
         {
             if (!JobType<T>.IsRegistered)
             {
-                JobType<T>.Register(Producer<T>.GetReflectionData);
+                JobType<T>.Register(Producer<T>.GetReflectionData());
             }
         }
 

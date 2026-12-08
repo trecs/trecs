@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Burst;
@@ -29,7 +30,12 @@ namespace Trecs
         public bool IsCreated => _data != null;
 
         /// <summary>For C# only, such as in OnReady and OnShutdown. Null: not created.</summary>
-        public WorldAccessor Accessor => IsCreated ? _data->Calls.GetWorld(Index) : null;
+        public WorldAccessor Accessor =>
+            IsCreated
+                ? ((RuntimeJobScheduler)GCHandle.FromIntPtr(_data->Scheduler).Target).GetWorld(
+                    Index
+                )
+                : null;
 
         /// <inheritdoc cref="WorldAccessor.DeltaTime"/>
         public float DeltaTime => ToNative().DeltaTime;
@@ -77,7 +83,6 @@ namespace Trecs
                 TypeId<T>.Value,
                 isWrite: false
             );
-            ThrowIfFailed();
             return column != ComponentTable.NoColumn;
         }
 
@@ -269,7 +274,6 @@ namespace Trecs
             where T : unmanaged, IEntityComponent
         {
             int column = _data->GetAccessColumn(Index, group, TypeId<T>.Value, isWrite);
-            ThrowIfFailed();
             if (column == ComponentTable.NoColumn)
             {
                 return false;
@@ -291,14 +295,7 @@ namespace Trecs
             where T : unmanaged, IEntityComponent
         {
             var query = Query().WithTags(tags);
-            bool found = _data->TryGetQuery(Index, query.Terms, out int index);
-            ThrowIfFailed();
-            if (!found)
-            {
-                return;
-            }
-
-            var groups = _data->Queries[index];
+            var groups = _data->Queries[_data->GetQuery(Index, query.Terms)];
             for (int i = groups.start; i < groups.end; i++)
             {
                 TrackComponent<T>(job, _data->Groups[i].Group, isWrite);
@@ -307,7 +304,7 @@ namespace Trecs
 
         /// <summary>
         /// For source-generated code: registers an entity callback that runs in Burst, for the groups
-        /// of <paramref name="query"/>. Default: it failed, and <see cref="ThrowIfFailed"/> throws.
+        /// of <paramref name="query"/>.
         /// </summary>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public EntityCallbackSubscription RegisterCallback<T>(
@@ -323,21 +320,15 @@ namespace Trecs
                 type > 0,
                 "Unity registers entity callback types at load, but not a generic one that no code names"
             );
-            if (
-                !_data->TryGetQuery(Index, query.Terms, out int found)
-                || !_data->TryGetPlan(
-                    new JobPlanKey
-                    {
-                        World = Index,
-                        JobType = type,
-                        Query = found,
-                    },
-                    out int plan
-                )
-            )
-            {
-                return default;
-            }
+            int found = _data->GetQuery(Index, query.Terms);
+            int plan = _data->GetPlan(
+                new JobPlanKey
+                {
+                    World = Index,
+                    JobType = type,
+                    Query = found,
+                }
+            );
 
             int size = UnsafeUtility.SizeOf<T>();
             var copy = UnsafeUtility.Malloc(size, 16, Allocator.Persistent);
@@ -407,17 +398,6 @@ namespace Trecs
                 priority,
                 subscription.Record
             );
-
-        /// <summary>For source-generated code, after Burst code returns to C#.</summary>
-        [BurstDiscard]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public void ThrowIfFailed()
-        {
-            if (_data->HasFailed)
-            {
-                _data->Calls.ThrowFailure();
-            }
-        }
     }
 
     /// <summary>
@@ -522,9 +502,6 @@ namespace Trecs
                 TypeId<T>.Value,
                 isWrite
             );
-            _world.ThrowIfFailed();
-
-            // Only Burst code gets here after a failure, and has no value to go on with.
             TrecsAssert.That(
                 column != ComponentTable.NoColumn,
                 "The entity lacks the component, or this system may not use it"

@@ -20,14 +20,25 @@ namespace Trecs.Internal
         public int RemovedEnd;
 
         public GroupIndex Group;
+        public TypeId Component;
+        public ColumnFlags Flags;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-        // Default until the first plan that uses the column.
         public AtomicSafetyHandle Safety;
 #endif
 
         /// <summary>The rows with values: Count, and the rows of removed entities.</summary>
         public readonly int ReadableCount => math.max(Count, RemovedEnd);
+    }
+
+    /// <summary>What the role rules of an accessor ask of a column.</summary>
+    [Flags]
+    internal enum ColumnFlags : byte
+    {
+        None = 0,
+        Constant = 1 << 0,
+        Input = 1 << 1,
+        VariableUpdateOnly = 1 << 2,
     }
 
     /// <summary>
@@ -46,6 +57,9 @@ namespace Trecs.Internal
 
         // [group]: index of its first column. One more entry ends the last group.
         UnsafeList<int> _firstColumns;
+
+        // TypeId value: its resource, for each component of a template of the world.
+        UnsafeHashMap<int, int> _resourcesByType;
 
         // [group]: while remove callbacks run, where the rows of its removed entities start.
         UnsafeList<int> _removedStarts;
@@ -69,15 +83,27 @@ namespace Trecs.Internal
             _columnIndices.Resize(_resourceCount * _groupCount, NativeArrayOptions.ClearMemory);
             _firstColumns = new(_groupCount + 1, allocator);
             _removedStarts = new(_groupCount, allocator);
+            _resourcesByType = new(256, allocator);
 
             for (int g = 0; g < _groupCount; g++)
             {
                 _removedStarts.Add(int.MaxValue);
                 _firstColumns.Add(_columns.Length);
-                foreach (var builder in GetBuilders(worldInfo, g))
+                var group = GroupIndex.FromIndex(g);
+                var template = worldInfo.GetResolvedTemplateForGroup(group);
+                foreach (var builder in template.ComponentBuilders)
                 {
-                    _columns.Add(new ComponentColumn { Group = GroupIndex.FromIndex(g) });
-                    _columnIndices[GetResource(builder) * _groupCount + g] = _columns.Length;
+                    int resource = GetResource(builder);
+                    _resourcesByType.TryAdd(builder.TypeId.Value, resource);
+                    _columns.Add(
+                        new ComponentColumn
+                        {
+                            Group = group,
+                            Component = builder.TypeId,
+                            Flags = GetFlags(template, builder),
+                        }
+                    );
+                    _columnIndices[resource * _groupCount + g] = _columns.Length;
                 }
             }
             _firstColumns.Add(_columns.Length);
@@ -91,6 +117,7 @@ namespace Trecs.Internal
             _columnIndices.Dispose();
             _firstColumns.Dispose();
             _removedStarts.Dispose();
+            _resourcesByType.Dispose();
         }
 
         public readonly int GroupCount => _groupCount;
@@ -109,12 +136,22 @@ namespace Trecs.Internal
 
         /// <returns>NoColumn: the group lacks the component, or the resource is a set.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Find(int resource, GroupIndex group)
+        public readonly int Find(int resource, GroupIndex group)
         {
             return group.IsNull || (uint)resource >= (uint)_resourceCount
                 ? NoColumn
                 : _columnIndices[resource * _groupCount + group.Index] - 1;
         }
+
+        /// <returns>NoColumn: the group lacks the component.</returns>
+        public readonly int Find(TypeId component, GroupIndex group) =>
+            _resourcesByType.TryGetValue(component.Value, out int resource)
+                ? Find(resource, group)
+                : NoColumn;
+
+        /// <returns>-1: no template of the world has the component.</returns>
+        public readonly int GetResource(TypeId component) =>
+            _resourcesByType.TryGetValue(component.Value, out int resource) ? resource : -1;
 
         /// <summary>
         /// Any column of the group: they all hold the same count. NoColumn: no component, so no
@@ -157,6 +194,19 @@ namespace Trecs.Internal
             {
                 _columns.ElementAt(i).RemovedEnd = end;
             }
+        }
+
+        static ColumnFlags GetFlags(ResolvedTemplate template, IComponentBuilder builder)
+        {
+            var declaration = template.TryGetComponentDeclaration(builder.ComponentType);
+            if (declaration == null)
+            {
+                return ColumnFlags.None;
+            }
+
+            return (declaration.IsConstant ? ColumnFlags.Constant : 0)
+                | (declaration.IsInput ? ColumnFlags.Input : 0)
+                | (template.IsVariableUpdateOnly(declaration) ? ColumnFlags.VariableUpdateOnly : 0);
         }
 
         static IComponentBuilder[] GetBuilders(WorldInfo worldInfo, int group) =>

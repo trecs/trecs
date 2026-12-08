@@ -27,11 +27,11 @@ namespace Trecs
         // worlds reach that size and those 0.7 ms matter.
         public unsafe void Save()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_world.JobScheduler.HasOutstandingJobs,
                 "Saving previous values needs every job completed"
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnsafeUtility.SizeOf<T>() == UnsafeUtility.SizeOf<InterpolatedPrevious<T>>(),
                 "InterpolatedPrevious<T> must have the layout of T"
             );

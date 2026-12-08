@@ -145,7 +145,7 @@ namespace Trecs.Internal
             }
 
             var poppedValue = recursionStack.Pop();
-            TrecsDebugAssert.IsEqual(node, poppedValue);
+            TrecsAssert.IsEqual(node, poppedValue);
             cycleNodes = null;
             return false;
         }

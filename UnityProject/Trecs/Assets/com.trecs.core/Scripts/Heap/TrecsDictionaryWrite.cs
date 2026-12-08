@@ -121,10 +121,12 @@ namespace Trecs
             get
             {
                 var header = ReadHeader;
-                TrecsAssert.That(
-                    TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(header, key, out var index),
-                    "Key not found in TrecsDictionary"
+                bool found = TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(
+                    header,
+                    key,
+                    out var index
                 );
+                TrecsAssert.That(found, "Key not found in TrecsDictionary");
                 return TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
             }
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -135,7 +137,7 @@ namespace Trecs
         public void Add(TKey key, in TValue value)
         {
             var added = AddKey(key, out var header, out var index);
-            TrecsDebugAssert.That(added, "Key already present in TrecsDictionary");
+            TrecsAssert.That(added, "Key already present in TrecsDictionary");
             TrecsDictionaryLayout<TKey, TValue>.Values(header)[index] = value;
         }
 
@@ -144,7 +146,7 @@ namespace Trecs
         public void AddNoResize(TKey key, in TValue value)
         {
             var added = AddKeyNoResize(key, out var header, out var index);
-            TrecsDebugAssert.That(added, "Key already present in TrecsDictionary");
+            TrecsAssert.That(added, "Key already present in TrecsDictionary");
             TrecsDictionaryLayout<TKey, TValue>.Values(header)[index] = value;
         }
 
@@ -190,10 +192,12 @@ namespace Trecs
         public ref TValue GetValueByRef(TKey key)
         {
             var header = WriteHeader;
-            TrecsAssert.That(
-                TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(header, key, out var index),
-                "Key not found in TrecsDictionary"
+            bool found = TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(
+                header,
+                key,
+                out var index
             );
+            TrecsAssert.That(found, "Key not found in TrecsDictionary");
             return ref TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
         }
 
@@ -201,7 +205,7 @@ namespace Trecs
         public ref TValue GetValueAtIndex(int index)
         {
             var header = WriteHeader;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsDictionaryWrite.GetValueAtIndex index {0} out of range (Count={1})",
                 index,
@@ -214,7 +218,7 @@ namespace Trecs
         public TKey GetKeyAtIndex(int index)
         {
             var header = ReadHeader;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsDictionaryWrite.GetKeyAtIndex index {0} out of range (Count={1})",
                 index,
@@ -243,7 +247,7 @@ namespace Trecs
         /// </summary>
         public void EnsureCapacity(int minCapacity)
         {
-            TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
             if (minCapacity > WriteHeader->EntryCapacity)
             {
                 TrecsDictionaryLayout<TKey, TValue>.GrowDetached(

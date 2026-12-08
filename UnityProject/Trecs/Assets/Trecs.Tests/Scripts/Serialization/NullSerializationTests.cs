@@ -36,9 +36,9 @@ namespace Trecs.Tests
             _cacheHelper.ResetMemoryPosition();
 
             _cacheHelper.StartRead();
-            TrecsDebugAssert.That(_cacheHelper.ReadString("NullString") == null);
-            TrecsDebugAssert.That(_cacheHelper.ReadString("EmptyString") == "");
-            TrecsDebugAssert.That(_cacheHelper.ReadString("NormalString") == "test");
+            TrecsAssert.That(_cacheHelper.ReadString("NullString") == null);
+            TrecsAssert.That(_cacheHelper.ReadString("EmptyString") == "");
+            TrecsAssert.That(_cacheHelper.ReadString("NormalString") == "test");
             _cacheHelper.StopRead(true);
         }
 
@@ -55,11 +55,11 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             object nullObj = new object(); // Initialize to non-null
             _cacheHelper.ReadObject("NullObject", ref nullObj);
-            TrecsDebugAssert.That(nullObj == null);
+            TrecsAssert.That(nullObj == null);
 
             object stringObj = null;
             _cacheHelper.ReadObject("StringObject", ref stringObj);
-            TrecsDebugAssert.That(stringObj.Equals("test"));
+            TrecsAssert.That(stringObj.Equals("test"));
             _cacheHelper.StopRead(true);
         }
 
@@ -79,13 +79,13 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             TestClass readNullRef = new TestClass(); // Initialize to non-null
             _cacheHelper.Read("NullRef", ref readNullRef);
-            TrecsDebugAssert.That(readNullRef == null);
+            TrecsAssert.That(readNullRef == null);
 
             TestClass readNormalRef = null;
             _cacheHelper.Read("NormalRef", ref readNormalRef);
-            TrecsDebugAssert.That(readNormalRef != null);
-            TrecsDebugAssert.That(readNormalRef.Value == 42);
-            TrecsDebugAssert.That(readNormalRef.Name == "Test");
+            TrecsAssert.That(readNormalRef != null);
+            TrecsAssert.That(readNormalRef.Value == 42);
+            TrecsAssert.That(readNormalRef.Name == "Test");
             _cacheHelper.StopRead(true);
         }
 
@@ -103,13 +103,13 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             List<string> readList = null;
             _cacheHelper.Read("List", ref readList);
-            TrecsDebugAssert.That(readList != null);
-            TrecsDebugAssert.That(readList.Count == 5);
-            TrecsDebugAssert.That(readList[0] == "first");
-            TrecsDebugAssert.That(readList[1] == null);
-            TrecsDebugAssert.That(readList[2] == "third");
-            TrecsDebugAssert.That(readList[3] == null);
-            TrecsDebugAssert.That(readList[4] == "fifth");
+            TrecsAssert.That(readList != null);
+            TrecsAssert.That(readList.Count == 5);
+            TrecsAssert.That(readList[0] == "first");
+            TrecsAssert.That(readList[1] == null);
+            TrecsAssert.That(readList[2] == "third");
+            TrecsAssert.That(readList[3] == null);
+            TrecsAssert.That(readList[4] == "fifth");
             _cacheHelper.StopRead(true);
         }
 
@@ -127,13 +127,13 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             string[] readArray = null;
             _cacheHelper.Read("Array", ref readArray);
-            TrecsDebugAssert.That(readArray != null);
-            TrecsDebugAssert.That(readArray.Length == 5);
-            TrecsDebugAssert.That(readArray[0] == "first");
-            TrecsDebugAssert.That(readArray[1] == null);
-            TrecsDebugAssert.That(readArray[2] == "third");
-            TrecsDebugAssert.That(readArray[3] == null);
-            TrecsDebugAssert.That(readArray[4] == "fifth");
+            TrecsAssert.That(readArray != null);
+            TrecsAssert.That(readArray.Length == 5);
+            TrecsAssert.That(readArray[0] == "first");
+            TrecsAssert.That(readArray[1] == null);
+            TrecsAssert.That(readArray[2] == "third");
+            TrecsAssert.That(readArray[3] == null);
+            TrecsAssert.That(readArray[4] == "fifth");
             _cacheHelper.StopRead(true);
         }
 
@@ -153,11 +153,11 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             List<string> readList = new List<string>();
             _cacheHelper.Read("NullList", ref readList);
-            TrecsDebugAssert.That(readList == null);
+            TrecsAssert.That(readList == null);
 
             string[] readArray = new string[0];
             _cacheHelper.Read("NullArray", ref readArray);
-            TrecsDebugAssert.That(readArray == null);
+            TrecsAssert.That(readArray == null);
             _cacheHelper.StopRead(true);
         }
 
@@ -170,18 +170,18 @@ namespace Trecs.Tests
             try
             {
                 // These should throw
-                TrecsDebugAssert.Throws<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<TrecsException>(() =>
                     _cacheHelper.WriteStringDelta("Test", null, "base")
                 );
-                TrecsDebugAssert.Throws<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<TrecsException>(() =>
                     _cacheHelper.WriteStringDelta("Test", "value", null)
                 );
 
                 string nullString = null;
-                TrecsDebugAssert.Throws<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<TrecsException>(() =>
                     _cacheHelper.WriteDelta("Test", nullString, "base")
                 );
-                TrecsDebugAssert.Throws<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<TrecsException>(() =>
                     _cacheHelper.WriteDelta("Test", "value", nullString)
                 );
             }
@@ -211,15 +211,15 @@ namespace Trecs.Tests
             _cacheHelper.StartRead();
             int readInt = 0;
             _cacheHelper.Read("Int", ref readInt);
-            TrecsDebugAssert.That(readInt == 42);
+            TrecsAssert.That(readInt == 42);
 
             float readFloat = 0f;
             _cacheHelper.Read("Float", ref readFloat);
-            TrecsDebugAssert.That(Math.Abs(readFloat - 3.14f) < 0.001f);
+            TrecsAssert.That(Math.Abs(readFloat - 3.14f) < 0.001f);
 
             bool readBool = false;
             _cacheHelper.Read("Bool", ref readBool);
-            TrecsDebugAssert.That(readBool);
+            TrecsAssert.That(readBool);
             _cacheHelper.StopRead(true);
         }
 

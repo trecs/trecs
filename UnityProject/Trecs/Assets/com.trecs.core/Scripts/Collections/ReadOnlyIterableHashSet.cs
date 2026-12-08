@@ -14,7 +14,7 @@ namespace Trecs.Collections
 
         public ReadOnlyIterableHashSet(IterableHashSet<T> set)
         {
-            TrecsDebugAssert.IsNotNull(set);
+            TrecsAssert.IsNotNull(set);
             _set = set;
         }
 

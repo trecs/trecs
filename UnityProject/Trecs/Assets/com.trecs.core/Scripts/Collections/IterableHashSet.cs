@@ -94,7 +94,7 @@ namespace Trecs.Collections
         public void RemoveMustExist(T item)
         {
             var wasRemoved = _dictionary.TryRemove(item);
-            TrecsDebugAssert.That(wasRemoved);
+            TrecsAssert.That(wasRemoved);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

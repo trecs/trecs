@@ -22,17 +22,23 @@ namespace Trecs.Serialization
             }
             else
             {
-                TrecsDebugAssert.That(dict.IsEmpty);
+                TrecsAssert.That(dict.IsEmpty);
             }
 
             reader.BlitRead("FreeValueCellIndex", ref dict.UnsafeFreeValueCellIndex);
 
             int bucketsCapacity = 0;
             reader.BlitRead("BucketsCapacity", ref bucketsCapacity);
-            TrecsDebugAssert.That(bucketsCapacity >= 0);
+            if (bucketsCapacity < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             var count = dict.UnsafeFreeValueCellIndex;
-            TrecsDebugAssert.That(count >= 0);
+            if (count < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             dict.UnsafeEnsureCapacityForDeserialization(count, bucketsCapacity);
 

@@ -22,14 +22,14 @@ namespace Trecs
 
         public static EntitySet CreateSet(Type setType)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(
                 typeof(IEntitySet).IsAssignableFrom(setType),
                 "Set type {0} must implement IEntitySet",
                 setType.FullName
             );
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 setType.IsValueType,
                 "Set type {0} must be a struct, not a class",
                 setType.FullName
@@ -39,7 +39,7 @@ namespace Trecs
 
             if (_registeredSetIds.TryGetValue(setId, out var existingType))
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     existingType == setType,
                     "Set ID collision: {0} and {1} both resolve to ID {2}. Use [SetId] to assign explicit IDs.",
                     setType.FullName,
@@ -94,7 +94,7 @@ namespace Trecs
                         BindingFlags.Public | BindingFlags.Static
                     );
 
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         valueProperty != null,
                         "Tag type {0} does not have a static Value property",
                         tagTypes[i].FullName

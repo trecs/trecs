@@ -1080,17 +1080,14 @@ namespace Trecs.Tests
         #region Set Correctness
 
         [Test]
-        public void Set_NonExistentKey_DoesNotAdd()
+        public void Set_NonExistentKey_Throws()
         {
             var dict = new NativeIterableDictionary<int, float>(4, Allocator.Temp);
             dict.Add(1, 1.0f);
 
-            // Set on non-existent key should not increase count
-            // (in release it's a no-op to the wrong slot; in debug it throws)
-            int countBefore = dict.Count;
-            dict.Set(99, 5.0f);
-            NAssert.AreEqual(countBefore, dict.Count);
-            NAssert.IsFalse(dict.ContainsKey(99));
+            NAssert.Catch<System.Exception>(() => dict.Set(99, 5.0f));
+            NAssert.AreEqual(1, dict.Count);
+            NAssert.AreEqual(1.0f, dict[1]);
 
             dict.Dispose();
         }

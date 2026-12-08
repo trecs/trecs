@@ -19,7 +19,7 @@ namespace Trecs
         readonly NativeBuffer<int> _indices;
         readonly int _count;
 
-        // Captured reference to the source dict's live count, used in DEBUG to
+        // Captured reference to the source dict's live count, used by a check to
         // detect Add / Remove / Clear of the same group while iterating. The
         // dict struct shares native memory with the source, so
         // reading Count off this copy reflects mutations on the original.
@@ -59,10 +59,10 @@ namespace Trecs
             }
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly void AssertNotMutatedDuringIteration()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _sourceDict.Count == _count,
                 "Set entry mutated during iteration. Add / Remove / "
                     + "Clear on the same set + same group is not allowed while iterating that "
@@ -110,10 +110,10 @@ namespace Trecs
                 return ++_position < _count;
             }
 
-            [Conditional("DEBUG")]
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
             readonly void AssertNotMutatedDuringIteration()
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     _sourceDict.Count == _count,
                     "Set entry mutated during iteration. Add / Remove / "
                         + "Clear on the same set + same group is not allowed while iterating "

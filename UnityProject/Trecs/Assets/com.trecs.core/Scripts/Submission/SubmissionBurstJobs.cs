@@ -323,13 +323,13 @@ namespace Trecs.Internal
                 var entityArrayIndex = RemoveIndicesSubmissionOrder[i];
                 var id = GroupList[entityArrayIndex];
                 // Format args from the pre-Burst variant of this check were
-                // dropped because TrecsDebugAssert's ThrowManagedFormatted is
+                // dropped because TrecsAssert's ThrowManagedFormatted is
                 // [BurstDiscard] — from inside a Burst job, only the static
                 // "Assert hit!" InvalidOperationException is observable. To
                 // recover diagnostic context, run the failing test under a
                 // managed (editor playmode) bench or temporarily move this
                 // check out of the job.
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     id != 0,
                     "RemoveRefsCaptureJob: null EntityHandle in groupList (entity already removed or never had a handle)"
                 );

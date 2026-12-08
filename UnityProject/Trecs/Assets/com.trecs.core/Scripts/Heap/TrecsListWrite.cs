@@ -108,7 +108,7 @@ namespace Trecs
             get
             {
                 var header = WriteHeader;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     (uint)index < (uint)header->Count,
                     "TrecsListWrite index {0} out of range (Count={1})",
                     index,
@@ -138,7 +138,7 @@ namespace Trecs
         {
             var header = WriteHeader;
             var count = header->Count;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 count < header->Capacity,
                 "TrecsListWrite.AddNoResize: list is full (capacity {0})",
                 header->Capacity
@@ -176,7 +176,7 @@ namespace Trecs
         /// </summary>
         public void EnsureCapacity(int minCapacity)
         {
-            TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
             if (minCapacity > WriteHeader->Capacity)
             {
                 TrecsListLayout<T>.GrowDetached(_slot, _handle, _detachLog, minCapacity);
@@ -194,7 +194,7 @@ namespace Trecs
         public void RemoveAt(int index)
         {
             var header = WriteHeader;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsListWrite.RemoveAt index {0} out of range (Count={1})",
                 index,
@@ -217,7 +217,7 @@ namespace Trecs
         public void RemoveAtSwapBack(int index)
         {
             var header = WriteHeader;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsListWrite.RemoveAtSwapBack index {0} out of range (Count={1})",
                 index,

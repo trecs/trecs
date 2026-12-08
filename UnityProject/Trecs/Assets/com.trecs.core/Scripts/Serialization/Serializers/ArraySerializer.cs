@@ -17,7 +17,7 @@ namespace Trecs.Serialization
 
         public void Serialize(in TElem[] value, ISerializationWriter writer)
         {
-            TrecsDebugAssert.IsNotNull(value);
+            TrecsAssert.IsNotNull(value);
 
             writer.Write("Count", value.Length);
 

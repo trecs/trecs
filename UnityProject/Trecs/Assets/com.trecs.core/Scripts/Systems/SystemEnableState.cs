@@ -140,16 +140,16 @@ namespace Trecs.Internal
 
         public void Initialize(int systemCount)
         {
-            TrecsDebugAssert.That(!_isInitialized);
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(systemCount >= 0);
+            TrecsAssert.That(!_isInitialized);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(systemCount >= 0);
             _bits = new SystemEnableBits(systemCount);
             _isInitialized = true;
         }
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (_isInitialized)
             {
@@ -163,7 +163,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_isInitialized);
+                TrecsAssert.That(_isInitialized);
                 return _bits.SystemCount;
             }
         }
@@ -187,7 +187,7 @@ namespace Trecs.Internal
 
         public unsafe void Serialize(ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(_isInitialized);
+            TrecsAssert.That(_isInitialized);
 
             // Channels are intentionally NOT serialized — they're ephemeral
             // and reapplied by their respective owners (BundleReplayer for
@@ -204,13 +204,13 @@ namespace Trecs.Internal
 
         public unsafe void Deserialize(ISerializationReader reader)
         {
-            TrecsDebugAssert.That(_isInitialized);
+            TrecsAssert.That(_isInitialized);
 
             var serializedSystemCount = reader.Read<int>("SystemCount");
             var serializedWordCount = reader.Read<int>("WordCount");
 
-            TrecsDebugAssert.IsEqual(serializedSystemCount, _bits.SystemCount);
-            TrecsDebugAssert.IsEqual(serializedWordCount, _bits.WordCount);
+            TrecsAssert.IsEqual(serializedSystemCount, _bits.SystemCount);
+            TrecsAssert.IsEqual(serializedWordCount, _bits.WordCount);
             reader.BlitReadRawBytes(
                 "PausedBits",
                 NativeArrayUnsafeUtility.GetUnsafePtr(_bits.PausedWords),

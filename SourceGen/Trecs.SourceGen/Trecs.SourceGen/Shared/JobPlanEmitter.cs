@@ -160,7 +160,7 @@ namespace Trecs.SourceGen.Shared
                 var crit = model.IterationCriteria;
                 if (crit.HasTags || crit.MatchByComponents)
                 {
-                    fills.Add($"Iterate(plan.World.Query(){model.AttributeCriteriaChain})");
+                    fills.Add($"Iterate(plan.Query(){model.AttributeCriteriaChain})");
                 }
 
                 fills.AddRange(

@@ -35,7 +35,7 @@ namespace Trecs.Collections
 
         public IterableDictionary(int size)
         {
-            TrecsDebugAssert.That(size >= 0, "IterableDictionary size must be non-negative");
+            TrecsAssert.That(size >= 0, "IterableDictionary size must be non-negative");
 
             _valuesInfo = new IterableDictionaryNode<TKey>[size];
             _values = new TValue[size];
@@ -52,7 +52,7 @@ namespace Trecs.Collections
 
         static IterableDictionary()
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             try
             {
                 var keyType = typeof(TKey);
@@ -130,7 +130,7 @@ namespace Trecs.Collections
         public void Add(TKey key, in TValue value)
         {
             var itemAdded = AddValue(key, out var index);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 itemAdded,
                 "Key {0} already present in IterableDictionary<{1}, {2}>",
                 key,
@@ -157,7 +157,7 @@ namespace Trecs.Collections
         public void Set(TKey key, in TValue value)
         {
             var itemAdded = AddValue(key, out var index);
-            TrecsDebugAssert.That(!itemAdded, "trying to set a value on a not existing key");
+            TrecsAssert.That(!itemAdded, "trying to set a value on a not existing key");
             _values[index] = value;
         }
 
@@ -362,11 +362,11 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref TValue GetValueByRef(TKey key)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (TryGetIndex(key, out var findIndex))
                 return ref _values[findIndex];
 
-            throw TrecsDebugAssert.CreateException("Key not found");
+            throw TrecsAssert.CreateException("Key not found");
 #else
             // Burst can't vectorize if throw is reachable
             TryGetIndex(key, out var findIndex);
@@ -420,7 +420,7 @@ namespace Trecs.Collections
         public void RemoveMustExist(in TKey key)
         {
             var wasRemoved = TryRemove(key);
-            TrecsDebugAssert.That(wasRemoved);
+            TrecsAssert.That(wasRemoved);
         }
 
         public TValue RemoveAndGet(in TKey key)
@@ -430,7 +430,7 @@ namespace Trecs.Collections
                 return value;
             }
 
-            throw TrecsDebugAssert.CreateException("Dictionary key {0} not found", key);
+            throw TrecsAssert.CreateException("Dictionary key {0} not found", key);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -454,10 +454,7 @@ namespace Trecs.Collections
                     }
                     else
                     {
-                        TrecsDebugAssert.That(
-                            itemAfterCurrentOne != -1,
-                            "this should never happen"
-                        );
+                        TrecsAssert.That(itemAfterCurrentOne != -1, "this should never happen");
                         _valuesInfo[itemAfterCurrentOne].Previous = dictionaryNode.Previous;
                     }
 
@@ -543,7 +540,7 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetIndex(TKey key, out int findIndex)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _buckets.Length > 0,
                 "Dictionary arrays are not correctly initialized (0 size)"
             );
@@ -574,11 +571,11 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int GetIndex(TKey key)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (TryGetIndex(key, out var findIndex))
                 return findIndex;
 
-            throw TrecsDebugAssert.CreateException("Key {0} not found in IterableDictionary", key);
+            throw TrecsAssert.CreateException("Key {0} not found in IterableDictionary", key);
 #else
             // Burst can't vectorize if throw is reachable
             TryGetIndex(key, out var findIndex);
@@ -768,7 +765,7 @@ namespace Trecs.Collections
         public struct Enumerator
         {
             IterableDictionary<TKey, TValue> _dic;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             int _startCount;
             ushort _expectedVersion;
 #endif
@@ -782,7 +779,7 @@ namespace Trecs.Collections
                 _dic = dic;
                 _index = -1;
                 _count = dic.Count;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 _startCount = dic.Count;
                 _expectedVersion = dic._version;
 #endif
@@ -793,8 +790,8 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
-#if DEBUG
-                TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                TrecsAssert.That(
                     _dic._version == _expectedVersion,
                     "IterableDictionary modified during iteration"
                 );
@@ -812,8 +809,8 @@ namespace Trecs.Collections
             {
                 _index = startIndex - 1;
                 _count = startIndex + count;
-#if DEBUG
-                TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                TrecsAssert.That(
                     _count <= _startCount,
                     "can't set a count greater than the starting one"
                 );

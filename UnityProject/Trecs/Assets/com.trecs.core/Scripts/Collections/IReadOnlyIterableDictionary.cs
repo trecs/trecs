@@ -90,7 +90,7 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _versionSource.Version == _expectedVersion,
                 "IterableDictionary modified during key iteration"
             );

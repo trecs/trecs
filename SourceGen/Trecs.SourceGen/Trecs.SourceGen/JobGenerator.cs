@@ -1940,7 +1940,7 @@ namespace Trecs.SourceGen
                 needsEntityHandleBuffer: model.NeedsEntityHandleBuffer
             );
 
-            sb.AppendLine($"{ind}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{ind}#if TRECS_IS_PROFILING");
             sb.AppendLine($"{ind}[Unity.Collections.NativeDisableParallelForRestriction]");
             sb.AppendLine(
                 $"{ind}internal Unity.Collections.NativeArray<long> {FromWorldEmitter.JobFieldPrefix}timing;"
@@ -1957,7 +1957,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}var {FromWorldEmitter.GenPrefix}t0 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
             );
@@ -2028,7 +2028,7 @@ namespace Trecs.SourceGen
                 sb.AppendLine($"{body}Execute({string.Join(", ", callArgs)});");
             }
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}var {FromWorldEmitter.GenPrefix}t1 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
             );
@@ -2066,7 +2066,7 @@ namespace Trecs.SourceGen
             bool isPlanned = !hasSets && JobPlanEmitter.CanPlan(model);
             if (isPlanned)
             {
-                sb.AppendLine($"{ind}#if !SVKJ_IS_PROFILING");
+                sb.AppendLine($"{ind}#if !TRECS_IS_PROFILING");
                 JobPlanEmitter.EmitIterationOverloads(
                     sb,
                     model,
@@ -2152,7 +2152,7 @@ namespace Trecs.SourceGen
                 );
 
             sb.AppendLine(
-                $"{body}TrecsDebugAssert.That({FromWorldEmitter.GenPrefix}builder.HasAnyCriteria, \"{model.StructName}.ScheduleParallel requires query criteria — pass a builder with at least one tag or component constraint, or specify Tags/MatchByComponents on the [EntityFilter] attribute.\");"
+                $"{body}TrecsAssert.That({FromWorldEmitter.GenPrefix}builder.HasAnyCriteria, \"{model.StructName}.ScheduleParallel requires query criteria — pass a builder with at least one tag or component constraint, or specify Tags/MatchByComponents on the [EntityFilter] attribute.\");"
             );
 
             sb.AppendLine(
@@ -2263,7 +2263,7 @@ namespace Trecs.SourceGen
             FromWorldEmitter.EmitFromWorldFieldAssignments(sb, body, orderedEmits);
             FromSingleEntityEmitter.EmitFieldAssignment(sb, body, fromEntityTargets);
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}var {FromWorldEmitter.GenPrefix}timing = {FromWorldEmitter.GenPrefix}scheduler.RentTimingBuffer();"
             );
@@ -2276,7 +2276,7 @@ namespace Trecs.SourceGen
                 $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldForJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}job, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}{FromWorldEmitter.GenPrefix}scheduler.RegisterJobTimings({FromWorldEmitter.GenPrefix}handle, {FromWorldEmitter.GenPrefix}jobName, {FromWorldEmitter.GenPrefix}timing);"
             );
@@ -2412,7 +2412,7 @@ namespace Trecs.SourceGen
             FromWorldEmitter.EmitFromWorldFieldAssignments(sb, body, orderedEmits);
             FromSingleEntityEmitter.EmitFieldAssignment(sb, body, fromEntityTargets);
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}var {FromWorldEmitter.GenPrefix}timing = {FromWorldEmitter.GenPrefix}scheduler.RentTimingBuffer();"
             );
@@ -2428,7 +2428,7 @@ namespace Trecs.SourceGen
                 $"{body}var {FromWorldEmitter.GenPrefix}handle = WorldForJobs.ScheduleParallel(ref {FromWorldEmitter.GenPrefix}shim, {FromWorldEmitter.GenPrefix}count, innerloopBatchCount, {FromWorldEmitter.GenPrefix}deps);"
             );
 
-            sb.AppendLine($"{body}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{body}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{body}{FromWorldEmitter.GenPrefix}scheduler.RegisterJobTimings({FromWorldEmitter.GenPrefix}handle, {FromWorldEmitter.GenPrefix}jobName, {FromWorldEmitter.GenPrefix}timing);"
             );

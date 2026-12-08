@@ -12,7 +12,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Trecs
 {
     /// <summary>
-    /// DEBUG-only <see cref="ISerializationWriter"/> that emits each scalar at
+    /// An <see cref="ISerializationWriter"/> that emits each scalar at
     /// its fully-qualified dotted path on its own line, one line per leaf
     /// value. Intended for desync debugging: capture two snapshots, run them
     /// through <c>diff</c>, and the differing lines tell you exactly which
@@ -61,7 +61,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _flags;
             }
         }
@@ -70,14 +70,14 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _version;
             }
         }
 
         public bool HasFlag(long flag)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             return (_flags & flag) != 0;
         }
 
@@ -85,11 +85,11 @@ namespace Trecs
 
         public void Start(int version, long flags = 0)
         {
-            TrecsDebugAssert.That(!_hasStarted);
+            TrecsAssert.That(!_hasStarted);
 
             var reservedUnused =
                 flags & SerializationFlags.ReservedMask & ~SerializationFlags.AllDefinedMask;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 reservedUnused == 0,
                 "Flag bits {0:X} are reserved for Trecs and must not be set by app code. Use bits >= SerializationFlags.FirstUserBitIndex ({1}) for app-defined flags.",
                 reservedUnused,
@@ -109,8 +109,8 @@ namespace Trecs
 
         public void Complete()
         {
-            TrecsDebugAssert.That(_hasStarted);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(_hasStarted);
+            TrecsAssert.That(
                 _pathCheckpoints.Count == 0,
                 "Path stack not empty at Complete — {0} unmatched Push(es)",
                 _pathCheckpoints.Count
@@ -120,7 +120,7 @@ namespace Trecs
 
         public void WriteBit(bool value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             EmitLeaf(
                 "_b" + _bitIndex.ToString(CultureInfo.InvariantCulture),
                 value ? "true" : "false"
@@ -130,19 +130,19 @@ namespace Trecs
 
         public void WriteString(string name, string value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             EmitLeaf(name, value == null ? "null" : QuoteString(value));
         }
 
         public void WriteTypeId(string name, Type type)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             EmitLeaf(name, type == null ? "null" : type.AssemblyQualifiedName);
         }
 
         public void WriteObject(string name, object value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             if (value == null)
             {
@@ -165,7 +165,7 @@ namespace Trecs
 
         public void Write<T>(string name, in T value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             var type = typeof(T);
 
@@ -175,7 +175,7 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 type.IsValueType
                     || type == typeof(Type)
                     || type == typeof(string)
@@ -213,14 +213,14 @@ namespace Trecs
         public void BlitWrite<T>(string name, in T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             BlitWriteImpl(name, value, typeof(T));
         }
 
         public unsafe void BlitWriteArrayPtr<T>(string name, T* value, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             PushName(name);
             var elementType = typeof(T);
@@ -236,7 +236,7 @@ namespace Trecs
         public unsafe void BlitWriteArray<T>(string name, T[] value, int count)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             PushName(name);
             var elementType = typeof(T);
@@ -251,7 +251,7 @@ namespace Trecs
 
         public unsafe void BlitWriteRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             EmitLeaf(name, FormatBytesSummary(ptr, numBytes));
         }
 
@@ -260,7 +260,7 @@ namespace Trecs
 
         public void WriteBytes(string name, byte[] buffer, int offset, int count)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             EmitLeaf(name, FormatBytesSummary(buffer, offset, count));
         }
 
@@ -345,7 +345,7 @@ namespace Trecs
             // corrupt the dictionary. The cache is the only shared state
             // in this class; per-instance state (path stack, bit index,
             // output) lives on the writer itself.
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             if (!_structFieldsCache.TryGetValue(type, out var fields))
             {
                 fields = type.GetFields(
@@ -424,7 +424,7 @@ namespace Trecs
 
         void PushName(string name)
         {
-            TrecsDebugAssert.IsNotNull(name);
+            TrecsAssert.IsNotNull(name);
             _pathCheckpoints.Push(_path.Length);
             if (_path.Length > 0)
             {

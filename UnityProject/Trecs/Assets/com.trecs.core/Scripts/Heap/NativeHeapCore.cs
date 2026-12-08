@@ -28,7 +28,7 @@ namespace Trecs.Internal
             public NativeList<int> DenseSlotIndices;
             public NativeList<int> SparseToDense;
 
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             // Addresses currently registered via AllocExternal: a caller that takes ownership of
             // one pointer twice leaves two slots aliasing the same memory.
             public UnsafeHashSet<long> ExternalAddresses;
@@ -47,7 +47,7 @@ namespace Trecs.Internal
                 DensePayloads = new NativeList<NativeHeapEntryPayload>(64, Allocator.Persistent);
                 DenseSlotIndices = new NativeList<int>(64, Allocator.Persistent);
                 SparseToDense = new NativeList<int>(1, Allocator.Persistent);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 ExternalAddresses = new UnsafeHashSet<long>(16, Allocator.Persistent);
 #endif
 
@@ -63,7 +63,7 @@ namespace Trecs.Internal
                 DensePayloads.Dispose();
                 DenseSlotIndices.Dispose();
                 SparseToDense.Dispose();
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 ExternalAddresses.Dispose();
 #endif
             }
@@ -156,7 +156,7 @@ namespace Trecs.Internal
                 ref var payload = ref DensePayloads.ElementAt(SparseToDense[idx]);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckDeallocateAndThrow(slot.Safety);
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     payload.OwnsWholePage == 0
                         || !ExternalAddresses.Contains(
                             Store.Pages[payload.PageId].Address.ToInt64()
@@ -180,19 +180,15 @@ namespace Trecs.Internal
             {
                 NativeHeapResolver.DecodeHandle(handle, out var idxU, out var gen);
                 var idx = (int)idxU;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     idx < SideTableLength,
                     "Free: handle {0} side-table index {1} out of range",
                     handle.Value,
                     idx
                 );
                 var entry = GetEntry(idx);
-                TrecsDebugAssert.That(
-                    entry.InUse == 1,
-                    "Free: handle {0} already freed",
-                    handle.Value
-                );
-                TrecsDebugAssert.That(
+                TrecsAssert.That(entry.InUse == 1, "Free: handle {0} already freed", handle.Value);
+                TrecsAssert.That(
                     entry.Generation == gen,
                     "Free: stale handle {0} (slot gen {1})",
                     handle.Value,
@@ -208,7 +204,7 @@ namespace Trecs.Internal
 #endif
 
                 var denseIdx = SparseToDense[idx];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     denseIdx >= 0 && denseIdx < DensePayloads.Length,
                     "Free: dense index {0} for side-table slot {1} out of range [0, {2})",
                     denseIdx,
@@ -233,7 +229,7 @@ namespace Trecs.Internal
                 SetEntry(idx, entry);
 
                 bool ownsWholePage = payload.OwnsWholePage != 0;
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 // An external page may be registered again once released.
                 if (ownsWholePage)
                 {
@@ -259,7 +255,7 @@ namespace Trecs.Internal
                 }
 
                 var idx = NextFreshSideTableSlot++;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     (uint)idx <= NativeHeapResolver.MaxIndex,
                     "NativeHeap exhausted side-table index space ({0} max)",
                     NativeHeapResolver.MaxIndex
@@ -294,13 +290,13 @@ namespace Trecs.Internal
 
             void AllocateChunk(int chunkIdx)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     chunkIdx < NativeHeapResolver.MaxChunkCount,
                     "AllocateChunk: chunkIdx {0} exceeds max chunk count {1}",
                     chunkIdx,
                     NativeHeapResolver.MaxChunkCount
                 );
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     _chunkDirectory[chunkIdx] == IntPtr.Zero,
                     "AllocateChunk: chunk {0} already allocated",
                     chunkIdx
@@ -313,7 +309,7 @@ namespace Trecs.Internal
                     UnsafeUtility.AlignOf<NativeHeapEntry>(),
                     items: 1
                 );
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     ptr != null,
                     "AllocateChunk: AllocatorManager returned null for chunk {0}",
                     chunkIdx
@@ -333,7 +329,7 @@ namespace Trecs.Internal
 
             public ref NativeHeapEntry GetEntry(int idx)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     idx >= 0 && idx < SideTableLength,
                     "GetEntry: idx {0} out of range (length {1})",
                     idx,

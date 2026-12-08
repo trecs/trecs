@@ -1,4 +1,4 @@
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -25,7 +25,7 @@ namespace Trecs.Tests
 
             // Register test-specific serializers
             _serializerRegistry.RegisterSerializer(new ListSerializer<int>());
-            _serializerRegistry.RegisterSerializer(new IterableDictionarySerializer<int, float>());
+            _serializerRegistry.RegisterSerializer(new IterableDictionarySerializer<int, string>());
 
             _writer = new BinarySerializationWriter(_serializerRegistry);
             _memoryStream = new MemoryStream();
@@ -58,12 +58,10 @@ namespace Trecs.Tests
             _writer.Write("Inventory", items);
 
             // Create a dictionary
-            var stats = new IterableDictionary<int, float>
-            {
-                { 1, 10.5f },
-                { 2, 8.2f },
-                { 3, 12.0f },
-            };
+            var stats = new IterableDictionary<int, string>(3);
+            stats.Add(1, "a");
+            stats.Add(2, "b");
+            stats.Add(3, "c");
             _writer.Write("PlayerStats", stats);
 
             // Finalize the write
@@ -87,11 +85,11 @@ namespace Trecs.Tests
             NUnit.Framework.Assert.That(report, Does.Contain("Type IDs:"));
 
             // Verify specific fields are tracked
-            NUnit.Framework.Assert.That(report, Does.Contain("playerPosition"));
-            NUnit.Framework.Assert.That(report, Does.Contain("playerHealth"));
-            NUnit.Framework.Assert.That(report, Does.Contain("playerName"));
-            NUnit.Framework.Assert.That(report, Does.Contain("inventory"));
-            NUnit.Framework.Assert.That(report, Does.Contain("playerStats"));
+            NUnit.Framework.Assert.That(report, Does.Contain("PlayerPosition"));
+            NUnit.Framework.Assert.That(report, Does.Contain("PlayerHealth"));
+            NUnit.Framework.Assert.That(report, Does.Contain("PlayerName"));
+            NUnit.Framework.Assert.That(report, Does.Contain("Inventory"));
+            NUnit.Framework.Assert.That(report, Does.Contain("PlayerStats"));
         }
 
         [Test]
@@ -139,10 +137,10 @@ namespace Trecs.Tests
             Debug.Log(report);
 
             // Verify delta fields are tracked
-            NUnit.Framework.Assert.That(report, Does.Contain("position"));
+            NUnit.Framework.Assert.That(report, Does.Contain("Position"));
 
             // Zero-byte entries (like unchanged rotation) should be filtered out
-            NUnit.Framework.Assert.That(report, Does.Not.Contain("rotation"));
+            NUnit.Framework.Assert.That(report, Does.Not.Contain("Rotation"));
         }
 
         [Test]
@@ -171,8 +169,8 @@ namespace Trecs.Tests
             Debug.Log(report);
 
             // Zero-byte entries should be filtered out
-            NUnit.Framework.Assert.That(report, Does.Not.Contain("unchangedField"));
-            NUnit.Framework.Assert.That(report, Does.Contain("normalField"));
+            NUnit.Framework.Assert.That(report, Does.Not.Contain("UnchangedField"));
+            NUnit.Framework.Assert.That(report, Does.Contain("NormalField"));
         }
     }
 }

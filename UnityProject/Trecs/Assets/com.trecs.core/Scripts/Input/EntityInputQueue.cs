@@ -69,15 +69,15 @@ namespace Trecs.Internal
         {
             set
             {
-                TrecsDebugAssert.IsNull(_accessor);
-                TrecsDebugAssert.IsNotNull(value);
+                TrecsAssert.IsNull(_accessor);
+                TrecsAssert.IsNotNull(value);
                 _accessor = value;
             }
         }
 
         internal void SetEventsManager(EventsManager eventsManager)
         {
-            TrecsDebugAssert.IsNull(_eventsManager);
+            TrecsAssert.IsNull(_eventsManager);
             _eventsManager = eventsManager;
         }
 
@@ -115,7 +115,7 @@ namespace Trecs.Internal
                 }
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Input not found for frame {0} and entity {1}",
                 frame,
                 entityHandle
@@ -160,7 +160,7 @@ namespace Trecs.Internal
 
             if (!existsOk)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !values.ContainsKey(key),
                     "Input already exists for frame {0} and entity {1}",
                     frame,
@@ -209,7 +209,7 @@ namespace Trecs.Internal
                 foreach (var key in _frameTempRemoveBuffer)
                 {
                     var wasRemoved = info.FrameEntries.TryRemove(key, out var entityHandleSet);
-                    TrecsDebugAssert.That(wasRemoved);
+                    TrecsAssert.That(wasRemoved);
 
                     foreach (var entityHandle in entityHandleSet)
                     {
@@ -259,7 +259,7 @@ namespace Trecs.Internal
             if (info.EntityHandleSetPool.Count > 0)
             {
                 var result = info.EntityHandleSetPool.Pop();
-                TrecsDebugAssert.That(result.IsEmpty);
+                TrecsAssert.That(result.IsEmpty);
                 return result;
             }
 
@@ -274,7 +274,7 @@ namespace Trecs.Internal
             IterableHashSet<EntityHandle> entityHandleSet
         )
         {
-            TrecsDebugAssert.That(entityHandleSet.IsEmpty);
+            TrecsAssert.That(entityHandleSet.IsEmpty);
             info.EntityHandleSetPool.Push(entityHandleSet);
         }
 
@@ -298,7 +298,7 @@ namespace Trecs.Internal
                 foreach (var key in _frameTempRemoveBuffer)
                 {
                     var wasRemoved = info.FrameEntries.TryRemove(key, out var entityHandleSet);
-                    TrecsDebugAssert.That(wasRemoved);
+                    TrecsAssert.That(wasRemoved);
 
                     foreach (var entityHandle in entityHandleSet)
                     {
@@ -331,7 +331,7 @@ namespace Trecs.Internal
                 var info = pair.Value;
                 bytesStart = writer.NumBytesWritten;
                 writer.Write("ComponentType", info.Helper.ComponentType);
-                TrecsDebugAssert.IsNotNull(info.Helper);
+                TrecsAssert.IsNotNull(info.Helper);
                 info.Helper.SerializeValues(writer);
 
                 writer.Write("NumFrameEntries", info.FrameEntries.Count);
@@ -413,7 +413,7 @@ namespace Trecs.Internal
                     info.Helper = CreateHelperForType(componentType);
                 }
                 info.Helper.DeserializeValues(reader);
-                TrecsDebugAssert.IsNotNull(info.Helper);
+                TrecsAssert.IsNotNull(info.Helper);
 
                 var numFrameEntries = reader.Read<int>("NumFrameEntries");
 
@@ -505,14 +505,14 @@ namespace Trecs.Internal
 
         public void AddHistoryLocker(IInputHistoryLocker locker)
         {
-            TrecsDebugAssert.That(!_historyLockers.Contains(locker));
+            TrecsAssert.That(!_historyLockers.Contains(locker));
             _historyLockers.Add(locker);
         }
 
         public void RemoveHistoryLocker(IInputHistoryLocker locker)
         {
             var wasRemoved = _historyLockers.Remove(locker);
-            TrecsDebugAssert.That(wasRemoved);
+            TrecsAssert.That(wasRemoved);
         }
 
         public int GetMaxClearFrame(int currentFixedFrame)
@@ -683,7 +683,7 @@ namespace Trecs.Internal
             public void Remove(FrameEntityHandlePair key)
             {
                 var wasRemoved = Values.Remove(key);
-                TrecsDebugAssert.That(wasRemoved);
+                TrecsAssert.That(wasRemoved);
             }
 
             public void ApplyInputs(

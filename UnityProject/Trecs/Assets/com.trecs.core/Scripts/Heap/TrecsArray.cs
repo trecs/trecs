@@ -40,7 +40,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(length >= 0, "length must be non-negative");
+            TrecsAssert.That(length >= 0, "length must be non-negative");
 
             // length == 0 case: don't allocate at all. default(TrecsArray<T>) already
             // represents the empty array (null handle, Length 0); a zero-length Alloc
@@ -70,7 +70,7 @@ namespace Trecs
         public static unsafe TrecsArray<T> Alloc<T>(in NativeWorldAccessor world, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(length >= 0, "length must be non-negative");
+            TrecsAssert.That(length >= 0, "length must be non-negative");
             if (length == 0)
             {
                 return new TrecsArray<T>(default, 0);
@@ -191,7 +191,7 @@ namespace Trecs
             // Length=0 already prevents accidental data access.
             if (Handle.IsNull)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     Length == 0,
                     "TrecsArray handle is null but Length is {0}; expected 0",
                     Length
@@ -287,7 +287,7 @@ namespace Trecs
         {
             if (Handle.IsNull)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     Length == 0,
                     "TrecsArray handle is null but Length is {0}; expected 0",
                     Length

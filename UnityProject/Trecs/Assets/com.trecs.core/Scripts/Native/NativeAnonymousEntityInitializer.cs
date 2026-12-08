@@ -43,12 +43,15 @@ namespace Trecs
         {
             int typeIdValue = TypeId<T>.Value.Value;
             long key = _groupKeyPrefix | (uint)typeIdValue;
-            if (!_typeIdToCi.TryGetValue(key, out int ci))
+            bool found = _typeIdToCi.TryGetValue(key, out int ci);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            if (!found)
             {
                 throw new TrecsException(
                     "Component type not found in template layout for AddEntity"
                 );
             }
+#endif
             var entry = _layoutEntriesBase[_firstEntryIndex + ci];
             *(T*)(_slotComponentBytes + entry.ByteOffset) = component;
             TemplateComponentMask.SetUnsafe(_setMaskPtr, ci);

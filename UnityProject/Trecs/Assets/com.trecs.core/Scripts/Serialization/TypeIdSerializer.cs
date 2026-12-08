@@ -14,7 +14,7 @@ namespace Trecs
                 objectType = typeof(Type);
             }
 
-            TrecsDebugAssert.That(!objectType.IsGenericTypeDefinition);
+            TrecsAssert.That(!objectType.IsGenericTypeDefinition);
             var span = writer.GetSpan(sizeof(int));
             BinaryPrimitives.WriteInt32LittleEndian(span, TypeId.FromType(objectType).Value);
             writer.Advance(sizeof(int));

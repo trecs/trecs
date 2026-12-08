@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- **Burst work in a system.** `[BurstCompile]` on a static method of a system that Trecs does not call makes it a Burst direct call.
 - **`InterpolatedFixedElapsedTime`.** The point on the fixed timeline that the current frame shows, the time at which `Interpolated<T>` values are blended. For presentation timed from fixed-step events. `InterpolationUtil.CalculatePercentThroughFixedFrame` now reads its offset from the newest fixed state, so it stays exact in long sessions.
 - **Job kicks.** `WorldAccessor.KickJobs()` starts the jobs scheduled so far on the workers at once. `World.SetJobKickInterval(seconds)` sets the main-thread time between the runner's own kicks (0.5 ms by default), and a negative value turns them off.
 - **Lookups scoped by component.** `[FromWorld(MatchByComponents = true)]` on a `NativeComponentLookupRead/Write` reaches every group that holds the component, with no tags and no schedule-time `TagSet`. It resolves groups through the same cached path as a tagged lookup. TRECS085 rejects it on other field kinds and together with `Tag`/`Tags`.
@@ -28,6 +29,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- **No calls from Burst to C# in the scheduler.** Job types record their fields at load, and the world's group facts, column flags and type sets are native. Plans, queries and component columns are made in native code, which C# shares. A scheduling failure of the caller's code throws where it happens, with the details logged first in Burst, where checks compile in. `SystemWorld.ThrowIfFailed` is gone. Generated `AddFields` builds its own query with `plan.Query()`.
+- **Breaking: checks compile in as in Unity Entities.** `TrecsAssert`, the scheduler's checks and the `#if` checks of Trecs compile in only where `ENABLE_UNITY_COLLECTIONS_CHECKS` (the editor) or `UNITY_DOTS_DEBUG` (opt-in for players) is defined, not where `DEBUG` is. A development build runs as lean as a release build. Burst drops the checks when its safety checks are off. `TrecsDebugAssert` is merged into `TrecsAssert`; its `Throws` is gone, use NUnit's `Assert.Catch`. The checks behind `TRECS_INTERNAL_CHECKS` and serialization memory tracking join them, and the define is gone. Checks of external data (snapshots, recordings, blob files) throw in every build.
+- **Breaking: generated jobs read `TRECS_IS_PROFILING`.** The per-worker timing of jobs compiles in with `TRECS_IS_PROFILING`, as the rest of Trecs does, not `SVKJ_IS_PROFILING`.
 - **Breaking: `Rng` is a struct.** `Rng`, `FixedRng` and `VariableRng` return the world's stream by `ref`. A copy draws its own stream, so `var rng = World.Rng` no longer advances the world's: write `ref var rng = ref World.Rng`. The constructor takes a seed; `new Rng()` is the all-zero state, which asserts on a draw.
 - **Breaking: the set views hold a `SystemWorld`.** `SetAccessor`, `SetRead`, `SetWrite` and `SetByIdAccessor` are the same in C# and Burst. `WorldAccessor.Set` makes them from its `SystemWorld`.
 - **System enable state is native.** The channel masks and pause bits are native arrays that `SystemWorld` reads and writes in Burst.

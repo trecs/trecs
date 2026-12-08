@@ -41,7 +41,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _entries.Count;
             }
         }
@@ -49,11 +49,11 @@ namespace Trecs
         internal InputUniquePtr<T> Alloc<T>(int frame, T value)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(frame >= 0);
-            TrecsDebugAssert.IsNotNull(value);
-            TrecsDebugAssert.That(_poolManager.HasPool<T>());
-            TrecsDebugAssert.That(value.GetType() == typeof(T));
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(frame >= 0);
+            TrecsAssert.IsNotNull(value);
+            TrecsAssert.That(_poolManager.HasPool<T>());
+            TrecsAssert.That(value.GetType() == typeof(T));
 
             var id = _nextHandleId++;
             _entries.Add(id, new Entry(value, TypeId<T>.Value, frame));
@@ -73,24 +73,23 @@ namespace Trecs
         internal T ResolveValue<T>(PtrHandle handle)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull);
-            if (!_entries.TryGetValue(handle.Value, out var entry))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to resolve invalid InputUniquePtr handle {0}",
-                    handle.Value
-                );
-            }
-            TrecsDebugAssert.That(entry.TypeId == TypeId<T>.Value);
-            TrecsDebugAssert.IsNotNull(entry.Value);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull);
+            bool found = _entries.TryGetValue(handle.Value, out var entry);
+            TrecsAssert.That(
+                found,
+                "Attempted to resolve invalid InputUniquePtr handle {0}",
+                handle.Value
+            );
+            TrecsAssert.That(entry.TypeId == TypeId<T>.Value);
+            TrecsAssert.IsNotNull(entry.Value);
             return (T)entry.Value;
         }
 
         internal bool TryResolveValue<T>(PtrHandle handle, out T value)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             if (handle.IsNull)
             {
                 value = null;
@@ -98,7 +97,7 @@ namespace Trecs
             }
             if (_entries.TryGetValue(handle.Value, out var entry))
             {
-                TrecsDebugAssert.That(entry.TypeId == TypeId<T>.Value);
+                TrecsAssert.That(entry.TypeId == TypeId<T>.Value);
                 value = (T)entry.Value;
                 return true;
             }
@@ -108,7 +107,7 @@ namespace Trecs
 
         internal bool ContainsEntry(PtrHandle handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return !handle.IsNull && _entries.ContainsKey(handle.Value);
         }
 
@@ -117,7 +116,7 @@ namespace Trecs
             if (!_handlesByFrame.TryGetValue(frame, out var list))
             {
                 list = _listPool.Count > 0 ? _listPool.Pop() : new List<uint>();
-                TrecsDebugAssert.That(list.Count == 0);
+                TrecsAssert.That(list.Count == 0);
                 _handlesByFrame.Add(frame, list);
             }
             list.Add(id);
@@ -125,8 +124,8 @@ namespace Trecs
 
         internal void ClearAtOrAfterFrame(int frame)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
             foreach (var (f, _) in _handlesByFrame)
             {
                 if (f >= frame)
@@ -143,8 +142,8 @@ namespace Trecs
 
         internal void ClearAtOrBeforeFrame(int frame)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
             foreach (var (f, _) in _handlesByFrame)
             {
                 if (f <= frame)
@@ -161,7 +160,7 @@ namespace Trecs
 
         internal void ClearAll()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             foreach (var (_, list) in _handlesByFrame)
             {
                 for (int i = 0; i < list.Count; i++)
@@ -172,11 +171,7 @@ namespace Trecs
                 _listPool.Push(list);
             }
             _handlesByFrame.Clear();
-            TrecsDebugAssert.IsEqual(
-                _entries.Count,
-                0,
-                "InputUniqueHeap entry leak after ClearAll"
-            );
+            TrecsAssert.IsEqual(_entries.Count, 0, "InputUniqueHeap entry leak after ClearAll");
         }
 
         void ReleaseFrame(int frame)
@@ -193,7 +188,7 @@ namespace Trecs
         void DisposeEntryById(uint id)
         {
             var entry = _entries.RemoveAndGet(id);
-            TrecsDebugAssert.IsNotNull(entry.Value);
+            TrecsAssert.IsNotNull(entry.Value);
             _poolManager.Despawn(entry.Value.GetType(), entry.Value);
         }
 
@@ -206,7 +201,7 @@ namespace Trecs
         /// </summary>
         internal void Serialize(ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             writer.Write<uint>("IdCounter", _nextHandleId);
             writer.Write<int>("NumEntries", _entries.Count);
@@ -215,14 +210,14 @@ namespace Trecs
                 writer.Write<uint>("Id", id);
                 writer.Write<int>("Frame", entry.Frame);
                 writer.Write<int>("TypeId", entry.TypeId.Value);
-                TrecsDebugAssert.IsNotNull(entry.Value);
+                TrecsAssert.IsNotNull(entry.Value);
                 writer.WriteObject("Value", entry.Value);
             }
         }
 
         internal void Deserialize(ISerializationReader reader)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             // Defensive: callers contract is ClearAll() before Deserialize.
             ClearAll();
 
@@ -236,7 +231,7 @@ namespace Trecs
                 var typeId = new TypeId(reader.Read<int>("TypeId"));
                 object obj = null;
                 reader.ReadObject("Value", ref obj);
-                TrecsDebugAssert.That(TypeId.FromType(obj.GetType()) == typeId);
+                TrecsAssert.That(TypeId.FromType(obj.GetType()) == typeId);
 
                 _entries.Add(id, new Entry(obj, typeId, frame));
                 TrackHandle(frame, id);
@@ -246,7 +241,7 @@ namespace Trecs
 
         internal void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll();
             _isDisposed = true;
         }

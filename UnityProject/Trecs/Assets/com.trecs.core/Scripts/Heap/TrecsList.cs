@@ -73,13 +73,13 @@ namespace Trecs.Internal
         internal static void InsertNoResize(TrecsListHeader* header, int index, in T value)
         {
             var count = header->Count;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index <= (uint)count,
                 "TrecsList.Insert index {0} out of range (Count={1})",
                 index,
                 count
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 count < header->Capacity,
                 "TrecsList.InsertNoResize: list is full (capacity {0})",
                 header->Capacity
@@ -198,7 +198,7 @@ namespace Trecs
         static int GetBlockSize<T>(int capacity)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(capacity >= 0, "initialCapacity must be non-negative");
+            TrecsAssert.That(capacity >= 0, "initialCapacity must be non-negative");
             TrecsAssert.That(
                 TrecsListLayout<T>.Alignment <= DetachedBlock.MaxAlignment,
                 "TrecsList element alignment {0} exceeds {1}",
@@ -261,7 +261,7 @@ namespace Trecs
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
-            TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
             var header = (TrecsListHeader*)ResolveSlot(in heap.Resolver, out _).Address.ToPointer();
             if (minCapacity > header->Capacity)
             {

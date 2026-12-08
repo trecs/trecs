@@ -24,7 +24,7 @@ namespace Trecs.Serialization
             }
             else
             {
-                TrecsDebugAssert.That(dict.IsEmpty);
+                TrecsAssert.That(dict.IsEmpty);
 
                 dict.Clear();
                 dict.EnsureCapacity(numItems);

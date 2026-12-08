@@ -79,6 +79,7 @@ namespace Trecs.Internal
         readonly AllocatorManager.AllocatorHandle _allocator;
 
         public ComponentTable Table;
+        public GroupFacts Facts;
         public JobTracker Tracker;
 
         // Of the entities. The world's.
@@ -101,6 +102,9 @@ namespace Trecs.Internal
 
         public UnsafeList<JobLookup> Lookups;
 
+        // (resource << 32 | tag set id): a lookup of the plans.
+        public UnsafeHashMap<long, int> LookupIndices;
+
         // Of all plans, queries and lookups. Each of them has a range.
         public UnsafeList<JobField> Fields;
         public UnsafeList<JobPlanGroup> Groups;
@@ -118,25 +122,18 @@ namespace Trecs.Internal
         // The world's sets.
         public NativeHashMap<SetId, EntitySetStorage> Sets;
 
+        /// <summary>GCHandle of the RuntimeJobScheduler, for C# code that has only this.</summary>
+        public IntPtr Scheduler;
+
         /// <summary>The input heap's table, for reads of input pointers on the main thread in Burst.</summary>
         public InputNativeUniqueResolver InputResolver;
 
-        public readonly NativeSchedulerCalls Calls;
-
-        // A failure that C# did not throw yet. A byte, as in JobTracker.
-        byte _hasFailed;
-
         /// <param name="worldInfo">Null: no component belongs to a column.</param>
-        public JobSchedulerData(
-            WorldInfo worldInfo,
-            NativeSchedulerCalls calls,
-            AllocatorManager.AllocatorHandle allocator
-        )
+        public JobSchedulerData(WorldInfo worldInfo, AllocatorManager.AllocatorHandle allocator)
         {
             _allocator = allocator;
-            Calls = calls;
-            _hasFailed = 0;
             Table = worldInfo == null ? default : new ComponentTable(worldInfo, allocator);
+            Facts = worldInfo == null ? default : new GroupFacts(worldInfo, allocator);
             HandleMap = default;
             HandleIdsByGroup = default;
             FixedRng = default;
@@ -144,6 +141,7 @@ namespace Trecs.Internal
             EnableBits = default;
             Sets = default;
             InputResolver = default;
+            Scheduler = default;
             Worlds = new(64, allocator);
             Tracker = new JobTracker(Table, allocator);
             Plans = new(256, allocator);
@@ -152,6 +150,7 @@ namespace Trecs.Internal
             QueryIndices = new(64, allocator);
             AccessColumns = new(64, allocator);
             Lookups = new(128, allocator);
+            LookupIndices = new(128, allocator);
             Fields = new(1024, allocator);
             Groups = new(256, allocator);
             ColumnIndices = new(1024, allocator);
@@ -171,6 +170,7 @@ namespace Trecs.Internal
             QueryIndices.Dispose();
             AccessColumns.Dispose();
             Lookups.Dispose();
+            LookupIndices.Dispose();
             Fields.Dispose();
             Groups.Dispose();
             ColumnIndices.Dispose();
@@ -180,87 +180,45 @@ namespace Trecs.Internal
             if (Table.IsCreated)
             {
                 Table.Dispose();
+                Facts.Dispose();
             }
         }
 
-        public bool HasFailed
+        public JobPlan GetPlan(in JobScheduleRequest request)
         {
-            readonly get => _hasFailed != 0;
-            set => _hasFailed = (byte)(value ? 1 : 0);
-        }
-
-        /// <returns>False: it failed.</returns>
-        public bool TryGetPlan(in JobScheduleRequest request, out JobPlan plan)
-        {
-            plan = default;
             var key = new JobPlanKey
             {
                 World = request.World,
                 JobType = request.JobType,
-                Query = OwnQuery,
+                Query = request.HasQuery ? GetQuery(request.World, request.Query) : OwnQuery,
                 Tags = request.Tags,
             };
-            if (request.HasQuery && !TryGetQuery(request.World, request.Query, out key.Query))
-            {
-                return false;
-            }
-
-            if (!TryGetPlan(key, out int index))
-            {
-                return false;
-            }
-
-            plan = Plans[index];
-            return true;
+            return Plans[GetPlan(key)];
         }
 
-        /// <returns>False: it failed.</returns>
-        public bool TryGetPlan(in JobPlanKey key, out int index)
+        /// <returns>Its index among the plans.</returns>
+        public int GetPlan(in JobPlanKey key)
         {
-            if (!PlanIndices.TryGetValue(key, out index))
+            if (!PlanIndices.TryGetValue(key, out int index))
             {
-                index = Calls.MakePlan(key);
-                if (index < 0)
-                {
-                    return false;
-                }
-
+                index = JobPlanner.MakePlan(ref this, key);
                 PlanIndices.Add(key, index);
             }
 
-            return true;
+            return index;
         }
 
-        /// <returns>False: it failed.</returns>
-        public bool TryGetQuery(int world, in QueryTerms terms, out int query)
+        /// <returns>Its index among the queries.</returns>
+        public int GetQuery(int world, in QueryTerms terms)
         {
             var key = new QueryKey { World = world, Terms = terms };
-            if (!QueryIndices.TryGetValue(key, out query))
+            if (!QueryIndices.TryGetValue(key, out int query))
             {
-                query = Calls.MakeQuery(key);
-                if (query < 0)
-                {
-                    return false;
-                }
-
+                query = JobPlanner.MakeQuery(ref this, world, terms);
                 QueryIndices.Add(key, query);
             }
 
-            return true;
-        }
-
-        public int AddQuery(ReadOnlyList<GroupIndex> groups)
-        {
-            var range = new RangeInt(Groups.Length, groups.Count);
-            foreach (var group in groups)
-            {
-                Groups.Add(
-                    new JobPlanGroup { Group = group, CountColumn = Table.FindFirst(group) }
-                );
-            }
-
-            Queries.Add(range);
-            return Queries.Length - 1;
+            return query;
         }
 
         public readonly int CountEntities(int query)
@@ -277,7 +235,7 @@ namespace Trecs.Internal
         }
 
         /// <param name="group">Null: the global entity's group.</param>
-        /// <returns>The column of a component in a group. NoColumn: it failed.</returns>
+        /// <returns>The column of a component in a group. NoColumn: the group lacks the component.</returns>
         public int GetAccessColumn(int world, GroupIndex group, TypeId component, bool isWrite)
         {
             var key = new ColumnKey
@@ -289,16 +247,48 @@ namespace Trecs.Internal
             };
             if (!AccessColumns.TryGetValue(key, out int column))
             {
-                column = Calls.FindColumn(key);
+                column = JobPlanner.FindColumn(ref this, world, group, component, isWrite);
                 AccessColumns.Add(key, column);
             }
 
             return column;
         }
 
-        public readonly void Fail(JobPlanError error, in JobPlan plan) => Calls.Fail(error, plan);
-
         public int AddLookup(int resource, ReadOnlyList<GroupIndex> groups)
+        {
+            int lookup = BeginLookup();
+            foreach (var group in groups)
+            {
+                AddLookupGroup(lookup, resource, group);
+            }
+
+            return lookup;
+        }
+
+        /// <summary>The lookup of a component over the groups with the tags, shared by the plans.</summary>
+        /// <param name="resource">-1: no template of the world has the component.</param>
+        public int GetLookup(int resource, TagSet tags)
+        {
+            long key = (long)resource << 32 | (uint)tags.Id;
+            if (!LookupIndices.TryGetValue(key, out int lookup))
+            {
+                lookup = BeginLookup();
+                for (int g = 0; g < Facts.Count; g++)
+                {
+                    var group = GroupIndex.FromIndex(g);
+                    if (Facts.HasTags(group, tags))
+                    {
+                        AddLookupGroup(lookup, resource, group);
+                    }
+                }
+
+                LookupIndices.Add(key, lookup);
+            }
+
+            return lookup;
+        }
+
+        int BeginLookup()
         {
             var lookup = new JobLookup
             {
@@ -306,19 +296,21 @@ namespace Trecs.Internal
                 ColumnByGroup = new(Table.GroupCount, _allocator),
             };
             lookup.ColumnByGroup.AddReplicate(ComponentTable.NoColumn, Table.GroupCount);
-            foreach (var group in groups)
-            {
-                int column = Table.Find(resource, group);
-                if (column != ComponentTable.NoColumn)
-                {
-                    ColumnIndices.Add(column);
-                    lookup.Columns.length++;
-                    lookup.ColumnByGroup[group.Index] = column;
-                }
-            }
-
             Lookups.Add(lookup);
             return Lookups.Length - 1;
+        }
+
+        // The last lookup only: its columns end the column indices.
+        void AddLookupGroup(int lookup, int resource, GroupIndex group)
+        {
+            int column = Table.Find(resource, group);
+            if (column != ComponentTable.NoColumn)
+            {
+                ref var added = ref Lookups.ElementAt(lookup);
+                ColumnIndices.Add(column);
+                added.Columns.length++;
+                added.ColumnByGroup[group.Index] = column;
+            }
         }
 
         public ComponentLookup GetLookup(int lookup) =>

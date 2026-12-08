@@ -55,7 +55,7 @@ namespace Trecs.Internal
             bool includeTypeChecks
         )
         {
-            TrecsDebugAssert.That(dest.Length >= HeaderSize);
+            TrecsAssert.That(dest.Length >= HeaderSize);
             FormatHeader(dest, version, flags, includeTypeChecks);
         }
 
@@ -113,7 +113,7 @@ namespace Trecs.Internal
         )
         {
             // Magic + format-version checks throw SerializationException, not
-            // TrecsDebugAssert, because they need to fire in release builds.
+            // TrecsAssert, because they need to fire in release builds.
             var magic0 = header[0];
             var magic1 = header[1];
             if (magic0 != MagicByte0 || magic1 != MagicByte1)

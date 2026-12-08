@@ -13,7 +13,7 @@ namespace Trecs
         readonly GroupIndex _group;
         readonly IterableDictionary<TypeId, IComponentArray> _groupDictionary;
         readonly int _indexInTransientBuffer;
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
         readonly EntityInitializationTracker _tracker;
         readonly int _trackingId;
 #endif
@@ -31,7 +31,7 @@ namespace Trecs
             IterableDictionary<TypeId, IComponentArray> groupDictionary,
             in EntityHandle id,
             int indexInTransientBuffer
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             ,
             EntityInitializationTracker tracker,
             int trackingId
@@ -43,7 +43,7 @@ namespace Trecs
             _indexInTransientBuffer = indexInTransientBuffer;
             this.Handle = id;
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _tracker = tracker;
             _trackingId = trackingId;
 #endif
@@ -54,7 +54,7 @@ namespace Trecs
         /// </summary>
         public EntityInitializer AssertComplete()
         {
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _tracker?.ValidateEntry(_trackingId);
 #endif
 
@@ -68,14 +68,17 @@ namespace Trecs
         public EntityInitializer Set<T>(in T component)
             where T : unmanaged, IEntityComponent
         {
-            if (!_groupDictionary.TryGetValue(TypeId<T>.Value, out var typeSafeDictionary))
+            bool found = _groupDictionary.TryGetValue(TypeId<T>.Value, out var typeSafeDictionary);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            if (!found)
             {
                 throw new TrecsException(
                     $"Expected to find component type '{typeof(T).GetPrettyName()}' associated with entity initializer but none was found, while adding to group {_group}"
                 );
             }
+#endif
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _tracker?.MarkComponentSet(_trackingId, TypeId<T>.Value, _group);
 #endif
 
@@ -91,14 +94,17 @@ namespace Trecs
         /// </summary>
         internal unsafe EntityInitializer SetRawImpl(TypeId componentId, void* valuePtr)
         {
-            if (!_groupDictionary.TryGetValue(componentId, out var componentArray))
+            bool found = _groupDictionary.TryGetValue(componentId, out var componentArray);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            if (!found)
             {
                 throw new TrecsException(
                     $"Expected to find component with ID '{componentId.Value}' associated with entity initializer but none was found, while adding to group {_group}"
                 );
             }
+#endif
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _tracker?.MarkComponentSet(_trackingId, componentId, _group);
 #endif
 

@@ -23,7 +23,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return (_byteIndex * 8 + _bitPosition) < _totalBits;
             }
         }
@@ -32,7 +32,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _totalBits;
             }
         }
@@ -52,7 +52,7 @@ namespace Trecs.Internal
 
         public void Reset(ReadOnlySpan<byte> data, ref int offset)
         {
-            TrecsDebugAssert.That(!_hasStarted);
+            TrecsAssert.That(!_hasStarted);
             _hasStarted = true;
 
             _totalBits = 0;
@@ -76,7 +76,7 @@ namespace Trecs.Internal
 
         public void Complete()
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             _hasStarted = false;
         }
 
@@ -90,7 +90,7 @@ namespace Trecs.Internal
 
         public bool ReadBit()
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             if (_byteIndex >= _bytes.Length || (_byteIndex * 8 + _bitPosition) >= _totalBits)
             {

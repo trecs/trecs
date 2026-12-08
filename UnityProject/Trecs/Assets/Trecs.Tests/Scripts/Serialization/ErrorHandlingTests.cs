@@ -33,7 +33,7 @@ namespace Trecs.Tests
             var flags = 0L;
 
             // Act & Assert
-            TrecsDebugAssert.Throws<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<TrecsException>(() =>
             {
                 _cacheHelper.ClearMemoryStream();
                 _cacheHelper.WriteAll(
@@ -64,7 +64,7 @@ namespace Trecs.Tests
             var result = _cacheHelper.ReadAllObject() as string;
 
             // Assert - Verify null string is preserved
-            TrecsDebugAssert.That(result == null);
+            TrecsAssert.That(result == null);
         }
 
         [Test]
@@ -86,11 +86,11 @@ namespace Trecs.Tests
             var result = _cacheHelper.ReadAll<List<string>>();
 
             // Assert - Verify null elements are preserved
-            TrecsDebugAssert.That(result != null);
-            TrecsDebugAssert.That(result.Count == 3);
-            TrecsDebugAssert.That(result[0] == "hello");
-            TrecsDebugAssert.That(result[1] == null);
-            TrecsDebugAssert.That(result[2] == "world");
+            TrecsAssert.That(result != null);
+            TrecsAssert.That(result.Count == 3);
+            TrecsAssert.That(result[0] == "hello");
+            TrecsAssert.That(result[1] == null);
+            TrecsAssert.That(result[2] == "world");
         }
 
         [Test]
@@ -112,10 +112,10 @@ namespace Trecs.Tests
             var result = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(result);
-            TrecsDebugAssert.That(result.Count == 5);
+            TrecsAssert.IsNotNull(result);
+            TrecsAssert.That(result.Count == 5);
             // Capacity should be at least the number of elements
-            TrecsDebugAssert.That(result.Capacity >= 5);
+            TrecsAssert.That(result.Capacity >= 5);
         }
 
         [Test]
@@ -134,7 +134,7 @@ namespace Trecs.Tests
 
             // This should work fine since int is compatible
             var result = _cacheHelper.ReadAll<int>();
-            TrecsDebugAssert.That(result == validData);
+            TrecsAssert.That(result == validData);
         }
 
         [Test]
@@ -155,10 +155,10 @@ namespace Trecs.Tests
             var result = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(result);
-            TrecsDebugAssert.That(result.Count == 10000);
-            TrecsDebugAssert.That(result[0] == 0);
-            TrecsDebugAssert.That(result[9999] == 9999);
+            TrecsAssert.IsNotNull(result);
+            TrecsAssert.That(result.Count == 10000);
+            TrecsAssert.That(result[0] == 0);
+            TrecsAssert.That(result[9999] == 9999);
         }
 
         [Test]
@@ -184,9 +184,9 @@ namespace Trecs.Tests
             var result = _cacheHelper.ReadAll<int>();
 
             // Assert
-            TrecsDebugAssert.That(position1 > 0);
-            TrecsDebugAssert.That(position2 > 0);
-            TrecsDebugAssert.That(result == data2);
+            TrecsAssert.That(position1 > 0);
+            TrecsAssert.That(position2 > 0);
+            TrecsAssert.That(result == data2);
         }
 
         [Test]
@@ -219,21 +219,21 @@ namespace Trecs.Tests
                 // Assert
                 if (float.IsNaN(original.x))
                 {
-                    TrecsDebugAssert.That(float.IsNaN(result.x));
-                    TrecsDebugAssert.That(float.IsNaN(result.y));
-                    TrecsDebugAssert.That(float.IsNaN(result.z));
+                    TrecsAssert.That(float.IsNaN(result.x));
+                    TrecsAssert.That(float.IsNaN(result.y));
+                    TrecsAssert.That(float.IsNaN(result.z));
                 }
                 else
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         result.x == original.x,
                         $"X component mismatch for {original}"
                     );
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         result.y == original.y,
                         $"Y component mismatch for {original}"
                     );
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         result.z == original.z,
                         $"Z component mismatch for {original}"
                     );
@@ -262,7 +262,7 @@ namespace Trecs.Tests
                 var result = _cacheHelper.ReadAll<bool>();
 
                 // Assert
-                TrecsDebugAssert.That(result == original);
+                TrecsAssert.That(result == original);
             }
         }
 
@@ -272,7 +272,7 @@ namespace Trecs.Tests
             var unregistered = new UnregisteredTestClass { Value = 42 };
             var flags = 0L;
 
-            TrecsDebugAssert.Throws<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<TrecsException>(() =>
             {
                 _cacheHelper.ClearMemoryStream();
                 _cacheHelper.WriteAll(
@@ -289,7 +289,7 @@ namespace Trecs.Tests
             _cacheHelper.ResetMemoryPosition();
             var result = _cacheHelper.ReadAll<int>();
 
-            TrecsDebugAssert.That(result == 123);
+            TrecsAssert.That(result == 123);
         }
 
         [Test]
@@ -312,7 +312,7 @@ namespace Trecs.Tests
             _cacheHelper.ResetMemoryPosition();
             var result = _cacheHelper.ReadAll<int>();
 
-            TrecsDebugAssert.That(result == 456);
+            TrecsAssert.That(result == 456);
         }
 
         // Test class for unregistered type testing

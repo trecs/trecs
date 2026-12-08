@@ -950,7 +950,7 @@ namespace Trecs.Tests
 
         #region Modification-During-Iteration Detection
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         [Test]
         public void Keys_AddDuringIteration_ThrowsOnNextMoveNext()
         {

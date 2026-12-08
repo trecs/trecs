@@ -52,10 +52,11 @@ namespace Trecs.Internal
         internal InputNativeSharedHeapEntry ResolveEntry<T>(BlobId blobId)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!blobId.IsNull, "Attempted to resolve null blob address");
+            TrecsAssert.That(!blobId.IsNull, "Attempted to resolve null blob address");
 
+            bool found = _entries.TryGetValue(blobId, out var entry);
             TrecsAssert.That(
-                _entries.TryGetValue(blobId, out var entry),
+                found,
                 "InputNativeSharedPtrResolver could not resolve blob {0} for type hash {1}.",
                 blobId.Value,
                 TypeId<T>.Value.Value

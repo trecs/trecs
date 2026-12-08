@@ -18,7 +18,7 @@ namespace Trecs.Internal
             // wire format is little-endian-on-disk by virtue of every supported
             // Unity target being LE. If Unity ever ships a BE target, payloads
             // saved on one would not load on the other — fail fast at startup.
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 BitConverter.IsLittleEndian,
                 "Trecs serialization assumes a little-endian platform"
             );
@@ -31,7 +31,7 @@ namespace Trecs.Internal
             ref int offset
         )
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             if (offset + numBytes > data.Length)
             {
@@ -50,7 +50,7 @@ namespace Trecs.Internal
         public static unsafe void Read<T>(ref T value, ReadOnlySpan<byte> data, ref int offset)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             fixed (void* valuePtr = &value)
             {
@@ -66,9 +66,9 @@ namespace Trecs.Internal
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
-            TrecsDebugAssert.That(value.Length >= count);
+            TrecsAssert.That(value.Length >= count);
 
             fixed (void* valuePtr = value)
             {
@@ -84,7 +84,7 @@ namespace Trecs.Internal
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             ReadRaw(valuePtr, sizeof(T) * length, data, ref offset);
         }
@@ -96,7 +96,7 @@ namespace Trecs.Internal
         public static unsafe void Write<T>(in T value, ByteBufferWriter bufferWriter)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             fixed (void* valuePtr = &value)
             {
@@ -110,7 +110,7 @@ namespace Trecs.Internal
             ByteBufferWriter bufferWriter
         )
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             var span = bufferWriter.GetSpan(numBytes);
             fixed (byte* destPtr = span)
             {
@@ -122,8 +122,8 @@ namespace Trecs.Internal
         public static unsafe void WriteArray<T>(T[] value, int count, ByteBufferWriter bufferWriter)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(value.Length >= count);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(value.Length >= count);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             fixed (void* valuePtr = value)
             {
@@ -138,7 +138,7 @@ namespace Trecs.Internal
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             WriteRaw(valuePtr, sizeof(T) * length, bufferWriter);
         }

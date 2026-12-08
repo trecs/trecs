@@ -21,7 +21,7 @@ namespace Trecs.Internal
 
         public void WriteBit(bool value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             if (value)
             {
@@ -46,7 +46,7 @@ namespace Trecs.Internal
 
         public void Complete(Stream stream)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             _hasStarted = false;
 
             if (_bitPosition > 0)
@@ -67,7 +67,7 @@ namespace Trecs.Internal
 
         public void CompleteTo(Span<byte> dest, ref int offset)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             _hasStarted = false;
 
             if (_bitPosition > 0)
@@ -88,7 +88,7 @@ namespace Trecs.Internal
 
         public void Reset()
         {
-            TrecsDebugAssert.That(!_hasStarted);
+            TrecsAssert.That(!_hasStarted);
             _hasStarted = true;
 
             _bytes.Clear();

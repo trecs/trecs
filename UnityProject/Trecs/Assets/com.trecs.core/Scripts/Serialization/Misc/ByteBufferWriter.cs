@@ -33,7 +33,7 @@ namespace Trecs.Internal
 
         public void Advance(int count)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 count >= 0 && _count + count <= _buffer.Length,
                 "ByteBufferWriter.Advance: {0} bytes past the requested span",
                 count

@@ -27,14 +27,17 @@ namespace Trecs.Serialization
         public void Deserialize(ref UnsafeList<T> value, ISerializationReader reader)
         {
             var length = reader.Read<int>("Count");
-            TrecsDebugAssert.That(length >= 0);
+            if (length < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             if (!value.IsCreated)
             {
                 value = new UnsafeList<T>(length, _allocator);
             }
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             value.Resize(length, NativeArrayOptions.ClearMemory);
 #else
             value.Resize(length, NativeArrayOptions.UninitializedMemory);
@@ -48,7 +51,7 @@ namespace Trecs.Serialization
 
         public void Serialize(in UnsafeList<T> value, ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(value.IsCreated);
+            TrecsAssert.That(value.IsCreated);
 
             writer.Write("Count", value.Length);
 
@@ -60,7 +63,7 @@ namespace Trecs.Serialization
 
         public void DeserializeObject(ref object value, ISerializationReader reader)
         {
-            TrecsDebugAssert.IsNotNull(value, "UnsafeList should always be deserialized in-place");
+            TrecsAssert.IsNotNull(value, "UnsafeList should always be deserialized in-place");
             var typedValue = (UnsafeList<T>)value;
             Deserialize(ref typedValue, reader);
             value = typedValue;

@@ -14,8 +14,7 @@ namespace Trecs.Tests
     /// Input because all input-side allocations must be frame-scoped to match
     /// the input replay lifetime.
     ///
-    /// The assertion is <c>[Conditional("DEBUG")]</c>; Unity EditMode tests run
-    /// in DEBUG so the gate fires here.
+    /// The check is a TrecsAssert; the editor defines ENABLE_UNITY_COLLECTIONS_CHECKS, so it fires here.
     /// </summary>
     [TestFixture]
     public class HeapRoleGatingTests

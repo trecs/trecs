@@ -135,7 +135,7 @@ namespace Trecs.Internal
                     return;
                 }
             }
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 false,
                 "RemoveEntryByEntityIndex: entity not found in inner move list"
             );
@@ -343,15 +343,15 @@ namespace Trecs.Internal
             for (int i = 0; i < removeList.Count; i++)
             {
                 var idx = removeList[i];
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var maxHops = swapBackMapping.Count;
                 var hops = 0;
 #endif
                 while (swapBackMapping.TryGetValue(idx, out var newIndex))
                 {
                     idx = newIndex;
-#if TRECS_INTERNAL_CHECKS && DEBUG
-                    TrecsDebugAssert.That(++hops <= maxHops, "Cycle detected in swap-back mapping");
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                    TrecsAssert.That(++hops <= maxHops, "Cycle detected in swap-back mapping");
 #endif
                 }
                 removeList[i] = idx;

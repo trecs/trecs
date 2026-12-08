@@ -225,8 +225,9 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public NativeHeapEntry ResolveEntry(PtrHandle handle)
         {
+            bool found = TryResolveEntry(handle, out var entry);
             TrecsAssert.That(
-                TryResolveEntry(handle, out var entry),
+                found,
                 "Could not resolve PtrHandle {0} through chunk store "
                     + "(null, out of range, freed, or stale generation)",
                 handle.Value
@@ -298,8 +299,9 @@ namespace Trecs.Internal
             out NativeHeapEntry* slotPtr
         )
         {
+            bool found = TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr);
             TrecsAssert.That(
-                TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr),
+                found,
                 "Could not resolve PtrHandle {0} through chunk store "
                     + "(null, out of range, freed, or stale generation)",
                 handle.Value
@@ -354,12 +356,12 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint EncodeHandleValue(uint generation, uint index)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 index >= 1 && index <= MaxIndex,
                 "Side-table index {0} out of range",
                 index
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 generation >= 1 && generation <= 0xFF,
                 "Generation {0} out of range",
                 generation
@@ -476,7 +478,7 @@ namespace Trecs.Internal
         {
             var needed = PrefixBytes + ((size + 15) & ~15);
             var threadIndex = JobsUtility.ThreadIndex;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 threadIndex < log->ArenaCount,
                 "DetachedBlock: thread index {0} past arena count {1}",
                 threadIndex,
@@ -533,7 +535,7 @@ namespace Trecs.Internal
                 return log->Heap.Reallocate(handle, newSize, alignment, copyBytes);
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 copyBytes >= 0 && copyBytes <= newSize,
                 "DetachedBlock.Reallocate: copyBytes {0} outside [0, {1}]",
                 copyBytes,

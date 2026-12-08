@@ -43,13 +43,15 @@ namespace Trecs.Serialization
             ISerializationReader reader
         )
         {
-            TrecsDebugAssert.That(
-                requiredCount == values.Length,
-                "SkipComponentSerializer<{0}>: snapshot has {1} entries for this group but the live world has {2}. The component is excluded from the stream, so its entries must already line up with the rest of the group when the snapshot is restored.",
-                typeof(T).Name,
-                requiredCount,
-                values.Length
-            );
+            if (requiredCount != values.Length)
+            {
+                throw TrecsAssert.CreateException(
+                    "SkipComponentSerializer<{0}>: snapshot has {1} entries for this group but the live world has {2}. The component is excluded from the stream, so its entries must already line up with the rest of the group when the snapshot is restored.",
+                    typeof(T).Name,
+                    requiredCount,
+                    values.Length
+                );
+            }
         }
     }
 }

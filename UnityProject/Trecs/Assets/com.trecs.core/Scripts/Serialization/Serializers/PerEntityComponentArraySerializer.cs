@@ -40,7 +40,7 @@ namespace Trecs.Serialization
 
         public PerEntityComponentArraySerializer(ISerializer<T> elementSerializer)
         {
-            TrecsDebugAssert.IsNotNull(elementSerializer);
+            TrecsAssert.IsNotNull(elementSerializer);
             _elementSerializer = elementSerializer;
         }
 

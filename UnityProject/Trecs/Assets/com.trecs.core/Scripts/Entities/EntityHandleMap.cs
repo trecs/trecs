@@ -20,10 +20,6 @@ namespace Trecs
         [NativeDisableContainerSafetyRestriction]
         internal NativeList<EntityHandleMapElement> _entityHandleMap;
 
-        bool _configurationFrozen;
-
-        internal bool ConfigurationFrozen => _configurationFrozen;
-
         // Reverse map: per-group list of forward-map unique IDs (1-based),
         // indexed by GroupIndex.Index. Allocated once at world init with length
         // equal to the number of groups.
@@ -77,7 +73,7 @@ namespace Trecs
                 int version = element.Version;
                 _nextFree.Value = newFreeIndex;
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 _entityHandleMap[tempFreeIndex] = new EntityHandleMapElement(
                     new EntityIndex(0, default),
                     version
@@ -122,7 +118,7 @@ namespace Trecs
             }
             _nextFree.Value = newFreeIndex;
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (tempFreeIndex < _entityHandleMap.Length)
             {
                 _entityHandleMap[tempFreeIndex] = new EntityHandleMapElement(
@@ -144,7 +140,7 @@ namespace Trecs
 
             if (reference.index >= _entityHandleMap.Length)
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 for (var i = _entityHandleMap.Length; i <= reference.index; i++)
                 {
                     _entityHandleMap.Add(new EntityHandleMapElement(default, 0));
@@ -154,7 +150,7 @@ namespace Trecs
 #endif
             }
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             ref var entityHandleMapElement = ref _entityHandleMap.ElementAt(reference.index);
             if (
                 entityHandleMapElement.Version != reference.Version
@@ -223,11 +219,7 @@ namespace Trecs
                 entityIndex.GroupIndex.Index
             );
             var id = groupList[entityIndex.Index];
-            TrecsDebugAssert.That(
-                id != 0,
-                "RemoveEntityHandle: null handle at index {0}",
-                entityIndex
-            );
+            TrecsAssert.That(id != 0, "RemoveEntityHandle: null handle at index {0}", entityIndex);
             groupList[entityIndex.Index] = 0;
 
             // Invalidate by bumping version and linking the slot into the free list.
@@ -388,9 +380,9 @@ namespace Trecs
             }
         }
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         /// <summary>
-        /// Verify that every non-null handle in a group's list has a matching
+        /// Verify that every handle in a group's list has a matching
         /// _entityHandleMap entry pointing back to that group and position.
         /// </summary>
         internal void ValidateGroupConsistency(GroupIndex group, int entityCount)
@@ -399,40 +391,19 @@ namespace Trecs
             if (!groupList.IsCreated)
                 return;
 
-            for (int i = 0; i < entityCount; i++)
-            {
-                var id = groupList[i];
-                TrecsDebugAssert.That(
-                    id != 0,
-                    "ValidateGroupConsistency: null handle at index {0} in group {1} (entityCount={2})",
-                    i,
-                    group,
-                    entityCount
-                );
-
-                ref var element = ref _entityHandleMap.ElementAt(id - 1);
-                TrecsDebugAssert.That(
-                    element.GroupIndex == group,
-                    "ValidateGroupConsistency: group mismatch at index {0} in group {1}: element points to group {2}",
-                    i,
-                    group,
-                    element.GroupIndex
-                );
-                TrecsDebugAssert.That(
-                    element.Index == i,
-                    "ValidateGroupConsistency: index mismatch at index {0} in group {1}: element points to index {2}",
-                    i,
-                    group,
-                    element.Index
-                );
-            }
+            GroupConsistency.Validate(
+                groupList.Ptr,
+                _entityHandleMap.GetUnsafeReadOnlyPtr(),
+                group.Index,
+                entityCount
+            );
         }
 #endif
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly EntityHandle GetEntityHandle(EntityIndex entityIndex)
         {
-            TrecsDebugAssert.That(!entityIndex.IsNull);
+            TrecsAssert.That(!entityIndex.IsNull);
 
             var groupList = _entityIndexToReferenceMap[entityIndex.GroupIndex.Index];
 
@@ -481,16 +452,16 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public EntityIndex GetEntityIndex(EntityHandle reference)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 reference != EntityHandle.Null,
                 "Attempting to get EntityIndex from null EntityHandle"
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 reference.index < _entityHandleMap.Length,
                 "Attempting to get EntityIndex from EntityHandle with index out of bounds"
             );
             ref var entityHandleMapElement = ref _entityHandleMap.ElementAt(reference.index);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 entityHandleMapElement.Version == reference.Version,
                 "Attempting to get EntityIndex from an EntityHandle that has been invalidated"
             );
@@ -526,11 +497,6 @@ namespace Trecs
             {
                 _entityIndexToReferenceMap[i] = new UnsafeList<int>(0, Allocator.Persistent);
             }
-        }
-
-        internal void FreezeConfiguration()
-        {
-            _configurationFrozen = true;
         }
 
         public void Dispose()
@@ -605,3 +571,61 @@ namespace Trecs
         public int TailSlot;
     }
 }
+
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+namespace Trecs.Internal
+{
+    [Unity.Burst.BurstCompile]
+    internal static unsafe class GroupConsistency
+    {
+        [Unity.Burst.BurstCompile]
+        public static void Validate(
+            int* ids,
+            EntityHandleMapElement* elements,
+            int group,
+            int entityCount
+        )
+        {
+            for (int i = 0; i < entityCount; i++)
+            {
+                int id = ids[i];
+                if (id == 0)
+                {
+                    Fail("null handle", i, group, 0);
+                }
+
+                var element = elements[id - 1];
+                if (element.GroupIndex.Index != group)
+                {
+                    Fail("element points to group", i, group, element.GroupIndex.Index);
+                }
+                if (element.Index != i)
+                {
+                    Fail("element points to index", i, group, element.Index);
+                }
+            }
+        }
+
+        static void Fail(in FixedString32Bytes problem, int index, int group, int found)
+        {
+            FixedString128Bytes message = "Group ";
+            message.Append(group);
+            message.Append((FixedString32Bytes)", index ");
+            message.Append(index);
+            message.Append((FixedString32Bytes)": ");
+            message.Append(problem);
+            message.Append(' ');
+            message.Append(found);
+            ThrowInCSharp(message);
+            UnityEngine.Debug.LogError(message);
+            throw new System.InvalidOperationException(
+                "Trecs: the handle map does not match a group. The error before this one says where."
+            );
+        }
+
+        [Unity.Burst.BurstDiscard]
+        static void ThrowInCSharp(in FixedString128Bytes message) =>
+            throw new TrecsException(message.ToString());
+    }
+}
+#endif

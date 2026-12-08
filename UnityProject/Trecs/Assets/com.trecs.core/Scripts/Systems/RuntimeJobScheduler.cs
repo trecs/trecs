@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Trecs.Collections;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -35,7 +36,9 @@ namespace Trecs.Internal
 
         // Not a field of this object: Burst code of a struct system keeps its address.
         readonly JobSchedulerData* _data;
-        readonly SchedulerCalls _calls;
+
+        // By index, as Burst code names them: Data.Worlds holds their native accessors.
+        readonly List<WorldAccessor> _worlds = new();
 
         // By ComponentTypeIndex: a lookup for each group list; most types have one or two.
         List<CachedLookup>[] _lookupsByType = new List<CachedLookup>[64];
@@ -52,26 +55,22 @@ namespace Trecs.Internal
         /// <param name="worldInfo">Null: no component belongs to a column.</param>
         internal RuntimeJobScheduler(WorldInfo worldInfo)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnsafeUtility.IsBlittable<JobSchedulerData>(),
                 "Each schedule would copy the scheduler data from C# to Burst and back"
             );
             _allocator = new AllocatorHelper<LabelledAllocator>(Allocator.Persistent);
             _allocator.Allocator.Initialize(TrecsMemory.Scheduling);
-            _calls = new SchedulerCalls(this);
             _data = AllocatorManager.Allocate<JobSchedulerData>(_allocator.Allocator.Handle);
-            *_data = new JobSchedulerData(
-                worldInfo,
-                _calls.ToNative(),
-                _allocator.Allocator.Handle
-            );
+            *_data = new JobSchedulerData(worldInfo, _allocator.Allocator.Handle);
+            _data->Scheduler = GCHandle.ToIntPtr(GCHandle.Alloc(this));
         }
 
         public void Dispose()
         {
+            GCHandle.FromIntPtr(_data->Scheduler).Free();
             _data->Dispose();
             AllocatorManager.Free(_allocator.Allocator.Handle, _data);
-            _calls.Dispose();
             _allocator.Allocator.Dispose();
             _allocator.Dispose();
         }
@@ -86,9 +85,15 @@ namespace Trecs.Internal
 
         internal ref JobTracker Tracker => ref _data->Tracker;
 
-        internal SchedulerCalls Calls => _calls;
+        /// <returns>Its index among the worlds of the scheduler.</returns>
+        internal int AddWorld(WorldAccessor world)
+        {
+            _worlds.Add(world);
+            _data->Worlds.Add(world.ToNative());
+            return _worlds.Count - 1;
+        }
 
-        internal string GetName(int id) => _names[id];
+        internal WorldAccessor GetWorld(int index) => _worlds[index];
 
         /// <summary>The lookup over these groups, shared by all who ask for it.</summary>
         internal int GetLookup<T>(ReadOnlyList<GroupIndex> groups)
@@ -108,7 +113,7 @@ namespace Trecs.Internal
             {
                 if (cached.GroupsIdentity == groups.Identity)
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         cached.GroupCount == groups.Count,
                         "A group list changed after a lookup first used it: the lookup keeps the groups it first saw"
                     );
@@ -213,10 +218,10 @@ namespace Trecs.Internal
             set => Tracker.IsSubmitting = value;
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         static void AssertMainThread()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "RuntimeJobScheduler is main-thread only"
             );
@@ -398,7 +403,7 @@ namespace Trecs.Internal
             // in one phase; the prior buffer would be silently overwritten and leak.
             // Source-gen emits exactly one call per scheduled handle, so any
             // collision is a bug.
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_jobTimingsByHandle.ContainsKey(handle),
                 "RegisterJobTimings called twice for the same JobHandle; the prior "
                     + "timing buffer would leak"

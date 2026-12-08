@@ -150,7 +150,7 @@ namespace Trecs.Internal
 
         void IComponentArray.Bind(ComponentStore store, int column)
         {
-            TrecsDebugAssert.That(_store == null, "The array already has a column");
+            TrecsAssert.That(_store == null, "The array already has a column");
             _store = store;
             _column = column;
             Changed();

@@ -96,7 +96,7 @@ namespace Trecs.Internal
             {
                 var systemOrder = constraint.FlattenSystemOrder();
 
-                TrecsDebugAssert.That(systemOrder.Count > 1);
+                TrecsAssert.That(systemOrder.Count > 1);
 
                 var previousType = systemOrder[0];
 
@@ -139,7 +139,7 @@ namespace Trecs.Internal
                 indices.Add(i);
             }
 
-            if (TrecsDebugAssert.IsEnabled)
+            if (TrecsAssert.IsEnabled)
             {
                 foreach (var systemType in directDeps.Keys)
                 {
@@ -160,7 +160,7 @@ namespace Trecs.Internal
                         }
                     }
 
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         found,
                         "Added system constraint for system {0} which is not in the system list",
                         systemType
@@ -188,7 +188,7 @@ namespace Trecs.Internal
 
                 if (allDirectDepsTypes.Count > 0)
                 {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     foreach (var type in allDirectDepsTypes)
                     {
                         bool depFound = false;

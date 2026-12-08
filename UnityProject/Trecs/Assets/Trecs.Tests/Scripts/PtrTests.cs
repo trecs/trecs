@@ -1480,9 +1480,7 @@ namespace Trecs.Tests
         public unsafe void InputNativeUniqueHeap_ResolveUnsafePtr_WrongT_Throws()
         {
             // Wrong-T read fails the structural TypeHash check on the
-            // main-thread Resolve path. The check is now always-on (uses
-            // TrecsAssert, not TrecsDebugAssert), so this test runs in both
-            // DEBUG and release builds.
+            // main-thread Resolve path.
             var heap = new InputNativeUniqueHeap(TrecsLog.Default);
             var ptr = heap.Alloc<int>(1, 42);
             NAssert.Throws<TrecsException>(() => heap.ResolveUnsafePtr<float>(ptr.Handle));

@@ -119,7 +119,7 @@ namespace Trecs.Internal
         /// </summary>
         public void AppendAnchor(WorldSnapshot snapshot)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _anchors.Count == 0
                     || _anchors[_anchors.Count - 1].FixedFrame < snapshot.FixedFrame,
                 "AppendAnchor expects strictly increasing frames"
@@ -134,7 +134,7 @@ namespace Trecs.Internal
         /// </summary>
         public void AppendScrubCacheEntry(WorldSnapshot snapshot)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _scrubCache.Count == 0
                     || _scrubCache[_scrubCache.Count - 1].FixedFrame < snapshot.FixedFrame,
                 "AppendScrubCacheEntry expects strictly increasing frames"

@@ -394,6 +394,49 @@ public class AutoSystemGeneratorTests
     }
 
     [Test]
+    public void BurstCompile_OnAStaticMethod_PutsBurstCompileOnTheSystem_AndRunInBurstThereEmitsTrecs134()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public struct Pair { public int A; public bool B; }
+
+                public partial class Direct : Trecs.ISystem
+                {
+                    public void Execute() => Sum(default, new Pair(), out _);
+
+                    [Unity.Burst.BurstCompile]
+                    static void Sum(in Trecs.SystemWorld world, in Pair pair, out int sum) => sum = pair.A;
+                }
+
+                public partial class Wrapped : Trecs.ISystem
+                {
+                    public void Execute() { }
+
+                    [Trecs.RunInBurst]
+                    static void Helper(int value) { }
+                }
+            }
+            """;
+
+        var run = RunSystemAndJobGenerators(source);
+
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(
+            string.Concat(
+                run.GeneratedTrees.Select(t => t.ToString())
+                    .Where(t => t.Contains("partial class Direct"))
+            ),
+            Does.Contain("[Unity.Burst.BurstCompile]")
+        );
+        Assert.That(
+            run.GenErrors.Select(d => d.Id),
+            Is.EqualTo(new[] { "TRECS134" }),
+            run.Format()
+        );
+    }
+
+    [Test]
     public void BurstAttribute_WhereItCannotApply_EmitsTrecs134()
     {
         const string source = """

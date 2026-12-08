@@ -63,10 +63,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool SaveSnapshot(string name)
         {
-            TrecsDebugAssert.That(
-                !string.IsNullOrWhiteSpace(name),
-                "Snapshot name must not be empty"
-            );
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name), "Snapshot name must not be empty");
             if (_world.IsDisposed)
             {
                 _log.Warning("Cannot save snapshot: world is disposed");
@@ -100,7 +97,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool LoadSnapshot(string name)
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(name));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name));
             var path = GetSnapshotPath(name);
             if (!File.Exists(path))
             {
@@ -142,7 +139,7 @@ namespace Trecs.Internal
 
         public bool DeleteSnapshot(string name)
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(name));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name));
             var path = GetSnapshotPath(name);
             if (!File.Exists(path))
             {
@@ -174,8 +171,8 @@ namespace Trecs.Internal
             string extension
         )
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(oldName));
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(newName));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(oldName));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(newName));
             if (string.Equals(oldName, newName, StringComparison.Ordinal))
             {
                 return false;

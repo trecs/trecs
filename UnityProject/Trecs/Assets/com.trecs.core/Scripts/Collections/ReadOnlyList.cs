@@ -20,7 +20,7 @@ namespace Trecs.Collections
 
         public ReadOnlyList(List<T> list)
         {
-            TrecsDebugAssert.IsNotNull(list);
+            TrecsAssert.IsNotNull(list);
             _list = list;
         }
 

@@ -310,7 +310,12 @@ namespace Trecs.Internal
 #if ENABLE_PROFILER
             if (job.NameId != 0)
             {
-                using (WaitMarkers[job.NameId].Auto())
+                // Below 0: of a plan, the job type negated.
+                var marker =
+                    job.NameId < 0
+                        ? NativeJobTypes.Shared.Get(-job.NameId).WaitMarker
+                        : WaitMarkers[job.NameId];
+                using (marker.Auto())
                 {
                     job.Handle.Complete();
                 }
@@ -393,14 +398,14 @@ namespace Trecs.Internal
             return slot;
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly void CheckCanTrack()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !JobsUtility.IsExecutingJob,
                 "Jobs are scheduled on the main thread only"
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !IsSubmitting,
                 "Jobs cannot be scheduled during entity submission, such as from an OnAdded, OnRemoved or OnMoved callback: they would race against its changes. Schedule them in a system's Execute."
             );

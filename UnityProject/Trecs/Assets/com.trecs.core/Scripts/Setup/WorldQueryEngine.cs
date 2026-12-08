@@ -82,7 +82,7 @@ namespace Trecs.Internal
 
         int GetComponentsListHash(List<Type> componentTypes)
         {
-            TrecsDebugAssert.That(componentTypes.Count > 0);
+            TrecsAssert.That(componentTypes.Count > 0);
 
             var componentsHash = TypeId.FromType(componentTypes[0]).Value;
 
@@ -183,7 +183,7 @@ namespace Trecs.Internal
                 }
                 else
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         uniqueTemplate == resolvedTemplate.Template,
                         "Ambiguous templates found for tags {0} but expected exactly one",
                         tags
@@ -191,7 +191,7 @@ namespace Trecs.Internal
                 }
             }
 
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(
                 uniqueTemplate,
                 "No templates found for tags {0}.  Expected exactly one",
                 tags
@@ -217,7 +217,7 @@ namespace Trecs.Internal
                 }
                 else
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         result == resolvedTemplate,
                         "Ambiguous templates found for tags {0} but expected exactly one",
                         tags
@@ -225,7 +225,7 @@ namespace Trecs.Internal
                 }
             }
 
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(
                 result,
                 "No concrete template found for tags {0}.  Expected exactly one",
                 tags
@@ -267,7 +267,7 @@ namespace Trecs.Internal
             }
 
             var groups = tagsetInfo.Groups;
-            TrecsDebugAssert.That(groups.Count > 0, "No groups found for tags {0}", tagset);
+            TrecsAssert.That(groups.Count > 0, "No groups found for tags {0}", tagset);
 
             if (groups.Count == 1)
             {
@@ -286,16 +286,14 @@ namespace Trecs.Internal
             var firstTemplate = _groupInfos[groups[0].Index].ResolvedTemplate.Template;
             for (int i = 1; i < groups.Count; i++)
             {
-                if (_groupInfos[groups[i].Index].ResolvedTemplate.Template != firstTemplate)
-                {
-                    throw TrecsDebugAssert.CreateException(
-                        "Ambiguous groups found for tags {0}.  Matches span multiple templates: {1}.  "
-                            + "The resolver only picks a smallest match within one template.  "
-                            + "Add a discriminator tag to make the desired template's tag set unique.",
-                        tagset,
-                        FormatMatches(groups)
-                    );
-                }
+                TrecsAssert.That(
+                    !(_groupInfos[groups[i].Index].ResolvedTemplate.Template != firstTemplate),
+                    "Ambiguous groups found for tags {0}. Matches span multiple templates: {1}. "
+                        + "The resolver only picks a smallest match within one template. "
+                        + "Add a discriminator tag to make the desired template's tag set unique.",
+                    tagset,
+                    FormatMatches(groups)
+                );
             }
 
             // Find the match with the fewest tags. If multiple matches tie at
@@ -321,15 +319,13 @@ namespace Trecs.Internal
                 }
             }
 
-            if (!smallestUnique)
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Ambiguous groups found for tags {0}.  Multiple matching groups share the "
-                        + "smallest tag-set size: {1}.  Narrow the query with an additional tag.",
-                    tagset,
-                    FormatMatches(groups)
-                );
-            }
+            TrecsAssert.That(
+                !(!smallestUnique),
+                "Ambiguous groups found for tags {0}. Multiple matching groups share the "
+                    + "smallest tag-set size: {1}. Narrow the query with an additional tag.",
+                tagset,
+                FormatMatches(groups)
+            );
 
             // Verify the smallest is actually a subset of every other match.
             // For cross-product partitions (source-gen IPartitionedBy), the
@@ -348,16 +344,14 @@ namespace Trecs.Internal
                 var otherTags = _groupInfos[groups[i].Index].Tags;
                 foreach (var tag in smallestTags)
                 {
-                    if (!otherTags.Contains(tag))
-                    {
-                        throw TrecsDebugAssert.CreateException(
-                            "Ambiguous groups found for tags {0}.  The smallest match isn't a "
-                                + "subset of every other match — matches form siblings rather "
-                                + "than a chain: {1}.  Narrow the query with an additional tag.",
-                            tagset,
-                            FormatMatches(groups)
-                        );
-                    }
+                    TrecsAssert.That(
+                        !(!otherTags.Contains(tag)),
+                        "Ambiguous groups found for tags {0}. The smallest match isn't a "
+                            + "subset of every other match — matches form siblings rather "
+                            + "than a chain: {1}. Narrow the query with an additional tag.",
+                        tagset,
+                        FormatMatches(groups)
+                    );
                 }
             }
 

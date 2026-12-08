@@ -89,7 +89,7 @@ namespace Trecs
         /// <summary>
         /// Source file path of the <c>CreateAccessor</c> call that produced
         /// this accessor, captured via <see cref="CallerFilePathAttribute"/>
-        /// in DEBUG builds. Empty in release builds and for accessors made
+        /// where TrecsAssert checks compile in. Empty elsewhere and for accessors made
         /// from non-source-tracked callsites (system-owned accessors take
         /// their identity from the system type instead). Editor tooling
         /// surfaces this so users can jump back to where a manual accessor
@@ -182,7 +182,7 @@ namespace Trecs
                     return _systemRunner.VariableDeltaTime;
                 }
 
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "Cannot access DeltaTime in context {0} - use FixedDeltaTime or VariableDeltaTime explicitly instead",
                     DebugName
                 );
@@ -211,7 +211,7 @@ namespace Trecs
                     return _systemRunner.VariableElapsedTime;
                 }
 
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "Cannot access ElapsedTime in context {0} - use FixedElapsedTime or VariableElapsedTime explicitly instead",
                     DebugName
                 );
@@ -241,7 +241,7 @@ namespace Trecs
                     return ref JobScheduler.Data.VariableRng;
                 }
 
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "Cannot access Rng in context {0} - use FixedRng or VariableRng explicitly instead",
                     DebugName
                 );
@@ -271,7 +271,7 @@ namespace Trecs
                     return _systemRunner.VariableFrame;
                 }
 
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "Cannot access Frame in context {0} - use FixedFrame or VariableFrame explicitly instead",
                     DebugName
                 );
@@ -553,7 +553,7 @@ namespace Trecs
         /// </summary>
         public void Submit()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_systemRunner.IsExecutingSystems,
                 "WorldAccessor accessor {0} cannot submit entities during system execution",
                 DebugName
@@ -769,8 +769,8 @@ namespace Trecs
         /// </summary>
         public void Warmup(GroupIndex group, int initialCapacity = 1)
         {
-            TrecsDebugAssert.That(!group.IsNull, "Cannot warm up null group");
-            TrecsDebugAssert.That(initialCapacity >= 0, "initialCapacity must be non-negative");
+            TrecsAssert.That(!group.IsNull, "Cannot warm up null group");
+            TrecsAssert.That(initialCapacity >= 0, "initialCapacity must be non-negative");
             var template = _worldInfo.GetResolvedTemplateForGroup(group);
             _structuralOps.WarmupGroup(group, initialCapacity, template.ComponentBuilders);
         }
@@ -784,7 +784,7 @@ namespace Trecs
         public void Warmup(TagSet tags, int initialCapacity = 1)
         {
             var groups = _worldInfo.GetGroupsWithTags(tags);
-            TrecsDebugAssert.That(groups.Count > 0, "No groups found for tags {0}", tags);
+            TrecsAssert.That(groups.Count > 0, "No groups found for tags {0}", tags);
             for (int i = 0; i < groups.Count; i++)
             {
                 Warmup(groups[i], initialCapacity);
@@ -1066,18 +1066,18 @@ namespace Trecs
             return (buffer, count);
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertGroupHasComponent<T1>(GroupIndex group)
             where T1 : unmanaged, IEntityComponent
         {
             AssertGroupHasComponent<T1>(_world.ComponentSlots.Get<T1>(group), group);
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertGroupHasComponent<T1>(ComponentSlot slot, GroupIndex group)
             where T1 : unmanaged, IEntityComponent
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 slot.Declaration != null,
                 "GroupIndex {0} does not contain component {1} (system {2}). The query that resolved this group is missing a constraint that ensures every matched group contains {3}. Add .WithComponents<{4}>() to the query, narrow it via tags/sets, or set MatchByComponents = true on the iteration attribute.",
                 group,
@@ -1101,18 +1101,21 @@ namespace Trecs
         //     Init-time writes go through EntityInitializer.SetRawImpl, which
         //     bypasses this path; any write that reaches GetBufferWrite /
         //     GetComponentWrite is therefore post-creation and illegal.
-        [Conditional("DEBUG")]
+        [
+            Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"),
+            Conditional("UNITY_DOTS_DEBUG")
+        ]
         void AssertCanWriteComponent<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
             AssertCanWriteComponent<T>(_world.ComponentSlots.Get<T>(group));
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanWriteComponent<T>(ComponentSlot slot)
             where T : unmanaged, IEntityComponent => AssertCanWriteComponent(slot, typeof(T));
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanWriteComponent(ComponentSlot slot, System.Type component)
         {
             var template = slot.Template;
@@ -1125,7 +1128,7 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !dec.IsConstant,
                 "Cannot write [Constant] component {0} (context {1}). Constant components are immutable after entity creation — set them via the EntityInitializer at AddEntity time instead.",
                 component,
@@ -1137,7 +1140,7 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !dec.IsInput,
                 "Cannot write [Input] component {0} from {1}-role accessor {2}. Input components are externally driven — values must be supplied via World.AddInput<T>(...) inside an [ExecuteIn(SystemPhase.Input)] system so that recording / playback can replay them deterministically.",
                 component,
@@ -1147,7 +1150,7 @@ namespace Trecs
 
             if (IsFixed)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !slot.IsVariableUpdateOnly,
                     "Cannot write [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components are render-rate state and can only be touched by Variable-role / Input-system / Unrestricted-role accessors.",
                     component,
@@ -1158,7 +1161,7 @@ namespace Trecs
             }
             else
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     slot.IsVariableUpdateOnly,
                     "Cannot write component {0} from {1}-role accessor {2}. Components written outside the Fixed role must be declared [VariableUpdateOnly] on the field or template — they are otherwise treated as simulation state and writing them at render cadence breaks determinism for snapshots and replay.",
                     component,
@@ -1176,7 +1179,7 @@ namespace Trecs
         // currently-executing Fixed accessor's id; it leaves the tracker
         // at 0 outside Fixed execute, in which case this assertion is a
         // no-op.
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertIsCurrentlyExecutingAccessor()
         {
             var currentId = _systemRunner.CurrentlyExecutingAccessorId;
@@ -1185,14 +1188,14 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 Id == currentId,
                 "Accessor {0} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state — pass the system's WorldAccessor down rather than holding a separate accessor on a service or capturing one from another system.",
                 DebugName
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanReadComponent<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
@@ -1207,11 +1210,11 @@ namespace Trecs
             AssertCanReadComponent<T>(_world.ComponentSlots.Get<T>(group));
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanReadComponent<T>(ComponentSlot slot)
             where T : unmanaged, IEntityComponent => AssertCanReadComponent(slot, typeof(T));
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanReadComponent(ComponentSlot slot, System.Type component)
         {
             if (!IsFixed || slot.Declaration == null)
@@ -1220,7 +1223,7 @@ namespace Trecs
             }
 
             var template = slot.Template;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !slot.IsVariableUpdateOnly,
                 "Cannot read [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components carry non-deterministic render-rate state, so reading them from Fixed would let that non-determinism leak into the simulation.",
                 component,
@@ -1311,61 +1314,11 @@ namespace Trecs
         {
             if (_systemWorld < 0)
             {
-                _systemWorld = JobScheduler.Calls.AddWorld(this);
+                _systemWorld = JobScheduler.AddWorld(this);
             }
 
             JobScheduler.Data.Worlds.ElementAt(_systemWorld).SetTick(GetNativeTick());
             return new SystemWorld(JobScheduler, _systemWorld);
-        }
-
-        // The role rules hold for the life of the accessor, so the caller keeps the column.
-        /// <param name="group">Null: the global entity's group.</param>
-        /// <returns>NoColumn: the group lacks the component.</returns>
-        internal int GetAccessColumn(GroupIndex group, TypeId component, bool isWrite)
-        {
-            TrecsAssert.That(
-                TypeIdReverseLookup.TryGetTypeFromId(component, out var type),
-                "No template declares the component"
-            );
-            if (group.IsNull)
-            {
-                group = _worldInfo.GlobalGroup;
-            }
-
-            int column = JobScheduler.Data.Table.Find(ComponentTypeIndex.Of(component), group);
-            if (column == ComponentTable.NoColumn)
-            {
-                return column;
-            }
-
-            var slot = _world.ComponentSlots.Get(component, group);
-            if (isWrite)
-            {
-                AssertCanWriteComponent(slot, type);
-            }
-            else
-            {
-                AssertCanReadComponent(slot, type);
-            }
-
-            return column;
-        }
-
-        // The role rules hold for the life of the accessor, so a plan checks them once.
-        internal int GetColumnForJobPlan<T>(GroupIndex group, bool isWrite)
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(group);
-            if (isWrite)
-            {
-                AssertCanWriteComponent<T>(slot);
-            }
-            else
-            {
-                AssertCanReadComponent<T>(slot);
-            }
-
-            return _world.ComponentSlots.GetColumn<T>(group);
         }
 
         internal EventsManager EventsManager => _eventsManager;
@@ -1380,7 +1333,7 @@ namespace Trecs
                     ResourceId.Component<T>(),
                     group
                 );
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
                 if (synced && _systemRunner.WarnOnJobSyncPoints)
                 {
                     _world.Log.Warning(
@@ -1411,7 +1364,7 @@ namespace Trecs
                     ResourceId.Component<T>(),
                     group
                 );
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
                 if (synced && _systemRunner.WarnOnJobSyncPoints)
                 {
                     _world.Log.Warning(
@@ -1681,21 +1634,21 @@ namespace Trecs
         // Alloc / Write-open path on a pointer type routes through
         // AssertCanAddInputsHeap or AssertCanMutateHeap below, both of which
         // call into this.
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertHeapMainThread()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "Heap entry points must be called from the main thread; " + "Accessor {0}",
                 _debugName
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertCanMutateHeap()
         {
             AssertHeapMainThread();
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !JobScheduler.HasGlobalReader,
                 "Cannot mutate the heap from accessor {0} while a snapshot copy reads its pages: from Presentation, or from a FixedUpdateCompleted handler after the capture.",
                 _debugName
@@ -1708,7 +1661,7 @@ namespace Trecs
 
             if (IsInput)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     false,
                     "Cannot mutate the persistent heap from input-system accessor {0}. Use an Input pointer type (InputSharedPtr.Alloc, InputNativeSharedPtr.Alloc, InputUniquePtr.Alloc, InputNativeUniquePtr.Alloc) for input-side allocations; mutating persistent heap entries from an input system would land in the deterministic snapshot but not in the input replay log, producing desyncs.",
                     _debugName
@@ -1716,7 +1669,7 @@ namespace Trecs
             }
             else
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     false,
                     "Cannot mutate the heap from Variable-role accessor {0}. The Trecs heap is simulation state — Alloc, Write, Set, Clone, Acquire, Dispose, and EnsureCapacity are only allowed from Fixed-role or Unrestricted-role accessors. Read access is always allowed. See Accessor Roles in the docs.",
                     _debugName
@@ -1724,28 +1677,28 @@ namespace Trecs
             }
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertCanAddInputsHeap()
         {
             AssertHeapMainThread();
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 IsUnrestricted || IsInput,
                 "Attempted to use input-only functionality from a non-Input accessor {0}",
                 _debugName
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanAddInputsSystem()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 IsUnrestricted || IsInput,
                 "Attempted to use input-only functionality from a non-Input accessor {0}",
                 DebugName
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertCanMakeStructuralChanges()
         {
             AssertIsCurrentlyExecutingAccessor();
@@ -1760,7 +1713,7 @@ namespace Trecs
             // and input-system service accessors don't get a "we're
             // between frames" loophole — that's a footgun. Init-time
             // setup that touches mixed state should use AccessorRole.Unrestricted.
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 CanMutateSimulation,
                 "Attempted to modify fixed state from {0} (role {1}). Structural changes require a Fixed-role or Unrestricted-role accessor.",
                 DebugName,
@@ -1774,7 +1727,7 @@ namespace Trecs
         // silently filtering — silent filters hide the underlying bug
         // (the predicate was wrong, not the iteration count). Shared
         // between QueryBuilder and SparseQueryBuilder.
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertNoVariableUpdateOnlyGroupsForFixedRole(ReadOnlyList<GroupIndex> groups)
         {
             if (!IsFixed)
@@ -1786,7 +1739,7 @@ namespace Trecs
             {
                 var group = groups[i];
                 var template = _worldInfo.GetResolvedTemplateForGroup(group);
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !template.VariableUpdateOnly,
                     "Query from Fixed-role accessor {0} resolved to [VariableUpdateOnly] template {1} (group {2}). VUO templates are render-cadence state and must not be queried from Fixed — narrow the predicate (e.g. add a WithoutTags constraint) or move the query to a Variable / Input system.",
                     DebugName,
@@ -1803,7 +1756,7 @@ namespace Trecs
         // Unrestricted-role accessors may add / remove / move entities there,
         // while Fixed
         // is rejected outright (Fixed must not touch VUO state at all).
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertCanMakeStructuralChangesToGroup(GroupIndex group)
         {
             AssertIsCurrentlyExecutingAccessor();
@@ -1817,7 +1770,7 @@ namespace Trecs
 
             if (template.VariableUpdateOnly)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !IsFixed,
                     "Cannot modify VUO template {0} from Fixed-role accessor {1}. The template is declared [VariableUpdateOnly], so structural changes (add/remove/move) must come from Variable-role / input-system / Unrestricted-role accessors.",
                     template.DebugName,
@@ -1826,7 +1779,7 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 IsFixed,
                 "Attempted to modify fixed-template state from {0} (role {1}, template {2}). Structural changes on non-VUO templates require a Fixed-role or Unrestricted-role accessor.",
                 DebugName,
@@ -1835,22 +1788,22 @@ namespace Trecs
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanAccessEvents()
         {
             // Subscriptions must happen during initialize, not execute
             // (execute-time subscriptions create unserializable state)
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_systemRunner.IsExecutingSystems,
                 "Attempted to use event functionality from system execute method {0}",
                 DebugName
             );
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertCanAccessVariableData()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 IsUnrestricted || !IsFixed,
                 "Attempted to use variable-update functionality from Fixed-role accessor {0}",
                 DebugName
@@ -1859,7 +1812,7 @@ namespace Trecs
 
         void AssertTimeAccessAllowedInFixedPhase(string memberName)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_systemRunner.AssertNoTimeInFixedPhase,
                 "Cannot access {0} in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. "
                     + "Wall-time values are not part of the deterministic simulation contract - use FixedFrame as a tick counter instead. (Context: {1})",

@@ -42,7 +42,7 @@ namespace Trecs.Internal
                 var localDeps = new IterableHashSet<int>();
                 localDepsList.Add(localDeps);
 
-                TrecsDebugAssert.That(systemInfo.Phase == phaseToSort);
+                TrecsAssert.That(systemInfo.Phase == phaseToSort);
 
                 foreach (var otherGlobalIndex in systemDepsMap[systemGlobalIndex])
                 {
@@ -51,7 +51,7 @@ namespace Trecs.Internal
                     if (otherInfo.Phase == phaseToSort)
                     {
                         var otherLocalIndex = globalToLocalIndexMap[otherGlobalIndex];
-                        TrecsDebugAssert.IsEqual(phaseSystems[otherLocalIndex], otherGlobalIndex);
+                        TrecsAssert.IsEqual(phaseSystems[otherLocalIndex], otherGlobalIndex);
                         localDeps.Add(otherLocalIndex);
                     }
                 }
@@ -66,7 +66,7 @@ namespace Trecs.Internal
                 globalIndex => allSystems[globalIndex].DebugName
             );
 
-            TrecsDebugAssert.IsEqual(sortedLocal.Count, phaseSystems.Count);
+            TrecsAssert.IsEqual(sortedLocal.Count, phaseSystems.Count);
 
             var sortedGlobal = new List<int>(phaseSystems.Count);
 
@@ -75,7 +75,7 @@ namespace Trecs.Internal
                 var localIndex = sortedLocal[i];
                 var globalIndex = phaseSystems[localIndex];
                 var info = allSystems[globalIndex];
-                TrecsDebugAssert.That(info.Phase == phaseToSort);
+                TrecsAssert.That(info.Phase == phaseToSort);
                 sortedGlobal.Add(globalIndex);
             }
 
@@ -120,7 +120,7 @@ namespace Trecs.Internal
 
         public LoadInfo LoadSystems(World world, IReadOnlyList<ISystem> systems)
         {
-            TrecsDebugAssert.That(!_isLocked);
+            TrecsAssert.That(!_isLocked);
             _isLocked = true;
 
             var entries = _entryProvider.GetSystemEntries(world, systems);
@@ -163,7 +163,7 @@ namespace Trecs.Internal
                 {
                     depsSet.Add(value);
                 }
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !depsSet.Contains(i),
                     "System {0} found to depend on itself",
                     entry.DebugName

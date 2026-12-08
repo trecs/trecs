@@ -88,7 +88,7 @@ namespace Trecs.Internal
         internal const int TargetSlotsPerPage = 64;
         internal const int MinPageSize = 4 * 1024; // never allocate a page smaller than this
         const int BucketCount = 13; // MinBucketSlotSize << i up to MaxBucketSlotSize
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         // (side-table slot → the last handle that C# allocated in it, and where). Populated by
         // Alloc / AllocExternal via [CallerFilePath] / [CallerLineNumber] attributes baked into
         // the IL at user call sites; consumed by the Dispose-time leak warning and
@@ -138,7 +138,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return Heap.LiveCount;
             }
         }
@@ -147,7 +147,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return Heap.Store.Pages.Length - Heap.Store.FreePageIds.Length;
             }
         }
@@ -159,8 +159,8 @@ namespace Trecs.Internal
         /// </summary>
         internal unsafe HeapStatistics GetStatistics()
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.GetStatistics must be called from the main thread"
             );
@@ -242,12 +242,12 @@ namespace Trecs.Internal
             List<bool> outLiveSlots
         )
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.SnapshotPageOccupancy must be called from the main thread"
             );
-            TrecsDebugAssert.That(outPages != null && outLiveSlots != null);
+            TrecsAssert.That(outPages != null && outLiveSlots != null);
 
             outPages.Clear();
             outLiveSlots.Clear();
@@ -288,7 +288,7 @@ namespace Trecs.Internal
             {
                 var payload = Heap.DensePayloads[n];
                 var headerIdx = pageIdToHeaderIdx[payload.PageId];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     headerIdx >= 0,
                     "SnapshotPageOccupancy: live entry references reclaimed page {0}",
                     payload.PageId
@@ -302,7 +302,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _resolver;
             }
         }
@@ -350,14 +350,14 @@ namespace Trecs.Internal
         )
         {
             using var _ = _allocMarker.Auto();
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(size > 0, "Allocation size must be positive");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(size > 0, "Allocation size must be positive");
+            TrecsAssert.That(
                 alignment > 0 && (alignment & (alignment - 1)) == 0,
                 "Alignment {0} must be a positive power of two",
                 alignment
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.Alloc must be called from the main thread"
             );
@@ -368,10 +368,10 @@ namespace Trecs.Internal
             return handle;
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void RecordCaller(PtrHandle handle, string callerFile, int callerLine)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             NativeHeapResolver.DecodeHandle(handle, out var slot, out _);
             if (callerFile != null)
             {
@@ -387,8 +387,8 @@ namespace Trecs.Internal
         /// </summary>
         public unsafe void* Reallocate(PtrHandle handle, int newSize, int alignment, int copyBytes)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.Reallocate must be called from the main thread"
             );
@@ -404,7 +404,7 @@ namespace Trecs.Internal
             int copyBytes
         )
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 copyBytes >= 0 && copyBytes <= newSize,
                 "MoveToNewSlot: copyBytes {0} outside [0, {1}]",
                 copyBytes,
@@ -442,7 +442,7 @@ namespace Trecs.Internal
         /// </summary>
         internal unsafe void AdoptDetached()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             if (_detachLog->HasDetached == 0)
             {
                 return;
@@ -551,9 +551,9 @@ namespace Trecs.Internal
         public unsafe void Free(PtrHandle handle)
         {
             using var _ = _freeMarker.Auto();
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull, "Attempted to free null PtrHandle");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull, "Attempted to free null PtrHandle");
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.Free must be called from the main thread"
             );
@@ -569,9 +569,9 @@ namespace Trecs.Internal
         /// </summary>
         public NativeHeapEntry ResolveEntry(PtrHandle handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull, "Attempted to resolve null PtrHandle");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull, "Attempted to resolve null PtrHandle");
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.ResolveEntry is main-thread only; jobs use NativeHeapResolver"
             );
@@ -581,12 +581,12 @@ namespace Trecs.Internal
 
         internal NativeHeapEntryPayload ResolvePayload(PtrHandle handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull, "Attempted to resolve null PtrHandle");
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull, "Attempted to resolve null PtrHandle");
             NativeHeapResolver.DecodeHandle(handle, out var idxU, out _);
             var idx = (int)idxU;
             var denseIdx = Heap.SparseToDense[idx];
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 denseIdx >= 0 && denseIdx < Heap.DensePayloads.Length,
                 "ResolvePayload: dense index {0} for side-table slot {1} out of range",
                 denseIdx,
@@ -603,8 +603,8 @@ namespace Trecs.Internal
         internal int ReclaimEmptyPages()
         {
             using var _ = TrecsProfiling.Start("NativeHeap.ReclaimEmptyPages");
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             int reclaimed = 0;
             for (int pageId = 0; pageId < Heap.Store.Pages.Length; pageId++)
@@ -623,7 +623,7 @@ namespace Trecs.Internal
 
         public unsafe void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             DetachedBlock.DisposeArenas(_detachLog);
 
@@ -643,7 +643,7 @@ namespace Trecs.Internal
                 AtomicSafetyHandle.Release(entry.Safety);
             }
 #endif
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _callerInfoBySlot.Clear();
 #endif
 
@@ -656,7 +656,7 @@ namespace Trecs.Internal
             _isDisposed = true;
         }
 
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         /// <summary>
         /// Iterates the dense live-entry list at <see cref="Dispose"/> time, groups entries
         /// by <c>(TypeHash, caller file, caller line)</c>, and logs one warning per
@@ -682,7 +682,7 @@ namespace Trecs.Internal
 
                 string callerFile = null;
                 int callerLine = 0;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var handleValue = NativeHeapResolver.EncodeHandleValue(
                     entry.Generation,
                     (uint)sideTableIdx
@@ -735,8 +735,8 @@ namespace Trecs.Internal
         public unsafe void Serialize(ISerializationWriter writer)
         {
             using var _ = TrecsProfiling.Start("NativeHeap.Serialize");
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             AdoptDetached();
 
             if (writer.HasFlag(SerializationFlags.DesyncFriendlyHeaps))
@@ -830,8 +830,8 @@ namespace Trecs.Internal
         /// </summary>
         internal unsafe void PrepareSerialize(long flags)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             if ((flags & SerializationFlags.DesyncFriendlyHeaps) != 0)
             {
                 return;
@@ -876,7 +876,7 @@ namespace Trecs.Internal
 
         // One entry per allocation, keyed by side-table slot, so a diff lines
         // up allocation by allocation instead of by page layout. Caller
-        // file and line name the entry in DEBUG builds only.
+        // file and line name the entry where checks compile in.
         unsafe void SerializeDesyncFriendly(ISerializationWriter writer)
         {
             writer.Write<int>("LiveCount", Heap.LiveCount);
@@ -891,7 +891,7 @@ namespace Trecs.Internal
                 var slotAddr = (byte*)page.Address.ToPointer() + payload.SlotIndex * slotSize;
 
                 string scopeName = null;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 uint handleValue = (uint)entry.Generation << 24 | (uint)sideTableIdx;
                 if (
                     _callerInfoBySlot.TryGetValue(sideTableIdx, out var caller)
@@ -929,8 +929,8 @@ namespace Trecs.Internal
         public unsafe void Deserialize(ISerializationReader reader)
         {
             using var _ = TrecsProfiling.Start("NativeHeap.Deserialize");
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             // Clears the detach bits; the reset below then frees the adopted slots with the rest.
             AdoptDetached();
             // No "live count must be 0" pre-assert: ResetForDeserialize below wipes
@@ -1017,7 +1017,7 @@ namespace Trecs.Internal
                         alignment,
                         items: 1
                     );
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         pagePtr != null,
                         "Deserialize: AllocatorManager returned null for page {0} ({1} bytes)",
                         pageId,
@@ -1045,7 +1045,7 @@ namespace Trecs.Internal
             // Sparse side-table entries.
             int numLiveEntries;
             reader.BlitReadRawBytes("NumLiveEntries", &numLiveEntries, sizeof(int));
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 numLiveEntries == liveCount,
                 "Deserialize: numLiveEntries {0} does not match liveCount {1}",
                 numLiveEntries,
@@ -1203,7 +1203,7 @@ namespace Trecs.Internal
                 }.Run();
             }
 #endif
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _callerInfoBySlot.Clear();
 #endif
 
@@ -1213,7 +1213,7 @@ namespace Trecs.Internal
                 // for any handles that weren't explicitly disposed before the snapshot load.
                 Heap.Store.Clear();
                 Heap.FreeSideTableSlots.Clear();
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 Heap.ExternalAddresses.Clear();
 #endif
             }
@@ -1341,7 +1341,7 @@ namespace Trecs.Internal
             var liveCountLocal = Heap.LiveCount;
             writer.BlitWriteRawBytes("NumLiveEntries", &liveCountLocal, sizeof(int));
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 Heap.DensePayloads.Length == Heap.LiveCount,
                 "Serialize: dense-list length {0} vs live count {1}",
                 Heap.DensePayloads.Length,
@@ -1480,7 +1480,7 @@ namespace Trecs.Internal
             for (int i = count - 1; i >= 0; i--)
             {
                 var slotIdx = slotIdxArr[i];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     Heap.SparseToDense[slotIdx] == -1,
                     "ReadSideTableFreeSlots: slot {0} marked free but its dense index is {1}",
                     slotIdx,
@@ -1521,21 +1521,21 @@ namespace Trecs.Internal
         )
         {
             using var _ = TrecsProfiling.Start("NativeHeap.AllocExternal");
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(address != IntPtr.Zero, "AllocExternal: null address");
-            TrecsDebugAssert.That(size > 0, "AllocExternal: size must be positive");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(address != IntPtr.Zero, "AllocExternal: null address");
+            TrecsAssert.That(size > 0, "AllocExternal: size must be positive");
+            TrecsAssert.That(
                 alignment > 0 && (alignment & (alignment - 1)) == 0,
                 "AllocExternal: alignment {0} must be a positive power of two",
                 alignment
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeHeap.AllocExternal must be called from the main thread"
             );
 
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 Heap.ExternalAddresses.Add(address.ToInt64()),
                 "AllocExternal: pointer 0x{0} is already registered in this chunk store "
                     + "(double-take-ownership leaves two aliased slots; freeing either "
@@ -1711,7 +1711,7 @@ namespace Trecs.Internal
                         alignment,
                         items: 1
                     );
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         pagePtr != null,
                         "AllocatorManager returned null huge page (size {0})",
                         neededSlotSize
@@ -1749,7 +1749,7 @@ namespace Trecs.Internal
                 bucket.FreeSlots.Length = top;
 
                 var page = Pages[free.x];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     page.Address != IntPtr.Zero && page.FreeCount > 0,
                     "Free slot pointed at reclaimed or full page {0}",
                     free.x
@@ -1773,7 +1773,7 @@ namespace Trecs.Internal
                     bucket.SlotSize,
                     items: 1
                 );
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     pagePtr != null,
                     "AllocatorManager returned null page (size {0}, align {1})",
                     bucket.PageSizeBytes,
@@ -1815,7 +1815,7 @@ namespace Trecs.Internal
             public void ReturnSlot(int pageId, int slotIdx, bool ownsWholePage)
             {
                 var page = Pages[pageId];
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     page.Address != IntPtr.Zero,
                     "ReturnSlot: page {0} already reclaimed",
                     pageId
@@ -1830,7 +1830,7 @@ namespace Trecs.Internal
                 }
 
                 page.FreeCount++;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     page.FreeCount <= page.SlotCount,
                     "Page {0} free-count overflow ({1} > {2})",
                     pageId,
@@ -1979,14 +1979,14 @@ namespace Trecs.Internal
                 for (int n = 0; n < DenseSlotIndices.Length; n++)
                 {
                     var slotIdx = DenseSlotIndices[n];
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         slotIdx > 0 && slotIdx < SideTableLength,
                         "Deserialize: slotIdx {0} out of range [1, {1})",
                         slotIdx,
                         SideTableLength
                     );
                     ref var entry = ref Entry(ChunkDirectory, slotIdx);
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         entry.Address != IntPtr.Zero,
                         "Deserialize: live entry {0} references a reclaimed page",
                         slotIdx

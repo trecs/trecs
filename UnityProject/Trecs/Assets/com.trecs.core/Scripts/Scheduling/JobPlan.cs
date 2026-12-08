@@ -117,13 +117,6 @@ namespace Trecs.Internal
         ) => new(_start, reflectionData, dependency, mode);
     }
 
-    internal enum JobPlanError
-    {
-        None,
-        MissingComponent,
-        NotSingle,
-    }
-
     internal enum JobCountMode
     {
         Once,
@@ -229,8 +222,7 @@ namespace Trecs.Internal
 
     /// <summary>
     /// Schedules any type of job from its plan: computes the dependencies, fills the fields,
-    /// starts the job and tracks it. One Burst call per schedule, for all groups. What fails says
-    /// so to <see cref="JobSchedulerData.Fail"/>, since Burst code cannot throw to C#.
+    /// starts the job and tracks it. One Burst call per schedule, for all groups.
     /// </summary>
     [BurstCompile]
     internal static class JobPlanScheduler
@@ -245,10 +237,8 @@ namespace Trecs.Internal
             ref JobHandle dependency
         )
         {
-            if (!data.TryGetPlan(request, out var plan) || !Resolve(ref data, plan))
-            {
-                return;
-            }
+            var plan = data.GetPlan(request);
+            Resolve(ref data, plan);
 
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: false);
@@ -269,10 +259,7 @@ namespace Trecs.Internal
                 }
 
                 data.Tracker.BeginOwnDependencies(ownDependencies);
-                if (!IncludeGroup(ref data, plan, g))
-                {
-                    return;
-                }
+                IncludeGroup(ref data, plan, g);
 
                 FillGroup(ref data, plan, g, offset, job);
                 offset += count;
@@ -310,10 +297,8 @@ namespace Trecs.Internal
             ref JobHandle dependency
         )
         {
-            if (!data.TryGetPlan(request, out var plan) || !Resolve(ref data, plan))
-            {
-                return;
-            }
+            var plan = data.GetPlan(request);
+            Resolve(ref data, plan);
 
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: true);
@@ -334,13 +319,12 @@ namespace Trecs.Internal
         }
 
         /// <summary>In Burst also for C#: Mono runs the hash map slowly.</summary>
-        /// <returns>0 also where it failed.</returns>
         [BurstCompile]
         public static int CountEntities(
             ref JobSchedulerData data,
             int world,
             in QueryTerms terms
-        ) => data.TryGetQuery(world, terms, out int query) ? data.CountEntities(query) : 0;
+        ) => data.CountEntities(data.GetQuery(world, terms));
 
         /// <summary>For the entities of one group. No job may run.</summary>
         [BurstCompile]
@@ -352,11 +336,9 @@ namespace Trecs.Internal
         )
         {
             var found = data.Plans[plan];
-            if (Resolve(ref data, found))
-            {
-                FillShared(ref data, found, callback, isRun: false);
-                FillGroup(ref data, found, group, 0, callback);
-            }
+            Resolve(ref data, found);
+            FillShared(ref data, found, callback, isRun: false);
+            FillGroup(ref data, found, group, 0, callback);
         }
 
         static JobHandle Schedule(
@@ -378,7 +360,7 @@ namespace Trecs.Internal
         static PendingJob MakePending(in JobPlan plan, JobHandle handle) =>
             new() { Handle = handle, NameId = plan.NameId };
 
-        static bool Resolve(ref JobSchedulerData data, in JobPlan plan)
+        static void Resolve(ref JobSchedulerData data, in JobPlan plan)
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
             {
@@ -388,13 +370,13 @@ namespace Trecs.Internal
                     field.Found = FindSingle(ref data, field.Columns);
                     if (field.Found == ComponentTable.NoColumn)
                     {
-                        data.Fail(JobPlanError.NotSingle, plan);
-                        return false;
+                        SchedulerFailure.ThrowOfJob(
+                            plan,
+                            "a [FromSingleEntity] or [FromGlobalEntity] field matches no entity, or more than one."
+                        );
                     }
                 }
             }
-
-            return true;
         }
 
         static int FindSingle(ref JobSchedulerData data, RangeInt columns)
@@ -466,7 +448,7 @@ namespace Trecs.Internal
             }
         }
 
-        static bool IncludeGroup(ref JobSchedulerData data, in JobPlan plan, int group)
+        static void IncludeGroup(ref JobSchedulerData data, in JobPlan plan, int group)
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
             {
@@ -476,8 +458,10 @@ namespace Trecs.Internal
                     int column = GetColumn(ref data, field, group);
                     if (column == ComponentTable.NoColumn)
                     {
-                        data.Fail(JobPlanError.MissingComponent, plan);
-                        return false;
+                        SchedulerFailure.ThrowOfJob(
+                            plan,
+                            "a group that its query matches has entities but lacks a component that it iterates. Add .WithComponents<T>() to the query, narrow it via tags, or set MatchByComponents = true on the iteration attribute."
+                        );
                     }
 
                     if (field.Kind == JobFieldKind.IterationRead)
@@ -494,8 +478,6 @@ namespace Trecs.Internal
                     IncludeField(ref data, field);
                 }
             }
-
-            return true;
         }
 
         static void TrackGroup(

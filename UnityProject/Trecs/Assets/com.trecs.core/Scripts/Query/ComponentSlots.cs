@@ -42,6 +42,15 @@ namespace Trecs.Internal
             _slotsByGroup = new ComponentSlot[componentStore.GroupEntityComponentsDB.Length][];
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             _safetyManager = safetyManager;
+            ref var table = ref componentStore.Table;
+            for (int c = 0; c < table.Columns.Length; c++)
+            {
+                ref var column = ref table[c];
+                column.Safety = safetyManager.GetReadHandle(
+                    ResourceId.Component(column.Component),
+                    column.Group
+                );
+            }
 #endif
         }
 
@@ -105,27 +114,6 @@ namespace Trecs.Internal
                 _safetyManager.GetReadHandle(ResourceId.Component(id), group)
 #endif
             );
-        }
-
-        /// <returns>NoColumn: the group lacks the component.</returns>
-        public int GetColumn<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            ref var table = ref _componentStore.Table;
-            int column = table.Find(ComponentTypeIndex<T>.Value, group);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            if (
-                column != ComponentTable.NoColumn
-                && AtomicSafetyHandle.IsDefaultValue(table[column].Safety)
-            )
-            {
-                table[column].Safety = _safetyManager.GetReadHandle(
-                    ResourceId.Component<T>(),
-                    group
-                );
-            }
-#endif
-            return column;
         }
     }
 

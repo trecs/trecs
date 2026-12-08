@@ -171,7 +171,7 @@ namespace Trecs
         //
         // Caller contract: the type arguments must be distinct ITag types.
         // Duplicates would XOR-cancel and yield a different id than the
-        // managed-side dedup path produces. Asserted in DEBUG.
+        // managed-side dedup path produces. Asserted.
 
         public static TagSet BurstableFromTags<T1>()
             where T1 : struct, ITag
@@ -191,7 +191,7 @@ namespace Trecs
         {
             int id1 = TypeId<T1>.Value.Value;
             int id2 = TypeId<T2>.Value.Value;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 id1 != id2,
                 "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
             );
@@ -209,7 +209,7 @@ namespace Trecs
             int id1 = TypeId<T1>.Value.Value;
             int id2 = TypeId<T2>.Value.Value;
             int id3 = TypeId<T3>.Value.Value;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 id1 != id2 && id1 != id3 && id2 != id3,
                 "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
             );
@@ -229,7 +229,7 @@ namespace Trecs
             int id2 = TypeId<T2>.Value.Value;
             int id3 = TypeId<T3>.Value.Value;
             int id4 = TypeId<T4>.Value.Value;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 id1 != id2 && id1 != id3 && id1 != id4 && id2 != id3 && id2 != id4 && id3 != id4,
                 "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
             );

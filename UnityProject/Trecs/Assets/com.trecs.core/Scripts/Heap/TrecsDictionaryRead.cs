@@ -85,10 +85,12 @@ namespace Trecs
             get
             {
                 var header = Header;
-                TrecsAssert.That(
-                    TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(header, key, out var index),
-                    "Key not found in TrecsDictionary"
+                bool found = TrecsDictionaryLayout<TKey, TValue>.TryGetIndex(
+                    header,
+                    key,
+                    out var index
                 );
+                TrecsAssert.That(found, "Key not found in TrecsDictionary");
                 return TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
             }
         }
@@ -101,7 +103,7 @@ namespace Trecs
         public ref readonly TValue GetValueAtIndex(int index)
         {
             var header = Header;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsDictionaryRead.GetValueAtIndex index {0} out of range (Count={1})",
                 index,
@@ -114,7 +116,7 @@ namespace Trecs
         public TKey GetKeyAtIndex(int index)
         {
             var header = Header;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)index < (uint)header->Count,
                 "TrecsDictionaryRead.GetKeyAtIndex index {0} out of range (Count={1})",
                 index,

@@ -115,14 +115,14 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly T Get(WorldAccessor world)
         {
-            TrecsDebugAssert.That(!IsNull);
+            TrecsAssert.That(!IsNull);
 
             if (world.SharedHeap.TryGetBlobDirect<T>(Id, Handle, out var result))
             {
                 return result;
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Failed to resolve SharedPtr with id {0} and handle {1}",
                 Id,
                 Handle
@@ -165,20 +165,19 @@ namespace Trecs
             {
                 return default;
             }
-            if (!world.SharedHeap.TryClone<T>(Handle, out var result))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Failed to clone SharedPtr with id {0} and handle {1}",
-                    Id,
-                    Handle
-                );
-            }
+            bool found = world.SharedHeap.TryClone<T>(Handle, out var result);
+            TrecsAssert.That(
+                found,
+                "Failed to clone SharedPtr with id {0} and handle {1}",
+                Id,
+                Handle
+            );
             return result;
         }
 
         public readonly BlobId GetBlobId(WorldAccessor world)
         {
-            TrecsDebugAssert.That(!IsNull);
+            TrecsAssert.That(!IsNull);
             return Id;
         }
 

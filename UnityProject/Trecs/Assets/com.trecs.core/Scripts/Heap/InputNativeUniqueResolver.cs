@@ -32,9 +32,7 @@ namespace Trecs.Internal
         /// <summary>
         /// Burst-friendly type-checked resolve. The per-allocation
         /// <see cref="InputAllocation.TypeHash"/> tag is verified against
-        /// <see cref="TypeId{T}.Value"/> so a wrong-<typeparamref name="T"/>
-        /// read fires in release builds too (the assert uses
-        /// <see cref="TrecsAssert"/>, not the debug-only variant).
+        /// <see cref="TypeId{T}.Value"/>.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public unsafe void* Resolve<T>(InputPtrHandle handle)

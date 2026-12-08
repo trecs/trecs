@@ -793,7 +793,10 @@ namespace Trecs.Tests
             // [VariableUpdateOnly] component must therefore throw on the
             // job-scheduling side too.
             using var env = CreateEnvWithSystem(new FixedWrapAsJobRenderWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Fixed-role accessor writes a [VariableUpdateOnly] component"
+            );
         }
 
         [Test]
@@ -804,7 +807,10 @@ namespace Trecs.Tests
             // reject reading a [VariableUpdateOnly] component from Fixed
             // even when the access is scheduled as a job.
             using var env = CreateEnvWithSystem(new FixedWrapAsJobRenderReader());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Fixed-role accessor reads a [VariableUpdateOnly] component"
+            );
         }
 
         [Test]
@@ -1083,7 +1089,10 @@ namespace Trecs.Tests
             // main-thread path. The IsInput rejection must therefore fire
             // at scheduling time, before the job dispatches to Burst.
             using var env = CreateEnvWithSystem(new FixedWrapAsJobInputCompWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "writes an [Input] component"
+            );
         }
 
         [Test]

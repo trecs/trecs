@@ -39,14 +39,14 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _activeBlobs.Count;
             }
         }
 
         public bool CanGetBlob(PtrHandle handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (!_activeHandles.TryGetValue(handle, out var blobId))
             {
@@ -60,14 +60,14 @@ namespace Trecs
             where T : class
         {
             var containsBlob = _activeBlobs.ContainsKey(blobId);
-#if TRECS_INTERNAL_CHECKS && DEBUG
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 _activeHandles.TryGetValue(handle, out var debugBlobId) == containsBlob,
                 "SharedPtr Handle/BlobId mismatch for handle {0} and blobId {1}",
                 handle,
                 blobId
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !containsBlob || debugBlobId == blobId,
                 "SharedPtr Handle maps to different BlobId: expected {0}, got {1}",
                 blobId,
@@ -86,14 +86,14 @@ namespace Trecs
         internal bool ContainsBlobDirect(BlobId blobId, PtrHandle handle)
         {
             var containsBlob = _activeBlobs.ContainsKey(blobId);
-#if TRECS_INTERNAL_CHECKS && DEBUG
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 _activeHandles.TryGetValue(handle, out var debugBlobId) == containsBlob,
                 "SharedPtr Handle/BlobId mismatch for handle {0} and blobId {1}",
                 handle,
                 blobId
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !containsBlob || debugBlobId == blobId,
                 "SharedPtr Handle maps to different BlobId: expected {0}, got {1}",
                 blobId,
@@ -106,8 +106,8 @@ namespace Trecs
         public bool TryGetBlob<T>(PtrHandle handle, out T blob)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull);
 
             if (!_activeHandles.TryGetValue(handle, out var blobId))
             {
@@ -117,7 +117,7 @@ namespace Trecs
 
             if (_activeBlobs.TryGetValue(blobId, out var info))
             {
-                TrecsDebugAssert.That(info.TypeHash == TypeId<T>.Value);
+                TrecsAssert.That(info.TypeHash == TypeId<T>.Value);
                 return _store.TryGetManagedBlob<T>(blobId, out blob, updateAccessTime: true);
             }
 
@@ -128,24 +128,23 @@ namespace Trecs
         public T GetBlob<T>(PtrHandle handle)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!handle.IsNull);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!handle.IsNull);
 
-            if (!_activeHandles.TryGetValue(handle, out var blobId))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to get an unrecognized blob handle with id {0}",
-                    handle.Value
-                );
-            }
+            bool found = _activeHandles.TryGetValue(handle, out var blobId);
+            TrecsAssert.That(
+                found,
+                "Attempted to get an unrecognized blob handle with id {0}",
+                handle.Value
+            );
 
             if (_activeBlobs.TryGetValue(blobId, out var info))
             {
-                TrecsDebugAssert.That(info.TypeHash == TypeId<T>.Value);
+                TrecsAssert.That(info.TypeHash == TypeId<T>.Value);
                 return _store.GetManagedBlob<T>(blobId, updateAccessTime: true);
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Attempted to get a disposed blob handle with id {0}",
                 blobId
             );
@@ -163,7 +162,7 @@ namespace Trecs
         public SharedPtr<T> CreateBlob<T>(BlobId blobId, T blob)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             var handle = _store.AllocManagedBlob<T>(blobId, blob);
             return AddBlobEntry<T>(blobId, handle.Handle);
         }
@@ -171,7 +170,7 @@ namespace Trecs
         public bool TryGetBlob<T>(BlobId blobId, out SharedPtr<T> ptr)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (_activeBlobs.ContainsKey(blobId))
             {
@@ -193,13 +192,8 @@ namespace Trecs
         public SharedPtr<T> GetBlob<T>(BlobId blobId)
             where T : class
         {
-            if (!TryGetBlob<T>(blobId, out var ptr))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to get an unrecognized blob {0}",
-                    blobId
-                );
-            }
+            bool found = TryGetBlob<T>(blobId, out var ptr);
+            TrecsAssert.That(found, "Attempted to get an unrecognized blob {0}", blobId);
 
             return ptr;
         }
@@ -208,7 +202,7 @@ namespace Trecs
             where T : class
         {
             ref var info = ref _activeBlobs.GetValueByRef(blobId);
-            TrecsDebugAssert.That(info.TypeHash == TypeId<T>.Value);
+            TrecsAssert.That(info.TypeHash == TypeId<T>.Value);
             info.RefCount += 1;
 
             var newHandle = new PtrHandle(_nextHandleId++);
@@ -221,7 +215,7 @@ namespace Trecs
         public bool TryClone<T>(PtrHandle handle, out SharedPtr<T> result)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (!_activeHandles.TryGetValue(handle, out var blobId))
             {
@@ -235,7 +229,7 @@ namespace Trecs
 
         public void ClearAll(bool warnUndisposed)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (_activeHandles.Count > 0)
             {
@@ -276,28 +270,24 @@ namespace Trecs
                 _tempBuffer1.Clear();
             }
 
-            TrecsDebugAssert.That(_activeBlobs.Count == 0);
-            TrecsDebugAssert.That(_activeHandles.Count == 0);
-            TrecsDebugAssert.That(_blobCacheHandles.Count == 0);
+            TrecsAssert.That(_activeBlobs.Count == 0);
+            TrecsAssert.That(_activeHandles.Count == 0);
+            TrecsAssert.That(_blobCacheHandles.Count == 0);
         }
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll(warnUndisposed: true);
             _isDisposed = true;
         }
 
         public void DisposeHandle(PtrHandle id)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
-            if (!_activeHandles.TryGetValue(id, out var blobId))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to dispose an unrecognized blob handle"
-                );
-            }
+            bool found = _activeHandles.TryGetValue(id, out var blobId);
+            TrecsAssert.That(found, "Attempted to dispose an unrecognized blob handle");
 
             _activeHandles.RemoveMustExist(id);
             _log.Trace("Disposed blob handle {0}", id);
@@ -305,7 +295,7 @@ namespace Trecs
             ref var info = ref _activeBlobs.GetValueByRef(blobId);
             info.RefCount -= 1;
 
-            TrecsDebugAssert.That(info.RefCount >= 0);
+            TrecsAssert.That(info.RefCount >= 0);
 
             if (info.RefCount == 0)
             {
@@ -318,7 +308,7 @@ namespace Trecs
 
         public void Deserialize(ISerializationReader reader)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             // Defensive: callers contract is ClearAll() before Deserialize, but
             // a wrong-order call would silently corrupt state — warn-then-clean
             // so the contract violation is observable in dev builds while still

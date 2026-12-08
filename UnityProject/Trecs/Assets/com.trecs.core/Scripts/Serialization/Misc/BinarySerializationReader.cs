@@ -31,7 +31,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _flags;
             }
         }
@@ -40,7 +40,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _formatVersion;
             }
         }
@@ -49,20 +49,20 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _version;
             }
         }
 
         public bool HasFlag(long flag)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             return (_flags & flag) != 0;
         }
 
         public void Start(ReadOnlyMemory<byte> data)
         {
-            TrecsDebugAssert.That(!_hasStarted);
+            TrecsAssert.That(!_hasStarted);
 
             _hasStarted = true;
             _data = data;
@@ -85,7 +85,7 @@ namespace Trecs
         /// </summary>
         public void Stop(bool verifySentinel)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             _hasStarted = false;
             _bitReader.Complete();
 
@@ -116,7 +116,7 @@ namespace Trecs
         /// </summary>
         void VerifySentinel()
         {
-            // SerializationException (not TrecsDebugAssert) because the end-
+            // SerializationException (not TrecsAssert) because the end-
             // of-payload sentinel is the primary defense against truncated /
             // corrupt streams and must fire in release builds too. Stripping
             // the check in release would let downstream code silently consume
@@ -146,16 +146,16 @@ namespace Trecs
 
         public bool ReadBit()
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             return _bitReader.ReadBit();
         }
 
         public void ReadObjectDelta(string name, ref object value, object baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(
                 baseValue,
                 "Delta serialization doesn't support null base values"
             );
@@ -167,15 +167,15 @@ namespace Trecs
 
             var serializer = _serializerManager.GetSerializerDelta(concreteType);
             serializer.DeserializeObjectDelta(ref value, baseValue, this);
-            TrecsDebugAssert.IsNotNull(value, "Delta serialization doesn't support null values");
-            TrecsDebugAssert.That(value.GetType() == concreteType);
-            TrecsDebugAssert.That(baseValue.GetType() == concreteType);
+            TrecsAssert.IsNotNull(value, "Delta serialization doesn't support null values");
+            TrecsAssert.That(value.GetType() == concreteType);
+            TrecsAssert.That(baseValue.GetType() == concreteType);
         }
 
         public void BlitReadDelta<T>(string name, ref T value, in T baseValue)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             var isChanged = _bitReader.ReadBit();
 
@@ -191,10 +191,10 @@ namespace Trecs
 
         public void ReadDelta<T>(string name, ref T value, in T baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 baseValue != null,
                 "Delta serialization doesn't support null base values"
             );
@@ -207,12 +207,14 @@ namespace Trecs
             {
                 object obj = value;
                 ReadObjectDelta(name, ref obj, baseValue);
-                TrecsDebugAssert.That(
-                    obj is T,
-                    "Wire concrete type {0} does not derive from T={1}",
-                    obj?.GetType(),
-                    type
-                );
+                if (!(obj is T))
+                {
+                    throw TrecsAssert.CreateException(
+                        "Wire concrete type {0} does not derive from T={1}",
+                        obj?.GetType(),
+                        type
+                    );
+                }
                 value = (T)obj;
                 return;
             }
@@ -220,12 +222,14 @@ namespace Trecs
             if (_includesTypeChecks)
             {
                 var savedType = TypeIdSerializer.Read(_data.Span, ref _offset);
-                TrecsDebugAssert.That(
-                    savedType == type,
-                    "Expected type {0} but found '{1}'",
-                    type,
-                    savedType
-                );
+                if (!(savedType == type))
+                {
+                    throw TrecsAssert.CreateException(
+                        "Expected type {0} but found '{1}'",
+                        type,
+                        savedType
+                    );
+                }
             }
 
             // Note that we don't do equality checks here, so it's up to
@@ -237,10 +241,10 @@ namespace Trecs
 
         public string ReadStringDelta(string name, string baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(
                 baseValue,
                 "Delta serialization doesn't support null base values"
             );
@@ -259,14 +263,14 @@ namespace Trecs
 
         public Type ReadTypeId(string name)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             return TypeIdSerializer.Read(_data.Span, ref _offset);
         }
 
         public void ReadObject(string name, ref object value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Read null bit
             bool isNull = _bitReader.ReadBit();
@@ -280,34 +284,34 @@ namespace Trecs
 
             var serializer = _serializerManager.GetSerializer(concreteType);
             serializer.DeserializeObject(ref value, this);
-            TrecsDebugAssert.IsNotNull(value);
-            TrecsDebugAssert.That(value.GetType() == concreteType);
+            TrecsAssert.IsNotNull(value);
+            TrecsAssert.That(value.GetType() == concreteType);
         }
 
         public void BlitRead<T>(string name, ref T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             MemoryBlitter.Read(ref value, _data.Span, ref _offset);
         }
 
         public unsafe void BlitReadArrayPtr<T>(string name, T* value, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             MemoryBlitter.ReadArrayPtr(value, length, _data.Span, ref _offset);
         }
 
         public unsafe void BlitReadArray<T>(string name, T[] buffer, int count)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             MemoryBlitter.ReadArray(buffer, count, _data.Span, ref _offset);
         }
 
         public void Read<T>(string name, ref T value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             var type = typeof(T);
 
@@ -317,12 +321,14 @@ namespace Trecs
             {
                 object obj = value;
                 ReadObject(name, ref obj);
-                TrecsDebugAssert.That(
-                    obj == null || obj is T,
-                    "Wire concrete type {0} does not derive from T={1}",
-                    obj?.GetType(),
-                    type
-                );
+                if (!(obj == null || obj is T))
+                {
+                    throw TrecsAssert.CreateException(
+                        "Wire concrete type {0} does not derive from T={1}",
+                        obj?.GetType(),
+                        type
+                    );
+                }
                 value = (T)obj;
                 return;
             }
@@ -342,12 +348,14 @@ namespace Trecs
             if (_includesTypeChecks)
             {
                 var savedType = TypeIdSerializer.Read(_data.Span, ref _offset);
-                TrecsDebugAssert.That(
-                    savedType == type,
-                    "Expected type {0} but found '{1}'",
-                    type,
-                    savedType
-                );
+                if (!(savedType == type))
+                {
+                    throw TrecsAssert.CreateException(
+                        "Expected type {0} but found '{1}'",
+                        type,
+                        savedType
+                    );
+                }
             }
 
             var serializer = _serializerManager.GetSerializer<T>();
@@ -356,7 +364,7 @@ namespace Trecs
 
         public string ReadString(string name)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Read null bit
             bool isNull = _bitReader.ReadBit();
@@ -393,13 +401,13 @@ namespace Trecs
 
         public unsafe void BlitReadRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             MemoryBlitter.ReadRaw(ptr, numBytes, _data.Span, ref _offset);
         }
 
         public int ReadBytes(string name, ref byte[] buffer)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             int length = 0;
             MemoryBlitter.Read(ref length, _data.Span, ref _offset);

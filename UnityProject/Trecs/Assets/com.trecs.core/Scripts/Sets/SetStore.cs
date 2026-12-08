@@ -44,7 +44,7 @@ namespace Trecs.Internal
         /// </summary>
         public void RegisterSet(EntitySet entitySet, WorldInfo worldInfo)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !EntitySets.ContainsKey(entitySet.Id),
                 "Set '{0}' is already registered",
                 entitySet.DebugName
@@ -53,7 +53,7 @@ namespace Trecs.Internal
             var groups = entitySet.Tags.IsNull
                 ? worldInfo.AllGroups
                 : worldInfo.GetGroupsWithTags(entitySet.Tags);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 groups.Count > 0,
                 "Set '{0}' matched no groups. Are the tags used by a template added to the WorldBuilder?",
                 entitySet.DebugName
@@ -89,7 +89,7 @@ namespace Trecs.Internal
         internal EntitySetStorage GetSet(SetId setId)
         {
             var found = EntitySets.TryGetValue(setId, out var result);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 found,
                 "Set with ID '{0}' not registered. Add it to the WorldBuilder via AddSet<T>().",
                 setId

@@ -73,7 +73,7 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly T Get(WorldAccessor world)
         {
-            TrecsDebugAssert.That(!IsNull, "Cannot Get on a null InputSharedPtr");
+            TrecsAssert.That(!IsNull, "Cannot Get on a null InputSharedPtr");
             return world.BlobCache.GetManagedBlob<T>(BlobId, updateAccessTime: true);
         }
 

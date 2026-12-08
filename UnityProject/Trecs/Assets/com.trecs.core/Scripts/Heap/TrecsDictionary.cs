@@ -198,7 +198,7 @@ namespace Trecs.Internal
         internal static int AppendKey(TrecsDictionaryHeader* header, in TKey key, int hash)
         {
             var index = header->Count;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 index < header->EntryCapacity,
                 "TrecsDictionary is full (capacity {0})",
                 header->EntryCapacity
@@ -394,7 +394,7 @@ namespace Trecs
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            TrecsDebugAssert.That(capacity >= 0, "initialCapacity must be non-negative");
+            TrecsAssert.That(capacity >= 0, "initialCapacity must be non-negative");
             var alignment = TrecsDictionaryLayout<TKey, TValue>.Alignment;
             TrecsAssert.That(
                 alignment <= DetachedBlock.MaxAlignment,
@@ -458,7 +458,7 @@ namespace Trecs
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
-            TrecsDebugAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
             var header = (TrecsDictionaryHeader*)
                 ResolveSlot(in heap.Resolver, out _).Address.ToPointer();
             if (minCapacity > header->EntryCapacity)

@@ -70,7 +70,7 @@ namespace Trecs.Tests
 
             // Second registration with different tags must throw.
             var ex = NAssert.Throws<TrecsException>(() => TagSet.FromTags(TagC, TagD));
-            StringAssert.Contains("TypeIdSet hash collision", ex.Message);
+            StringAssert.Contains("the XOR of their members collides", ex.Message);
         }
 
         [Test]
@@ -83,7 +83,7 @@ namespace Trecs.Tests
 
             TagSet.FromTags(CrossArityA, CrossArityB);
             var ex = NAssert.Throws<TrecsException>(() => TagSet.FromTags(CrossArityX));
-            StringAssert.Contains("TypeIdSet hash collision", ex.Message);
+            StringAssert.Contains("the XOR of their members collides", ex.Message);
         }
 
         // ── BurstableFromTags equivalence ────────────────────────────────────
@@ -167,12 +167,12 @@ namespace Trecs.Tests
             );
         }
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         [Test]
         public void BurstableFromTags_DuplicateTypeArgs_AssertsInDebug()
         {
             // XOR cancels duplicates, so the resulting id would diverge from
-            // the managed-side dedup path. The DEBUG-only assert catches the
+            // the managed-side dedup path. The assert catches the
             // misuse loudly.
             NAssert.Catch(() => TagSet.BurstableFromTags<TestAlpha, TestAlpha>());
             NAssert.Catch(() => TagSet.BurstableFromTags<TestAlpha, TestBeta, TestAlpha>());

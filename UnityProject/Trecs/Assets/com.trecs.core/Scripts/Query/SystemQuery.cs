@@ -61,6 +61,12 @@ namespace Trecs.Internal
 
         public readonly bool IsEmpty => _count == 0;
 
+        public readonly int Count => _count;
+
+        public readonly QueryTermKind GetKind(int term) => (QueryTermKind)_kinds[term];
+
+        public readonly int GetId(int term) => _ids[term];
+
         public void Add(QueryTermKind kind, int id)
         {
             TrecsAssert.That(_count < Capacity, "A query has at most {0} terms", Capacity);
@@ -253,16 +259,12 @@ namespace Trecs
         internal readonly RangeInt GroupRange()
         {
             TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
-            bool found = World.Data.TryGetQuery(World.Index, Terms, out int query);
-            World.ThrowIfFailed();
-            return found ? World.Data.Queries[query] : default;
+            return World.Data.Queries[World.Data.GetQuery(World.Index, Terms)];
         }
 
         public readonly int Count()
         {
-            int count = JobPlanScheduler.CountEntities(ref World.Data, World.Index, Terms);
-            World.ThrowIfFailed();
-            return count;
+            return JobPlanScheduler.CountEntities(ref World.Data, World.Index, Terms);
         }
 
         /// <inheritdoc cref="QueryBuilder.Indices"/>

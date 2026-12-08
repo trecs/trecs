@@ -67,7 +67,7 @@ namespace Trecs
         }
 
         /// <summary>
-        /// 0-based index for array access. In DEBUG builds, asserts the value is
+        /// 0-based index for array access. Asserts the value is
         /// not the null sentinel; in release the assert is stripped and a null
         /// GroupIndex yields -1, which will crash any downstream array access
         /// loudly. Guard with <see cref="IsNull"/> first when null is possible.
@@ -77,7 +77,7 @@ namespace Trecs
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     _raw != 0,
                     "Cannot get Index of a null GroupIndex. Check IsNull first."
                 );

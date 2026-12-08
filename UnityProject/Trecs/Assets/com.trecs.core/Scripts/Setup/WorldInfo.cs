@@ -128,7 +128,7 @@ namespace Trecs
                         // GroupIndex is 1-based; 0 is Null. Real groups occupy
                         // raw values 1..ushort.MaxValue, so at most 65535 real
                         // groups can exist (0-based indices 0..65534).
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             indexToTagSet.Count < ushort.MaxValue,
                             "GroupIndex exhausted — world cannot have more than {0} groups",
                             ushort.MaxValue
@@ -174,7 +174,7 @@ namespace Trecs
 
             foreach (var resolvedTemplate in resolvedTemplatesList)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     resolvedTemplate.AllTags.Tags.Count > 0,
                     "Template {0} must have at least one tag",
                     resolvedTemplate.DebugName
@@ -185,17 +185,17 @@ namespace Trecs
                     || resolvedTemplate.AllBaseTemplates.Contains(TrecsTemplates.Globals.Template)
                 )
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         globalTemplate == null,
                         "Found multiple global templates.  There can only be one."
                     );
                     globalTemplate = resolvedTemplate;
 
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         resolvedTemplate.Groups.Count == 1,
                         "Global template must only be in one group"
                     );
-                    TrecsDebugAssert.That(!globalGroup.HasValue);
+                    TrecsAssert.That(!globalGroup.HasValue);
                     globalGroup = resolvedTemplate.Groups[0];
                 }
 
@@ -204,7 +204,7 @@ namespace Trecs
                     var group = resolvedTemplate.Groups[i];
                     var groupTagSet = resolvedTemplate.GroupTagSets[i];
 
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         groupInfos[group.Index] == null,
                         "Found same group {0} added multiple times. Groups must be unique.",
                         group
@@ -223,7 +223,7 @@ namespace Trecs
                 }
 
                 var wasAdded = _resolvedTemplateSet.Add(resolvedTemplate.Template);
-                TrecsDebugAssert.That(wasAdded);
+                TrecsAssert.That(wasAdded);
             }
 
             foreach (var resolvedTemplate in resolvedTemplatesList)
@@ -235,7 +235,7 @@ namespace Trecs
 
                 foreach (var baseType in resolvedTemplate.AllBaseTemplates)
                 {
-                    TrecsDebugAssert.That(!_resolvedTemplateSet.Contains(baseType));
+                    TrecsAssert.That(!_resolvedTemplateSet.Contains(baseType));
 
                     if (_allTemplatesSet.Add(baseType))
                     {
@@ -244,7 +244,7 @@ namespace Trecs
                 }
             }
 
-            TrecsDebugAssert.IsNotNull(globalTemplate);
+            TrecsAssert.IsNotNull(globalTemplate);
 
             _globalTemplate = globalTemplate;
             _globalGroup = globalGroup.Value;
@@ -322,7 +322,7 @@ namespace Trecs
                 var tags = fullTagSet.Tags;
                 int n = tags.Count;
 
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     n <= MaxTagsPerGroupForFastPath,
                     "Group {0} has {1} tags, exceeding the fast-path subset-enumeration cap of {2}. "
                         + "Raise MaxTagsPerGroupForFastPath if this is intentional, but be aware "
@@ -427,7 +427,7 @@ namespace Trecs
                 return index;
             }
 
-            throw TrecsDebugAssert.CreateException("No group registered for tag set {0}", tagSet);
+            throw TrecsAssert.CreateException("No group registered for tag set {0}", tagSet);
         }
 
         /// <summary>
@@ -435,8 +435,8 @@ namespace Trecs
         /// </summary>
         public TagSet ToTagSet(GroupIndex groupIndex)
         {
-            TrecsDebugAssert.That(!groupIndex.IsNull, "Cannot resolve Null GroupIndex to a TagSet");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!groupIndex.IsNull, "Cannot resolve Null GroupIndex to a TagSet");
+            TrecsAssert.That(
                 groupIndex.Index < _indexToTagSet.Length,
                 "GroupIndex {0} out of range [0, {1})",
                 groupIndex.Index,
@@ -507,7 +507,7 @@ namespace Trecs
             while (!baseTypeProcessQueue.IsEmpty())
             {
                 var baseType = baseTypeProcessQueue.Dequeue();
-                TrecsDebugAssert.That(enqueuedBaseTypes.Contains(baseType));
+                TrecsAssert.That(enqueuedBaseTypes.Contains(baseType));
                 allBaseTypesList.Add(baseType);
                 _log.Trace(
                     "Added base type {0} to entity {1}",
@@ -560,7 +560,7 @@ namespace Trecs
 
             foreach (var (componentType, componentDecs) in allComponentDecMap)
             {
-                TrecsDebugAssert.That(componentDecs.Count > 0);
+                TrecsAssert.That(componentDecs.Count > 0);
 
                 var resolvedDecs = componentDecs[0]
                     .MergeAsConcrete(componentDecs, template.DebugName);
@@ -575,7 +575,7 @@ namespace Trecs
 
             foreach (var baseType in template.LocalBaseTemplates)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     baseType.Partitions.IsEmpty(),
                     "Partitions must only be specified on the concrete template, not on a base template"
                 );
@@ -693,7 +693,7 @@ namespace Trecs
                 return groups;
             }
 
-            throw TrecsDebugAssert.CreateException("No groups found for template {0}", template);
+            throw TrecsAssert.CreateException("No groups found for template {0}", template);
         }
 
         public ReadOnlyIterableHashSet<Tag> GetGroupTags(GroupIndex group)
@@ -703,7 +703,7 @@ namespace Trecs
                 return _groupInfos[group.Index].Tags;
             }
 
-            throw TrecsDebugAssert.CreateException("Unrecognized group {0}", group);
+            throw TrecsAssert.CreateException("Unrecognized group {0}", group);
         }
 
         public Template GetSingleTemplateForTags(TagSet tags) =>
@@ -716,7 +716,7 @@ namespace Trecs
                 return _groupInfos[group.Index].ResolvedTemplate;
             }
 
-            throw TrecsDebugAssert.CreateException("No template found for group {0}", group);
+            throw TrecsAssert.CreateException("No template found for group {0}", group);
         }
 
         public ResolvedTemplate GetResolvedTemplateForTags(TagSet tags) =>
@@ -737,7 +737,7 @@ namespace Trecs
             Tag replacement
         )
         {
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             AssertActiveVariantIsActuallyActive(current, activeVariant);
 #endif
             // XOR by 0 is identity, so default(Tag).Value==0 handles the
@@ -753,7 +753,7 @@ namespace Trecs
         // XOR-direct — see ReplaceDimensionTags for the contract.
         internal static TagSet RemoveDimensionTags(TagSet current, Tag activeVariant)
         {
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             AssertActiveVariantIsActuallyActive(current, activeVariant);
 #endif
             int newId = current.Id ^ activeVariant.Value;
@@ -762,7 +762,7 @@ namespace Trecs
             return new TagSet(newId);
         }
 
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         static void AssertActiveVariantIsActuallyActive(TagSet current, Tag activeVariant)
         {
             if (activeVariant.Value == 0)
@@ -774,7 +774,7 @@ namespace Trecs
                 if (tags[i].Value == activeVariant.Value)
                     return;
             }
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "ReplaceDimensionTags / RemoveDimensionTags called with activeVariant {0} that is not in current TagSet {1} — XOR math would produce an unregistered TagSet id",
                 activeVariant,
                 current

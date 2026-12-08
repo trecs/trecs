@@ -386,7 +386,7 @@ namespace Trecs
         /// </summary>
         public readonly NativeEntityInitializer AddEntity(TagSet tags)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _threadIndex == 0,
                 "AddEntity without a sort key runs on the main thread only"
             );
@@ -419,19 +419,22 @@ namespace Trecs
 
         readonly int GroupOf(TagSet tags)
         {
-            if (!_tagSetToGroup.TryGetValue(tags.Id, out var group))
+            bool found = _tagSetToGroup.TryGetValue(tags.Id, out var group);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            if (!found)
             {
                 throw new TrecsException(
                     "AddEntity: TagSet does not resolve to a unique registered group"
                 );
             }
+#endif
             return group.Index;
         }
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertStructuralChangesAllowed()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0,
                 "Attempted structural change (add/remove/move) from a non-fixed context. "
                     + "Structural changes are only allowed from Fixed-role and "
@@ -445,10 +448,10 @@ namespace Trecs
         internal readonly bool CanUseVariableData =>
             (_flags & NativeWorldAccessorFlags.AllowVariableData) != 0;
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanUseVariableData()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 CanUseVariableData,
                 "Variable-update state needs a Variable-role or Unrestricted-role accessor"
             );
@@ -460,10 +463,10 @@ namespace Trecs
         /// <c>AssertStructuralChangesAllowed</c> — both are restricted to
         /// Fixed-role and Unrestricted-role accessors.
         /// </summary>
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanMutateHeap()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0,
                 "Attempted heap mutation (Write / Set / Clone / Dispose) on a heap "
                     + "pointer from a non-fixed Burst job. Heap mutation is only "
@@ -477,7 +480,7 @@ namespace Trecs
         internal readonly void RemoveEntity(EntityIndex entityIndex)
         {
             AssertStructuralChangesAllowed();
-            TrecsDebugAssert.That(entityIndex != EntityIndex.Null);
+            TrecsAssert.That(entityIndex != EntityIndex.Null);
 
             var simpleNativeBag = _removeQueue.GetBag(_threadIndex);
             simpleNativeBag.Enqueue(_accessorId);

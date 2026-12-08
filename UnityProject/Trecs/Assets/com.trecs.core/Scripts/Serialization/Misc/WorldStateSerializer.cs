@@ -41,12 +41,12 @@ namespace Trecs
             _worldDef = world.WorldInfo;
             _world = world;
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             RegisterComponentTypeIds(_worldDef);
 #endif
         }
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
         static void RegisterComponentTypeIds(WorldInfo worldInfo)
         {
             foreach (var template in worldInfo.ResolvedTemplates)
@@ -54,7 +54,7 @@ namespace Trecs
                 foreach (var componentDec in template.ComponentDeclarations)
                 {
                     var componentType = componentDec.ComponentType;
-                    TrecsDebugAssert.That(TypeId.IsRegistered(componentType));
+                    TrecsAssert.That(TypeId.IsRegistered(componentType));
                 }
             }
         }
@@ -100,11 +100,13 @@ namespace Trecs
                     array.ComponentType,
                     out var dispatcher
                 );
-                TrecsDebugAssert.That(
-                    ok,
-                    "Stream marks a custom serializer for component type {0} but none is registered on this world",
-                    array.ComponentType
-                );
+                if (!ok)
+                {
+                    throw TrecsAssert.CreateException(
+                        "Stream marks a custom serializer for component type {0} but none is registered on this world",
+                        array.ComponentType
+                    );
+                }
                 dispatcher.Deserialize(array, count, reader);
                 return;
             }
@@ -135,7 +137,7 @@ namespace Trecs
 
         void DeserializeStateImpl(ISerializationReader reader)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_world.SystemRunner.JobScheduler.HasOutstandingJobs,
                 "State loads while jobs that use it may run"
             );
@@ -276,7 +278,7 @@ namespace Trecs
                 {
                     writer.PushScope("Component{0}", k);
                     var slot = slots[k];
-                    TrecsDebugAssert.That(slot.Id == subMap.UnsafeKeys[k].Key);
+                    TrecsAssert.That(slot.Id == subMap.UnsafeKeys[k].Key);
                     writer.Write("TypeId", slot.Id);
 
                     IComponentArray componentArray = subMap.UnsafeValues[k];
@@ -514,16 +516,29 @@ namespace Trecs
             var setIds = setStore.SetIds;
             var sets = setStore.EntitySets;
             var numSets = reader.Read<int>("NumSets");
-            TrecsDebugAssert.That(numSets >= 0);
 
-            TrecsDebugAssert.IsEqual(setIds.Length, numSets);
+            if (setIds.Length != numSets)
+            {
+                throw TrecsAssert.CreateException(
+                    "The snapshot does not match the world: {0} != {1}",
+                    setIds.Length,
+                    numSets
+                );
+            }
 
             for (int i = 0; i < numSets; i++)
             {
                 var setId = reader.Read<SetId>("SetId");
 
                 var currentSetId = setIds[i];
-                TrecsDebugAssert.IsEqual(setId, currentSetId);
+                if (setId != currentSetId)
+                {
+                    throw TrecsAssert.CreateException(
+                        "The snapshot does not match the world: {0} != {1}",
+                        setId,
+                        currentSetId
+                    );
+                }
 
                 var groupMap = sets[setId];
 
@@ -548,9 +563,15 @@ namespace Trecs
         )
         {
             var count = reader.Read<int>("Count");
-            TrecsDebugAssert.That(count >= 0);
 
-            TrecsDebugAssert.IsEqual(count, entityIndexToReferenceMap.Length);
+            if (count != entityIndexToReferenceMap.Length)
+            {
+                throw TrecsAssert.CreateException(
+                    "The snapshot does not match the world: {0} != {1}",
+                    count,
+                    entityIndexToReferenceMap.Length
+                );
+            }
 
             for (int i = 0; i < count; i++)
             {
@@ -570,7 +591,10 @@ namespace Trecs
             ReadEntityIndexToReferenceMap(entityHandlesMap._entityIndexToReferenceMap, reader);
 
             var nextFreeIndex = reader.Read<int>("NextFreeIndex");
-            TrecsDebugAssert.That(nextFreeIndex >= 0);
+            if (nextFreeIndex < 0)
+            {
+                throw new TrecsException("The data holds a negative index");
+            }
 
             entityHandlesMap._nextFree.Value = nextFreeIndex;
         }
@@ -580,16 +604,29 @@ namespace Trecs
             var groupEntityComponentsDB = _world.ComponentStore.GroupEntityComponentsDB;
 
             var numItems = reader.Read<int>("Count");
-            TrecsDebugAssert.That(numItems >= 0);
 
-            TrecsDebugAssert.IsEqual(groupEntityComponentsDB.Length, numItems);
+            if (groupEntityComponentsDB.Length != numItems)
+            {
+                throw TrecsAssert.CreateException(
+                    "The snapshot does not match the world: {0} != {1}",
+                    groupEntityComponentsDB.Length,
+                    numItems
+                );
+            }
 
             for (int i = 0; i < numItems; i++)
             {
                 var tagSet = reader.Read<TagSet>("Group");
                 var group = _worldDef.ToGroupIndex(tagSet);
 
-                TrecsDebugAssert.IsEqual(GroupIndex.FromIndex(i), group);
+                if (GroupIndex.FromIndex(i) != group)
+                {
+                    throw TrecsAssert.CreateException(
+                        "The snapshot does not match the world: {0} != {1}",
+                        GroupIndex.FromIndex(i),
+                        group
+                    );
+                }
 
                 var subMap = groupEntityComponentsDB[i];
 
@@ -622,18 +659,27 @@ namespace Trecs
                     continue;
                 }
 
-                TrecsDebugAssert.That(
-                    subMap.Count == numComponents,
-                    "Unexpected number of components for group {0}. Expected {1} (from snapshot), got {2} (in memory)",
-                    group,
-                    numComponents,
-                    subMap.Count
-                );
+                if (!(subMap.Count == numComponents))
+                {
+                    throw TrecsAssert.CreateException(
+                        "Unexpected number of components for group {0}. Expected {1} (from snapshot), got {2} (in memory)",
+                        group,
+                        numComponents,
+                        subMap.Count
+                    );
+                }
 
                 for (int k = 0; k < numComponents; k++)
                 {
                     var componentId = reader.Read<TypeId>("TypeId");
-                    TrecsDebugAssert.IsEqual(subMap.UnsafeKeys[k].Key, componentId);
+                    if (subMap.UnsafeKeys[k].Key != componentId)
+                    {
+                        throw TrecsAssert.CreateException(
+                            "The snapshot does not match the world: {0} != {1}",
+                            subMap.UnsafeKeys[k].Key,
+                            componentId
+                        );
+                    }
 
                     if (ShouldSkip(group, componentId))
                     {
@@ -778,7 +824,7 @@ namespace Trecs
             reader.BlitRead("BlockGuard", ref actual);
             if (actual != (byte)expected)
             {
-                // SerializationException (not TrecsDebugAssert) because drift
+                // SerializationException (not TrecsAssert) because drift
                 // detection is load-bearing in release builds too — letting a
                 // misaligned bit stream cascade silently into the next section
                 // would produce garbage entity-array reads, which is much

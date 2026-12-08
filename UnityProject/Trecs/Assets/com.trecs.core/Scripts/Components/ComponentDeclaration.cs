@@ -66,7 +66,7 @@ namespace Trecs.Internal
             string templateContext
         )
         {
-            TrecsDebugAssert.That(declarations.Contains(this));
+            TrecsAssert.That(declarations.Contains(this));
 
             bool? variableUpdateOnly = null;
             bool? isInput = null;
@@ -83,7 +83,7 @@ namespace Trecs.Internal
                 {
                     if (variableUpdateOnly.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             variableUpdateOnly.Value == dec.VariableUpdateOnly.Value,
                             "Found conflicting VariableUpdateOnly declarations for component type {0} while processing template {1}",
                             _componentType,
@@ -100,7 +100,7 @@ namespace Trecs.Internal
                 {
                     if (isInput.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             isInput.Value == dec.IsInput.Value,
                             "Found conflicting IsInput declarations for component type {0} while processing template {1}",
                             _componentType,
@@ -117,7 +117,7 @@ namespace Trecs.Internal
                 {
                     if (isConstant.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             isConstant.Value == dec.IsConstant.Value,
                             "Found conflicting IsConstant declarations for component type {0} while processing template {1}",
                             _componentType,
@@ -134,7 +134,7 @@ namespace Trecs.Internal
                 {
                     if (isInterpolated.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             isInterpolated.Value == dec.IsInterpolated.Value,
                             "Found conflicting IsInterpolated declarations for component type {0} while processing template {1}",
                             _componentType,
@@ -151,7 +151,7 @@ namespace Trecs.Internal
                 {
                     if (inputFrameBehaviour.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             inputFrameBehaviour.Value == dec.MissingInputBehavior.Value,
                             "Found conflicting MissingInputBehavior declarations for component type {0} while processing template {1}",
                             _componentType,
@@ -168,7 +168,7 @@ namespace Trecs.Internal
                 {
                     if (defaultValue.HasValue)
                     {
-                        TrecsDebugAssert.That(
+                        TrecsAssert.That(
                             UnmanagedUtil.BlittableEquals(dec.Default.Value, defaultValue.Value),
                             "Found multiple non-equal default values for component type {0} while processing template {1}",
                             _componentType,
@@ -187,7 +187,7 @@ namespace Trecs.Internal
             bool isConstantChoice = isConstant ?? false;
             bool isInterpolatedChoice = isInterpolated ?? false;
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !isInterpolatedChoice || !isConstantChoice,
                 "Component type {0} cannot be both Interpolated and Constant while processing template {1}",
                 _componentType,
@@ -196,8 +196,8 @@ namespace Trecs.Internal
 
             if (isInputChoice)
             {
-                TrecsDebugAssert.That(inputFrameBehaviour.HasValue);
-                TrecsDebugAssert.That(
+                TrecsAssert.That(inputFrameBehaviour.HasValue);
+                TrecsAssert.That(
                     !isConstantChoice,
                     "Component type {0} cannot be both Input and Constant while processing template {1}",
                     _componentType,
@@ -207,7 +207,7 @@ namespace Trecs.Internal
                 // Input + Interpolated is valid (e.g. camera transform sent as input
                 // but interpolated during recording playback)
 
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !variableUpdateOnlyChoice,
                     "Component type {0} cannot be both Input and VariableUpdateOnly while processing template {1}",
                     _componentType,
@@ -229,7 +229,7 @@ namespace Trecs.Internal
 
             if (isInterpolatedChoice)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !variableUpdateOnlyChoice,
                     "Component type {0} cannot be both Interpolated and VariableUpdateOnly while processing template {1}",
                     _componentType,

@@ -15,7 +15,7 @@ namespace Trecs.Serialization
 
         public void Serialize(in TElem[] value, ISerializationWriter writer)
         {
-            TrecsDebugAssert.IsNotNull(value);
+            TrecsAssert.IsNotNull(value);
 
             writer.Write("Count", value.Length);
             writer.BlitWriteArray("Value", value, value.Length);
@@ -24,7 +24,10 @@ namespace Trecs.Serialization
         public void Deserialize(ref TElem[] value, ISerializationReader reader)
         {
             var length = reader.Read<int>("Count");
-            TrecsDebugAssert.That(length >= 0);
+            if (length < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             if (length == 0)
             {

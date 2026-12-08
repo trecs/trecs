@@ -45,47 +45,57 @@ namespace Trecs.Internal
         )
         {
             int magic = reader.ReadInt32();
-            TrecsDebugAssert.That(
-                magic == Magic,
-                "Invalid native blob {0}: bad magic {x} (expected {x})",
-                sourceDescription,
-                magic,
-                Magic
-            );
+            if (!(magic == Magic))
+            {
+                throw TrecsAssert.CreateException(
+                    "Invalid native blob {0}: bad magic {x} (expected {x})",
+                    sourceDescription,
+                    magic,
+                    Magic
+                );
+            }
 
             int version = reader.ReadInt32();
-            TrecsDebugAssert.That(
-                version == expectedSerializationVersion,
-                "Native blob serialization version mismatch in {0}: file is {1}, current is {2}",
-                sourceDescription,
-                version,
-                expectedSerializationVersion
-            );
+            if (!(version == expectedSerializationVersion))
+            {
+                throw TrecsAssert.CreateException(
+                    "Native blob serialization version mismatch in {0}: file is {1}, current is {2}",
+                    sourceDescription,
+                    version,
+                    expectedSerializationVersion
+                );
+            }
 
             int size = reader.ReadInt32();
             int alignment = reader.ReadInt32();
 
-            TrecsDebugAssert.That(
-                size > 0 && size <= MaxBlobSize,
-                "Invalid native blob size {0} in {1}",
-                size,
-                sourceDescription
-            );
-            TrecsDebugAssert.That(
-                alignment > 0 && (alignment & (alignment - 1)) == 0,
-                "Invalid native blob alignment {0} in {1}",
-                alignment,
-                sourceDescription
-            );
+            if (!(size > 0 && size <= MaxBlobSize))
+            {
+                throw TrecsAssert.CreateException(
+                    "Invalid native blob size {0} in {1}",
+                    size,
+                    sourceDescription
+                );
+            }
+            if (!(alignment > 0 && (alignment & (alignment - 1)) == 0))
+            {
+                throw TrecsAssert.CreateException(
+                    "Invalid native blob alignment {0} in {1}",
+                    alignment,
+                    sourceDescription
+                );
+            }
 
             var remaining = stream.Length - stream.Position;
-            TrecsDebugAssert.That(
-                remaining >= size,
-                "Native blob {0} truncated: expected {1} bytes, only {2} available",
-                sourceDescription,
-                size,
-                remaining
-            );
+            if (!(remaining >= size))
+            {
+                throw TrecsAssert.CreateException(
+                    "Native blob {0} truncated: expected {1} bytes, only {2} available",
+                    sourceDescription,
+                    size,
+                    remaining
+                );
+            }
 
             NativeBlobBox box = null;
             try
@@ -101,7 +111,7 @@ namespace Trecs.Internal
                     int bytesRead = stream.Read(span.Slice(totalRead));
                     if (bytesRead == 0)
                     {
-                        throw TrecsDebugAssert.CreateException(
+                        throw TrecsAssert.CreateException(
                             "Short read on native blob {0}: expected {1} bytes, got {2}",
                             sourceDescription,
                             size,

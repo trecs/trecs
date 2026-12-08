@@ -14,7 +14,7 @@ namespace Trecs.Internal
 
         internal void Initialize(World world)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             var registeredTypes = new HashSet<Type>();
             foreach (var saver in _savers)
             {

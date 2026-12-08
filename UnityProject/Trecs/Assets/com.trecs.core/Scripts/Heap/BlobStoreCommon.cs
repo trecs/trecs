@@ -249,7 +249,7 @@ namespace Trecs.Internal
                 bytesToRemove -= info.NativeBytes;
 
                 var wasRemoved = cache.TryRemove(info.BlobId, out var blobValue);
-                TrecsDebugAssert.That(wasRemoved);
+                TrecsAssert.That(wasRemoved);
 
                 _log?.Trace("Disposing native blob {0}", info.BlobId);
                 DisposeBlob(blobValue, isNative: true);
@@ -288,7 +288,7 @@ namespace Trecs.Internal
             foreach (var info in queue)
             {
                 var wasRemoved = cache.TryRemove(info.BlobId, out var blobValue);
-                TrecsDebugAssert.That(wasRemoved);
+                TrecsAssert.That(wasRemoved);
 
                 _log?.Trace("Disposing managed blob {0}", info.BlobId);
                 DisposeBlob(blobValue, isNative: false);

@@ -43,7 +43,7 @@ namespace Trecs
             IComponentBuilder[] componentBuilders
         )
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _entitySubmitter.Preallocate(group, initialCapacity, componentBuilders);
         }
 
@@ -53,7 +53,7 @@ namespace Trecs
             int callerLine = 0
         )
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             var resolvedTemplate = _worldInfo.GetResolvedTemplateForGroup(group);
 
@@ -83,32 +83,32 @@ namespace Trecs
 
         internal void QueueSetTag(int accessorId, EntityIndex from, Tag tag)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _entitySubmitter.QueueManagedSetTag(accessorId, from, tag);
         }
 
         internal void QueueUnsetTag(int accessorId, EntityIndex from, Tag tag)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _entitySubmitter.QueueManagedUnsetTag(accessorId, from, tag);
         }
 
         internal bool IsScheduledForRemove(EntityIndex entityIndex)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _entitySubmitter.IsScheduledForRemove(entityIndex);
         }
 
         internal bool IsScheduledForMove(EntityIndex entityIndex)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _entitySubmitter.IsScheduledForMove(entityIndex);
         }
 
         internal void RemoveEntity(EntityIndex entityIndex)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!entityIndex.IsNull);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!entityIndex.IsNull);
 
             var template = _worldInfo.GetResolvedTemplateForGroup(entityIndex.GroupIndex);
 
@@ -118,7 +118,7 @@ namespace Trecs
 
         internal void RemoveAllEntitiesInGroup(GroupIndex group, int entityCount)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             _entitySubmitter.QueueRemoveAllInGroup(group, entityCount);
         }
@@ -130,12 +130,12 @@ namespace Trecs
 
         internal EntitySetStorage GetSet(SetId setId)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             var sets = _sets.EntitySets;
 
             var found = sets.TryGetValue(setId, out var result);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 found,
                 "Set with ID '{0}' not registered. Add it to the WorldBuilder via AddSet<T>().",
                 setId
@@ -150,13 +150,13 @@ namespace Trecs
             NativeWorldTickInfo tickInfo
         )
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _entitySubmitter.ProvideNativeWorldAccessor(accessorId, flags, tickInfo);
         }
 
         internal NativeArray<EntityHandle> BatchClaimIds(int count, Allocator allocator)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _entitySubmitter.BatchClaimIds(count, allocator);
         }
     }

@@ -1298,7 +1298,7 @@ namespace Trecs.Tests
         /// release builds, since the guards throw
         /// <see cref="SerializationException"/> rather than a debug-only
         /// assert — could drift silently (e.g. someone replacing the throw
-        /// with a <c>TrecsDebugAssert</c>).
+        /// with a <c>TrecsAssert</c>).
         /// </para>
         /// </summary>
         [TestCase(0xA1, "AfterTimingFields")]

@@ -50,8 +50,9 @@ namespace Trecs.Internal
         internal NativeSharedHeapSideTableEntry ResolveEntry<T>(uint handle)
             where T : unmanaged
         {
+            bool found = TryResolveEntry(handle, out var entry);
             TrecsAssert.That(
-                TryResolveEntry(handle, out var entry),
+                found,
                 "NativeSharedPtrResolver could not resolve handle {0} "
                     + "(null, out of range, freed, or stale generation)",
                 handle
@@ -104,8 +105,9 @@ namespace Trecs.Internal
         )
             where T : unmanaged
         {
+            bool found = TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr);
             TrecsAssert.That(
-                TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr),
+                found,
                 "NativeSharedPtrResolver could not resolve handle {0} "
                     + "(null, out of range, freed, or stale generation)",
                 handle
@@ -169,12 +171,12 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static uint EncodeHandle(uint generation, uint index)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 index >= 1 && index <= NativeHeapResolver.MaxIndex,
                 "Side-table index {0} out of range",
                 index
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 generation >= 1 && generation <= 0xFF,
                 "Generation {0} out of range",
                 generation

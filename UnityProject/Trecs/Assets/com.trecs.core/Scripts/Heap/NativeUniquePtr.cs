@@ -90,7 +90,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(alloc.Ptr != IntPtr.Zero, "AllocTakingOwnership: null pointer");
+            TrecsAssert.That(alloc.Ptr != IntPtr.Zero, "AllocTakingOwnership: null pointer");
             var handle = chunkStore.AllocExternal(
                 alloc.Ptr,
                 alloc.AllocSize,
@@ -146,7 +146,7 @@ namespace Trecs
 
         internal readonly void Dispose(NativeHeap chunkStore)
         {
-            TrecsDebugAssert.That(Handle.Value != 0);
+            TrecsAssert.That(Handle.Value != 0);
             // Validate TypeId before freeing — catches accidental cross-heap dispose
             // (e.g. passing a TrecsList handle to NativeUniquePtr.Dispose, or a wrong-T
             // handle).

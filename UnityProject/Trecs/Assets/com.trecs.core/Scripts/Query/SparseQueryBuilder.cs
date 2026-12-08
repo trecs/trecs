@@ -245,13 +245,10 @@ namespace Trecs
             var iter = CreateIterator();
 
             var movedFirst = iter.MoveNext();
-            TrecsDebugAssert.That(movedFirst, "Query matched no entities");
+            TrecsAssert.That(movedFirst, "Query matched no entities");
             var result = iter.Current;
             var movedSecond = iter.MoveNext();
-            TrecsDebugAssert.That(
-                !movedSecond,
-                "Query matched multiple entities, expected exactly one"
-            );
+            TrecsAssert.That(!movedSecond, "Query matched multiple entities, expected exactly one");
 
             return result;
         }
@@ -321,7 +318,7 @@ namespace Trecs
 
         static TagSet MergeTags(TagSet existing, TagSet addition)
         {
-            TrecsDebugAssert.That(!addition.IsNull);
+            TrecsAssert.That(!addition.IsNull);
             return existing.IsNull ? addition : existing.CombineWith(addition);
         }
     }

@@ -37,7 +37,7 @@ namespace Trecs
         PinnedBytes _pendingData;
         bool _hasPendingCopy;
         readonly BitWriter _bitWriter = new();
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         readonly SerializationMemoryTracker _memoryTracker = new();
 #endif
         long _flags;
@@ -55,7 +55,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _flags;
             }
         }
@@ -64,7 +64,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _version;
             }
         }
@@ -73,23 +73,23 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _dataBuffer;
             }
         }
 
         public bool HasFlag(long flag)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             return (_flags & flag) != 0;
         }
 
         public string GetMemoryReport()
         {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             return _memoryTracker.GenerateReport();
 #else
-            return "Memory tracking is disabled (TRECS_INTERNAL_CHECKS not defined)";
+            return "Memory tracking needs ENABLE_UNITY_COLLECTIONS_CHECKS or UNITY_DOTS_DEBUG";
 #endif
         }
 
@@ -102,13 +102,13 @@ namespace Trecs
         {
             using var _ = TrecsProfiling.Start("SerializationWriter.Start");
 
-            TrecsDebugAssert.That(!_hasStarted);
+            TrecsAssert.That(!_hasStarted);
             CompletePendingCopy();
             _hasStarted = true;
 
             var reservedUnused =
                 flags & SerializationFlags.ReservedMask & ~SerializationFlags.AllDefinedMask;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 reservedUnused == 0,
                 "Flag bits {0:X} are reserved for Trecs and must not be set by app code. Use bits >= SerializationFlags.FirstUserBitIndex ({1}) for app-defined flags.",
                 reservedUnused,
@@ -122,7 +122,7 @@ namespace Trecs
             _deferredRanges.Clear();
             _bitWriter.Reset();
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.Reset(enableMemoryTracking);
 #else
             if (enableMemoryTracking)
@@ -135,7 +135,7 @@ namespace Trecs
         public void BlitWriteDelta<T>(string name, in T value, in T baseValue)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             bool isChanged = !UnmanagedUtil.BlittableEquals(value, baseValue);
             _bitWriter.WriteBit(isChanged);
@@ -148,35 +148,35 @@ namespace Trecs
 
         public void WriteObjectDelta(string name, object value, object baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.IsNotNull(value, "Delta serialization doesn't support null values");
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(value, "Delta serialization doesn't support null values");
+            TrecsAssert.IsNotNull(
                 baseValue,
                 "Delta serialization doesn't support null base values"
             );
 
             var concreteValueType = value.GetType();
-            TrecsDebugAssert.That(concreteValueType == baseValue.GetType());
+            TrecsAssert.That(concreteValueType == baseValue.GetType());
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
             _memoryTracker.BeginTrackingField(name, concreteValueType);
 #endif
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 concreteValueType.DerivesFrom(
                     typeof(IEquatable<>).MakeGenericType(concreteValueType)
                 )
             );
 #endif
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long typeIdStartPos = _dataBuffer.WrittenCount;
 #endif
             TypeIdSerializer.Write(concreteValueType, _dataBuffer);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackTypeId(
                 concreteValueType,
                 (int)(_dataBuffer.WrittenCount - typeIdStartPos)
@@ -188,14 +188,14 @@ namespace Trecs
             var serializer = _serializerManager.GetSerializerDelta(concreteValueType);
             serializer.SerializeObjectDelta(value, baseValue, this);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.EndTrackingField((int)(_dataBuffer.WrittenCount - startPos));
 #endif
         }
 
         public void WriteBit(bool value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             _bitWriter.WriteBit(value);
         }
@@ -210,11 +210,11 @@ namespace Trecs
         //   instantiate.
         public void WriteDelta<T>(string name, in T value, in T baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.That(value != null, "Delta serialization doesn't support null values");
-            TrecsDebugAssert.That(
+            TrecsAssert.That(value != null, "Delta serialization doesn't support null values");
+            TrecsAssert.That(
                 baseValue != null,
                 "Delta serialization doesn't support null base values"
             );
@@ -229,29 +229,29 @@ namespace Trecs
                 return;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 type == typeof(Type) || type.IsValueType || value.GetType() == type,
                 "WriteDelta<T> requires the runtime type to match T={0} exactly; use WriteObjectDelta for polymorphic types",
                 type
             );
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 type == typeof(Type) || type.IsValueType || baseValue.GetType() == type,
                 "WriteDelta<T> requires baseValue runtime type to match T={0} exactly",
                 type
             );
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
             long typeIdBytes = 0;
 #endif
 
             if (_includeTypeChecks)
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 long typeIdStartPos = _dataBuffer.WrittenCount;
 #endif
                 TypeIdSerializer.Write(type, _dataBuffer);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 typeIdBytes = _dataBuffer.WrittenCount - typeIdStartPos;
 #endif
             }
@@ -260,14 +260,14 @@ namespace Trecs
             // the serializer to do delta optimization logic
             var serializer = _serializerManager.GetSerializerDelta<T>();
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long dataStartPos = _dataBuffer.WrittenCount;
             _memoryTracker.BeginTrackingField(name, type);
 #endif
 
             serializer.SerializeDelta(value, baseValue, this);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long totalBytesWritten = _dataBuffer.WrittenCount - dataStartPos;
             _memoryTracker.TrackTypeId(type, (int)typeIdBytes);
             _memoryTracker.EndTrackingField((int)totalBytesWritten);
@@ -276,11 +276,11 @@ namespace Trecs
 
         public void WriteStringDelta(string name, string value, string baseValue)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Delta serialization doesn't support nulls yet
-            TrecsDebugAssert.IsNotNull(value, "Delta serialization doesn't support null values");
-            TrecsDebugAssert.IsNotNull(
+            TrecsAssert.IsNotNull(value, "Delta serialization doesn't support null values");
+            TrecsAssert.IsNotNull(
                 baseValue,
                 "Delta serialization doesn't support null base values"
             );
@@ -296,15 +296,15 @@ namespace Trecs
 
         public void Complete(Stream outputStream)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             _hasStarted = false;
 
             // Track header bytes
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long headerStartPos = outputStream.Position;
 #endif
             SerializationHeaderUtil.WriteHeader(outputStream, _version, _flags, _includeTypeChecks);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackHeaderBytes(
                 (int)(outputStream.Position - headerStartPos),
                 "Version/Flags"
@@ -312,11 +312,11 @@ namespace Trecs
 #endif
 
             _log.Trace("Writing bit fields starting at byte {0}", outputStream.Position);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long bitFieldStartPos = outputStream.Position;
 #endif
             _bitWriter.Complete(outputStream);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackHeaderBytes(
                 (int)(outputStream.Position - bitFieldStartPos),
                 "BitFields"
@@ -328,11 +328,11 @@ namespace Trecs
             outputStream.Write(_dataBuffer.WrittenSpan);
             _log.Trace("Completed writing data buffer at byte {0}", outputStream.Position);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long sentinelStartPos = outputStream.Position;
 #endif
             outputStream.WriteByte(SerializationConstants.EndOfPayloadMarker);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackHeaderBytes(
                 (int)(outputStream.Position - sentinelStartPos),
                 "Sentinel"
@@ -343,7 +343,7 @@ namespace Trecs
 
         public int ComputeOutputSize()
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             return SerializationHeaderUtil.Size
                 + _bitWriter.ComputeOutputSize()
                 + _dataBuffer.WrittenCount
@@ -372,7 +372,7 @@ namespace Trecs
         /// </summary>
         public unsafe JobHandle ScheduleCompleteTo(NativeArray<byte> dest)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             TrecsAssert.That(
                 dest.Length >= ComputeOutputSize(),
                 "ScheduleCompleteTo: destination shorter than the payload"
@@ -443,7 +443,7 @@ namespace Trecs
             {
                 var span = _dataBuffer.GetSpan(byteCount);
                 int written = Encoding.UTF8.GetBytes(value, span);
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     written == byteCount,
                     "UTF-8 encode mismatch: expected {0} bytes, wrote {1}",
                     byteCount,
@@ -457,7 +457,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(_hasStarted);
+                TrecsAssert.That(_hasStarted);
                 return _dataBuffer.WrittenCount + ((_bitWriter.BitCount + 7) / 8);
             }
         }
@@ -465,13 +465,13 @@ namespace Trecs
         public void BlitWrite<T>(string name, in T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
 #endif
             MemoryBlitter.Write(value, _dataBuffer);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackDirectWrite(
                 name,
                 typeof(T),
@@ -483,21 +483,21 @@ namespace Trecs
         public unsafe void BlitWriteArrayPtr<T>(string name, T* value, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             MemoryBlitter.WriteArrayPtr(value, length, _dataBuffer);
         }
 
         public void WriteTypeId(string name, Type type)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             TypeIdSerializer.Write(type, _dataBuffer);
         }
 
         public void WriteObject(string name, object value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Write null bit
             bool isNull = value == null;
@@ -510,23 +510,23 @@ namespace Trecs
 
             var type = value.GetType();
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
             _memoryTracker.BeginTrackingField(name, type);
 #endif
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long typeIdStartPos = _dataBuffer.WrittenCount;
 #endif
             TypeIdSerializer.Write(type, _dataBuffer);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackTypeId(type, (int)(_dataBuffer.WrittenCount - typeIdStartPos));
 #endif
 
             var serializer = _serializerManager.GetSerializer(type);
             serializer.SerializeObject(value, this);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.EndTrackingField((int)(_dataBuffer.WrittenCount - startPos));
 #endif
         }
@@ -534,7 +534,7 @@ namespace Trecs
         public unsafe void BlitWriteArray<T>(string name, T[] value, int count)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             MemoryBlitter.WriteArray(value, count, _dataBuffer);
         }
@@ -549,7 +549,7 @@ namespace Trecs
         //   instantiate.
         public void Write<T>(string name, in T value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             var type = typeof(T);
 
@@ -574,26 +574,26 @@ namespace Trecs
                 }
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 WriteTypeInfo<T>.IsValueType || type == typeof(Type) || value.GetType() == type,
                 "Write<T> requires the runtime type to match T={0} exactly; use WriteObject for polymorphic types",
                 type
             );
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
             _memoryTracker.BeginTrackingField(name, type);
 #endif
 
             if (_includeTypeChecks)
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 long typeIdStartPos = _dataBuffer.WrittenCount;
 #endif
                 var idSpan = _dataBuffer.GetSpan(sizeof(int));
                 BinaryPrimitives.WriteInt32LittleEndian(idSpan, CheckedTypeId<T>.Value);
                 _dataBuffer.Advance(sizeof(int));
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 _memoryTracker.TrackTypeId(type, (int)(_dataBuffer.WrittenCount - typeIdStartPos));
 #endif
             }
@@ -601,14 +601,14 @@ namespace Trecs
             var serializer = _serializerManager.GetSerializer<T>();
             serializer.Serialize(value, this);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.EndTrackingField((int)(_dataBuffer.WrittenCount - startPos));
 #endif
         }
 
         public void WriteString(string name, string value)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
 
             // Write null bit
             bool isNull = value == null;
@@ -619,11 +619,11 @@ namespace Trecs
                 return;
             }
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
 #endif
             WriteStringToBuffer(value);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackDirectWrite(
                 name,
                 typeof(string),
@@ -634,14 +634,14 @@ namespace Trecs
 
         public unsafe void BlitWriteRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             MemoryBlitter.WriteRaw(ptr, numBytes, _dataBuffer);
         }
 
         // Reserves the range now; Complete or CompleteTo copies it in.
         public unsafe void DeferBlitWriteRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_hasStarted);
+            TrecsAssert.That(_hasStarted);
             if (numBytes == 0)
             {
                 return;
@@ -810,8 +810,8 @@ namespace Trecs
 
         public void WriteBytes(string name, byte[] buffer, int offset, int count)
         {
-            TrecsDebugAssert.That(_hasStarted);
-#if TRECS_INTERNAL_CHECKS && DEBUG
+            TrecsAssert.That(_hasStarted);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             long startPos = _dataBuffer.WrittenCount;
 #endif
             var countSpan = _dataBuffer.GetSpan(sizeof(int));
@@ -824,7 +824,7 @@ namespace Trecs
                 new ReadOnlySpan<byte>(buffer, offset, count).CopyTo(dest);
                 _dataBuffer.Advance(count);
             }
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _memoryTracker.TrackDirectWrite(
                 name,
                 typeof(byte[]),

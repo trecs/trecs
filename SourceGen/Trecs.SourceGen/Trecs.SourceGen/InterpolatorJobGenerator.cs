@@ -142,7 +142,7 @@ namespace {nameSpace}
         WorldAccessor Trecs.Internal.ISystemInternal.World
         {{
             get => __world.Accessor;
-            set {{ TrecsDebugAssert.That(__world.Accessor == null, ""World has already been set""); __world = value; }}
+            set {{ TrecsAssert.That(__world.Accessor == null, ""World has already been set""); __world = value; }}
         }}
 
         public {className}()

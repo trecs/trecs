@@ -137,14 +137,12 @@ namespace Trecs.Internal
         readonly JobHandle ScheduleGroups(in JobData job, JobHandle dependency)
         {
             JobPlanScheduler.ScheduleGroups(ref _world.Data, this, job, ref dependency);
-            _world.ThrowIfFailed();
             return dependency;
         }
 
         readonly JobHandle ScheduleOne(in JobData job, JobHandle dependency)
         {
             JobPlanScheduler.ScheduleOne(ref _world.Data, this, job, ref dependency);
-            _world.ThrowIfFailed();
             return dependency;
         }
     }

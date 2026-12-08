@@ -107,7 +107,7 @@ namespace Trecs
 
             if (world.UniqueHeap.TryGetEntry(Handle.Value, out var entry))
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     entry.Type == typeof(T),
                     "Expected heap memory address ({0}) to be of type {1}, but found type {2}",
                     Handle.Value,
@@ -167,7 +167,7 @@ namespace Trecs
 
         internal readonly void Dispose(UniqueHeap heap)
         {
-            TrecsDebugAssert.That(!IsNull);
+            TrecsAssert.That(!IsNull);
             heap.DisposeEntry<T>(Handle.Value);
         }
 

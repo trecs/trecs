@@ -137,7 +137,7 @@ namespace Trecs.Internal
 
         IAccessRecorder _accessRecorder;
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
         internal readonly HashSet<GroupIndex> _groupsWithEntitiesEverAdded = new();
         readonly EntityInitializationTracker _initTracker = new();
 #endif
@@ -257,9 +257,9 @@ namespace Trecs.Internal
         {
             // Deferred heap flushes apply swap-back removals to containers that
             // jobs may have been reading from via the resolver. Catch misuse
-            // (flush called mid-job) loudly in DEBUG rather than producing
+            // (flush called mid-job) loudly where checks compile in rather than producing
             // corrupted reads.
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_jobScheduler.HasOutstandingJobs,
                 "FlushAllDeferredOps called while jobs are still outstanding. "
                     + "Call scheduler.CompleteAllOutstanding() first."
@@ -285,7 +285,7 @@ namespace Trecs.Internal
         //     Submit() directly).
         //   - The cascade is bounded by MaxSubmissionIterations (default 10).
         //     Hitting the cap throws "possible circular submission detected"
-        //     in DEBUG; in release the loop just exits with structural
+        //     where checks compile in; elsewhere the loop just exits with structural
         //     operations still pending, which will surface as visible bugs.
         //   - Cross-run determinism: each iteration walks groups in
         //     GroupIndex.FromIndex(i) order and observers per group in the
@@ -303,7 +303,7 @@ namespace Trecs.Internal
         {
             _eventsManager.NotifyOnSubmissionStarted();
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_isRunningSubmit,
                 "A submission started while the previous one was still flushing"
             );
@@ -330,7 +330,7 @@ namespace Trecs.Internal
                         FlushAllDeferredOps();
                     }
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     if (iterations == _trecsSettings.MaxSubmissionIterations)
                         throw new TrecsException("possible circular submission detected");
 #endif
@@ -366,7 +366,7 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _isDisposed = true;
 
             using (TrecsProfiling.Start("Final Dispose"))
@@ -405,7 +405,7 @@ namespace Trecs.Internal
                 _tagOpsScratch.Dispose();
                 _entitiesOperations.Dispose();
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
                 _initTracker.Clear();
 #endif
             }
@@ -420,7 +420,7 @@ namespace Trecs.Internal
             int callerLine = 0
         )
         {
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _groupsWithEntitiesEverAdded.Add(group);
             var trackingId = _initTracker.Register(
                 group,
@@ -448,7 +448,7 @@ namespace Trecs.Internal
                 dic,
                 reference,
                 insertionIndex
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
                 ,
                 _initTracker,
                 trackingId
@@ -459,7 +459,6 @@ namespace Trecs.Internal
         internal void FreezeConfiguration()
         {
             _groupedEntityToAdd.FreezeConfiguration();
-            _entitiesQuerier._entityLocator.FreezeConfiguration();
             _componentStore.FreezeConfiguration();
         }
 
@@ -879,7 +878,7 @@ namespace Trecs.Internal
                 var entry = trims[i];
                 locator.TrimGroupList(entry.Group, entry.PostRemoveCount);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 locator.ValidateGroupConsistency(entry.Group, entry.PostRemoveCount);
 #endif
             }
@@ -962,14 +961,14 @@ namespace Trecs.Internal
                     // _cachedRangeOfSubmittedIndices per group reaching this
                     // point. A divergence here would silently misalign the
                     // enumerator with the wrong group's range; fail loud.
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         fromGroupDictionary.Count > 0,
                         "FireRemoveCallbacks invariant broken: group {0} has pending removes but no component types",
                         group
                     );
 
                     var advanced = rangeEnumerator.MoveNext();
-                    TrecsDebugAssert.That(advanced);
+                    TrecsAssert.That(advanced);
 
                     try
                     {
@@ -1090,7 +1089,7 @@ namespace Trecs.Internal
                         callbackExceptions.Add(ex);
                     }
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     ecsRoot._entitiesQuerier._entityLocator.ValidateGroupConsistency(
                         fromGroup,
                         postMoveCount
@@ -1148,8 +1147,8 @@ namespace Trecs.Internal
         )
         {
             var numEntities = fromEntityToEntityIDs.Length;
-#if DEBUG && TRECS_INTERNAL_CHECKS
-            TrecsDebugAssert.That(numEntities > 0, "something went wrong, no entities to swap");
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(numEntities > 0, "something went wrong, no entities to swap");
 #endif
 
             var toGroupDB = ecsRoot.GetDBGroup(toGroup);
@@ -1179,7 +1178,7 @@ namespace Trecs.Internal
                         fromComponentsDictionaryDB
                     );
 
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         toComponentsDictionaryDB != null,
                         "something went wrong with the creation of dictionaries"
                     );
@@ -1194,7 +1193,7 @@ namespace Trecs.Internal
 
                     if (toGroupIndexRange.HasValue)
                     {
-                        TrecsDebugAssert.That(toGroupIndexRange.Value == componentIndexRange);
+                        TrecsAssert.That(toGroupIndexRange.Value == componentIndexRange);
                     }
                     else
                     {
@@ -1288,7 +1287,7 @@ namespace Trecs.Internal
                     ecsRoot._cachedDstArrays[ci].SetCount(dstBaseCounts[ci] + numEntities);
                 }
 
-                TrecsDebugAssert.That(toGroupIndexRange.HasValue);
+                TrecsAssert.That(toGroupIndexRange.HasValue);
                 ecsRoot._cachedRangeOfSubmittedIndices.Add(toGroupIndexRange.Value);
 
                 srcPtrs.Dispose();
@@ -1341,7 +1340,7 @@ namespace Trecs.Internal
                         continue;
 
                     var advanced = rangeEnumerator.MoveNext();
-                    TrecsDebugAssert.That(advanced);
+                    TrecsAssert.That(advanced);
 
                     try
                     {
@@ -1364,7 +1363,7 @@ namespace Trecs.Internal
 
         unsafe void AddEntities()
         {
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _initTracker.ValidateAllPending();
             _initTracker.Clear();
 #endif
@@ -1409,9 +1408,7 @@ namespace Trecs.Internal
 
                                     if (addedIndices.HasValue)
                                     {
-                                        TrecsDebugAssert.That(
-                                            addedIndices == componentAddedIndices
-                                        );
+                                        TrecsAssert.That(addedIndices == componentAddedIndices);
                                     }
                                     else
                                     {
@@ -1421,7 +1418,7 @@ namespace Trecs.Internal
                                     fromDictionary.AddEntitiesToDictionary(toDictionary, groupId);
                                 }
 
-                                TrecsDebugAssert.That(addedIndices.HasValue);
+                                TrecsAssert.That(addedIndices.HasValue);
 
                                 // Now that entities are in the DB, set up EntityHandleMap with correct DB indices
                                 if (
@@ -1460,7 +1457,7 @@ namespace Trecs.Internal
                                 var groupDB = GetDBGroup(groupId);
 
                                 var advanced = enumerator.MoveNext();
-                                TrecsDebugAssert.That(advanced);
+                                TrecsAssert.That(advanced);
 
                                 try
                                 {
@@ -1622,18 +1619,19 @@ namespace Trecs.Internal
                             extras.Add(op.AccessorId);
                         }
 
-                        if (!template.TryGetDimForTag(tag, out var dimIdx, out var dim))
-                            throw TrecsDebugAssert.CreateException(
-                                "Tag {0} is not part of any partition dimension on template {1}",
-                                tag,
-                                template.DebugName
-                            );
+                        bool found = template.TryGetDimForTag(tag, out var dimIdx, out var dim);
+                        TrecsAssert.That(
+                            found,
+                            "Tag {0} is not part of any partition dimension on template {1}",
+                            tag,
+                            template.DebugName
+                        );
 
                         ulong bit = 1UL << dimIdx;
                         if ((touchedDimsMask & bit) != 0)
                         {
-#if DEBUG
-                            throw TrecsDebugAssert.CreateException(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                            throw TrecsAssert.CreateException(
                                 "Multiple SetTag/UnsetTag calls on the same partition dimension for entity in group {0} (last tag: {1}). Within one submission an entity can have at most one structural change per dimension — combine them into a single op or coordinate across systems.",
                                 entityIndex.GroupIndex,
                                 tag
@@ -1669,17 +1667,17 @@ namespace Trecs.Internal
                         }
                         else
                         {
-                            if (dim.Tags.Count != 1)
-                                throw TrecsDebugAssert.CreateException(
-                                    "Cannot UnsetTag<{0}>: it is a variant in a multi-variant dimension on template {1}. Use SetTag to switch variants.",
-                                    tag,
-                                    template.DebugName
-                                );
+                            TrecsAssert.That(
+                                !(dim.Tags.Count != 1),
+                                "Cannot UnsetTag<{0}>: it is a variant in a multi-variant dimension on template {1}. Use SetTag to switch variants.",
+                                tag,
+                                template.DebugName
+                            );
                             finalTagSet = WorldInfo.RemoveDimensionTags(finalTagSet, activeVariant);
                         }
 
-#if DEBUG && TRECS_INTERNAL_CHECKS
-                        TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                        TrecsAssert.That(
                             template.IsRegisteredGroupTagSet(finalTagSet),
                             "Coalesced FinalTagSet {0} is not a registered GroupTagSet of template {1} — XOR-direct dim math produced an unregistered id",
                             finalTagSet,
@@ -1775,7 +1773,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("NatRemove Queue"))
                 {
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     GroupIndex cachedGroup = default;
                     ResolvedTemplate cachedTemplate = null;
 
@@ -1966,8 +1964,8 @@ namespace Trecs.Internal
                 using (TrecsProfiling.Start("NatSwap Cleanup"))
                 {
                     _coalescedCount = 0;
-#if DEBUG && TRECS_INTERNAL_CHECKS
-                    TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                    TrecsAssert.That(
                         _accessRecorder != null || _pendingExtraContributors.Count == 0,
                         "_pendingExtraContributors has {0} entries but _accessRecorder is null — extras leaked into the no-recorder path",
                         _pendingExtraContributors.Count
@@ -1998,7 +1996,7 @@ namespace Trecs.Internal
 
                 using (TrecsProfiling.Start("NatSwap Queue"))
                 {
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     GroupIndex cachedGroup = default;
                     ResolvedTemplate cachedTemplate = null;
 
@@ -2201,7 +2199,7 @@ namespace Trecs.Internal
                     }
                 }
 
-                TrecsDebugAssert.That(slotWriteIdx == totalSlots);
+                TrecsAssert.That(slotWriteIdx == totalSlots);
             }
 
             using (TrecsProfiling.Start("FastAdd Fill"))
@@ -2224,7 +2222,7 @@ namespace Trecs.Internal
 
             using (TrecsProfiling.Start("FastAdd Bookkeeping"))
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 const bool checksEach = true;
 #else
                 const bool checksEach = false;
@@ -2282,9 +2280,7 @@ namespace Trecs.Internal
         // main-thread paths. The currently-executing-accessor guard inside
         // that helper is a no-op during submission (the system has already
         // finished executing by the time we drain the queues).
-#if !TRECS_INTERNAL_CHECKS || !DEBUG
-        [Conditional("MEANINGLESS")]
-#endif
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckNativeOpsCanAdd(int accessorId, GroupIndex group)
         {
             _accessorRegistry
@@ -2292,9 +2288,7 @@ namespace Trecs.Internal
                 .AssertCanMakeStructuralChangesToGroup(group);
         }
 
-#if !TRECS_INTERNAL_CHECKS || !DEBUG
-        [Conditional("MEANINGLESS")]
-#endif
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckNativeOpsCanRemove(int accessorId, GroupIndex group)
         {
             _accessorRegistry
@@ -2302,9 +2296,7 @@ namespace Trecs.Internal
                 .AssertCanMakeStructuralChangesToGroup(group);
         }
 
-#if !TRECS_INTERNAL_CHECKS || !DEBUG
-        [Conditional("MEANINGLESS")]
-#endif
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckNativeOpsCanMove(int accessorId, GroupIndex fromGroup, GroupIndex toGroup)
         {
             // Both source and destination must be allowed for the role,
@@ -2314,7 +2306,7 @@ namespace Trecs.Internal
             accessor.AssertCanMakeStructuralChangesToGroup(toGroup);
         }
 
-#if !DEBUG || TRECS_IS_PROFILING
+#if !(ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) || TRECS_IS_PROFILING
         [Conditional("MEANINGLESS")]
 #endif
         void InitStructuralChangeChecks()
@@ -2327,7 +2319,7 @@ namespace Trecs.Internal
         ///     Note: these checks can't cover add operations because the entity index isn't known until submission time.
         ///     Two operations on the same entity are not allowed between submissions.
         /// </summary>
-#if !DEBUG || TRECS_IS_PROFILING
+#if !(ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) || TRECS_IS_PROFILING
         [Conditional("MEANINGLESS")]
 #endif
         public void CheckMoveEntityHandle(
@@ -2356,7 +2348,7 @@ namespace Trecs.Internal
             _multipleOperationOnSameEntityChecker.Add(fromEntityIndex, OperationType.SwapFrom);
         }
 
-#if !DEBUG || TRECS_IS_PROFILING
+#if !(ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) || TRECS_IS_PROFILING
         [Conditional("MEANINGLESS")]
 #endif
         public void CheckRemoveEntityHandle(EntityIndex entityIndex, string entityDescriptorName)
@@ -2377,7 +2369,7 @@ namespace Trecs.Internal
             }
         }
 
-#if !DEBUG || TRECS_IS_PROFILING
+#if !(ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) || TRECS_IS_PROFILING
         [Conditional("MEANINGLESS")]
 #endif
         void ClearChecksForMultipleOperationsOnTheSameEntity()

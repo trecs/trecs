@@ -12,7 +12,7 @@ namespace Trecs.Collections
 
         public ReadOnlyIterableDictionary(IterableDictionary<TKey, TValue> dictionary)
         {
-            TrecsDebugAssert.IsNotNull(dictionary);
+            TrecsAssert.IsNotNull(dictionary);
             _dictionary = dictionary;
         }
 

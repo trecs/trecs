@@ -355,10 +355,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool SaveNamedRecording(string name)
         {
-            TrecsDebugAssert.That(
-                !string.IsNullOrWhiteSpace(name),
-                "Recording name must not be empty"
-            );
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name), "Recording name must not be empty");
             if (!_autoRecorder.IsRecording)
             {
                 _log.Warning("Cannot save recording: not recording");
@@ -385,7 +382,7 @@ namespace Trecs.Internal
         /// </summary>
         public bool LoadNamedRecording(string name)
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(name));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name));
             var path = GetRecordingPath(name);
             if (!File.Exists(path))
             {
@@ -410,7 +407,7 @@ namespace Trecs.Internal
 
         public bool DeleteNamedRecording(string name)
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(name));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(name));
             var path = GetRecordingPath(name);
             if (!File.Exists(path))
             {
@@ -448,8 +445,8 @@ namespace Trecs.Internal
             string extension
         )
         {
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(oldName));
-            TrecsDebugAssert.That(!string.IsNullOrWhiteSpace(newName));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(oldName));
+            TrecsAssert.That(!string.IsNullOrWhiteSpace(newName));
             if (string.Equals(oldName, newName, StringComparison.Ordinal))
             {
                 return false;

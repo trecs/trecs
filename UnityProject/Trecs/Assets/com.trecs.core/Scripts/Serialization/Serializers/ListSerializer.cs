@@ -21,7 +21,7 @@ namespace Trecs.Serialization
             }
             else
             {
-                TrecsDebugAssert.That(value.Count == 0);
+                TrecsAssert.That(value.Count == 0);
 
                 value.Clear();
 

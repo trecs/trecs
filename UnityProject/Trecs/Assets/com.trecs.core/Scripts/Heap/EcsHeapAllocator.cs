@@ -41,7 +41,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _uniqueHeap;
             }
         }
@@ -50,7 +50,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _nativeSharedHeap;
             }
         }
@@ -59,7 +59,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _sharedHeap;
             }
         }
@@ -68,7 +68,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _inputNativeUniqueHeap;
             }
         }
@@ -77,7 +77,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _inputNativeSharedHeap;
             }
         }
@@ -86,7 +86,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _inputSharedHeap;
             }
         }
@@ -95,7 +95,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _inputUniqueHeap;
             }
         }
@@ -110,7 +110,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _nativeUniqueChunkStore;
             }
         }
@@ -119,14 +119,14 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _nativeUniqueChunkStore.Resolver;
             }
         }
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _isDisposed = true;
 
             _nativeSharedHeap.Dispose();
@@ -144,56 +144,56 @@ namespace Trecs
         internal bool TryAllocNativeShared<T>(BlobId blobId, out NativeSharedPtr<T> ptr)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _nativeSharedHeap.TryGetBlob<T>(blobId, out ptr);
         }
 
         internal NativeSharedPtr<T> AllocNativeShared<T>(BlobId blobId)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _nativeSharedHeap.GetBlob<T>(blobId);
         }
 
         internal NativeSharedPtr<T> AllocNativeShared<T>(BlobId blobId, in T blob)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _nativeSharedHeap.CreateBlob<T>(blobId, in blob);
         }
 
         internal SharedPtr<T> AllocShared<T>(BlobId blobId, T blob)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _sharedHeap.CreateBlob<T>(blobId, blob);
         }
 
         internal bool TryAllocShared<T>(BlobId blobId, out SharedPtr<T> ptr)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _sharedHeap.TryGetBlob<T>(blobId, out ptr);
         }
 
         internal SharedPtr<T> AllocShared<T>(BlobId blobId)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _sharedHeap.GetBlob<T>(blobId);
         }
 
         internal UniquePtr<T> AllocUnique<T>()
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _uniqueHeap.AllocUnique<T>();
         }
 
         internal UniquePtr<T> AllocUnique<T>(T value)
             where T : class
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _uniqueHeap.AllocUnique<T>(value);
         }
 
@@ -203,7 +203,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _nativeSharedHeap.CreateBlobTakingOwnership<T>(blobId, alloc);
         }
     }

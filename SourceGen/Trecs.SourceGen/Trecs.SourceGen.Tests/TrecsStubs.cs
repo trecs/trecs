@@ -770,7 +770,6 @@ internal static class TrecsStubs
             {
                 public WorldAccessor Accessor => default!;
                 public SystemQuery Query() => default;
-                public void ThrowIfFailed() { }
                 public static implicit operator SystemWorld(WorldAccessor world) => default;
                 public static implicit operator WorldAccessor(SystemWorld world) => default!;
                 public NativeWorldAccessor ToNative() => default;
@@ -1198,10 +1197,10 @@ internal static class TrecsStubs
 
             public interface IExecuteInCSharp { void ExecuteInCSharp(); }
 
-            // TrecsDebugAssert.That — generated code (e.g. AutoSystemGenerator's World setter, aspect
+            // TrecsAssert.That — generated code (e.g. AutoSystemGenerator's World setter, aspect
             // Query DSLs) uses this for runtime invariants. Real signature lives at
-            // com.trecs.core/Scripts/Util/TrecsDebugAssert.cs.
-            public static class TrecsDebugAssert
+            // com.trecs.core/Scripts/Util/TrecsAssert.cs.
+            public static class TrecsAssert
             {
                 public static void That(bool condition) { }
                 public static void That(bool condition, string message) { }
@@ -1272,8 +1271,8 @@ internal static class TrecsStubs
             // Job plans: the fields to fill, named once, then one call per schedule.
             public sealed class JobPlanBuilder
             {
-                public WorldAccessor World => default!;
-                public void Iterate(QueryBuilder own) { }
+                public SystemQuery Query() => default;
+                public void Iterate(SystemQuery own) { }
                 public TagSet Tags(int parameter, TagSet own = default) => default;
                 public void IterationRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field)
                     where T : unmanaged, IEntityComponent { }

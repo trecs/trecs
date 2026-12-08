@@ -52,7 +52,9 @@ namespace Trecs.Tests
                     new ArraySegment<byte>(truncatedData),
                     truncatedData.Length
                 );
-                TrecsDebugAssert.Throws<Exception>(() => newCacheHelper.ReadAll<List<string>>());
+                NUnit.Framework.Assert.Catch<Exception>(() =>
+                    newCacheHelper.ReadAll<List<string>>()
+                );
             }
             finally
             {
@@ -87,11 +89,11 @@ namespace Trecs.Tests
                 {
                     var listTypeId = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(offset));
                     offset += sizeof(int);
-                    TrecsDebugAssert.IsEqual(listTypeId, TypeId<List<int>>.Value.Value);
+                    TrecsAssert.IsEqual(listTypeId, TypeId<List<int>>.Value.Value);
 
                     var intTypeId = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(offset));
                     offset += sizeof(int);
-                    TrecsDebugAssert.IsEqual(intTypeId, TypeId<int>.Value.Value);
+                    TrecsAssert.IsEqual(intTypeId, TypeId<int>.Value.Value);
                 }
 
                 // This is currently 3 but let's change to 0
@@ -109,7 +111,7 @@ namespace Trecs.Tests
                     new ArraySegment<byte>(serializedData),
                     serializedData.Length
                 );
-                TrecsDebugAssert.Throws<Exception>(() => newCacheHelper.ReadAll<List<int>>());
+                NUnit.Framework.Assert.Catch<Exception>(() => newCacheHelper.ReadAll<List<int>>());
             }
             finally
             {
@@ -144,11 +146,11 @@ namespace Trecs.Tests
                 {
                     var listTypeId = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(offset));
                     offset += sizeof(int);
-                    TrecsDebugAssert.IsEqual(listTypeId, TypeId<List<int>>.Value.Value);
+                    TrecsAssert.IsEqual(listTypeId, TypeId<List<int>>.Value.Value);
 
                     var intTypeId = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(offset));
                     offset += sizeof(int);
-                    TrecsDebugAssert.IsEqual(intTypeId, TypeId<int>.Value.Value);
+                    TrecsAssert.IsEqual(intTypeId, TypeId<int>.Value.Value);
                 }
 
                 // This is currently 1 but let's change to 10
@@ -165,7 +167,7 @@ namespace Trecs.Tests
                     new ArraySegment<byte>(serializedData),
                     serializedData.Length
                 );
-                TrecsDebugAssert.Throws<Exception>(() => newCacheHelper.ReadAll<List<int>>());
+                NUnit.Framework.Assert.Catch<Exception>(() => newCacheHelper.ReadAll<List<int>>());
             }
             finally
             {

@@ -165,12 +165,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _timeScale;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 _timeScale = value;
             }
         }
@@ -185,12 +185,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _pendingFastForwardRequest;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 _pendingFastForwardRequest = value;
             }
         }
@@ -205,7 +205,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _isExecutingSystems;
             }
         }
@@ -214,12 +214,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _variableDeltaTime.Value;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 _variableDeltaTime = value;
                 _variableDeltaTimeChangeEvent.Invoke(value);
             }
@@ -229,7 +229,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _variableDeltaTimeChangeEvent;
             }
         }
@@ -238,12 +238,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _elapsedVariableTime;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
 
                 if (_elapsedVariableTime != value)
                 {
@@ -257,7 +257,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _elapsedVariableTimeChangeEvent;
             }
         }
@@ -266,12 +266,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _variableFrameCount;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
 
                 if (_variableFrameCount != value)
                 {
@@ -285,7 +285,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _variableFrameCountChangeEvent;
             }
         }
@@ -294,7 +294,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _settings.FixedTimeStep;
             }
         }
@@ -303,12 +303,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _elapsedFixedTime;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 if (_elapsedFixedTime != value)
                 {
                     _elapsedFixedTime = value;
@@ -321,7 +321,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _fixedElapsedTimeChangeEvent;
             }
         }
@@ -330,7 +330,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _elapsedFixedTime + _interpolationOffset;
             }
         }
@@ -339,12 +339,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _interpolationOffset;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 _interpolationOffset = value;
             }
         }
@@ -353,12 +353,12 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _currentFixedFrameCount;
             }
             set
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 if (_currentFixedFrameCount != value)
                 {
                     _currentFixedFrameCount = value;
@@ -371,7 +371,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _fixedCurrentFrameChangeEvent;
             }
         }
@@ -380,7 +380,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _systems;
             }
         }
@@ -389,7 +389,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _sortedFixedSystems;
             }
         }
@@ -398,7 +398,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _sortedInputSystems;
             }
         }
@@ -407,7 +407,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _sortedEarlyPresentationSystems;
             }
         }
@@ -416,7 +416,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _sortedPresentationSystems;
             }
         }
@@ -425,20 +425,20 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_hasDisposed);
+                TrecsAssert.That(!_hasDisposed);
                 return _sortedLatePresentationSystems;
             }
         }
 
         internal void SetEventsManager(EventsManager eventsManager)
         {
-            TrecsDebugAssert.IsNull(_events);
+            TrecsAssert.IsNull(_events);
             _events = eventsManager;
         }
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
             _hasDisposed = true;
 
             // Drain any remaining tracked jobs before releasing the safety pool.
@@ -448,12 +448,12 @@ namespace Trecs.Internal
 #endif
             _safetyManager.Dispose();
 
-            TrecsDebugAssert.That(_variableDeltaTimeChangeEvent.NumObservers == 0);
-            TrecsDebugAssert.That(_fixedCurrentFrameChangeEvent.NumObservers == 0);
-            TrecsDebugAssert.That(_elapsedVariableTimeChangeEvent.NumObservers == 0);
-            TrecsDebugAssert.That(_variableFrameCountChangeEvent.NumObservers == 0);
-            TrecsDebugAssert.That(_fixedElapsedTimeChangeEvent.NumObservers == 0);
-            TrecsDebugAssert.That(_fixedIsPausedChangedEvent.NumObservers == 0);
+            TrecsAssert.That(_variableDeltaTimeChangeEvent.NumObservers == 0);
+            TrecsAssert.That(_fixedCurrentFrameChangeEvent.NumObservers == 0);
+            TrecsAssert.That(_elapsedVariableTimeChangeEvent.NumObservers == 0);
+            TrecsAssert.That(_variableFrameCountChangeEvent.NumObservers == 0);
+            TrecsAssert.That(_fixedElapsedTimeChangeEvent.NumObservers == 0);
+            TrecsAssert.That(_fixedIsPausedChangedEvent.NumObservers == 0);
         }
 
         // Note that there are two categories of systems - fixed and variable
@@ -461,8 +461,8 @@ namespace Trecs.Internal
         // So it only makes sense to compare sort indices within each group
         public int GetSystemSortIndex(int i)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.That(i >= 0 && i < _systemSortIndex.Length);
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.That(i >= 0 && i < _systemSortIndex.Length);
             return _systemSortIndex[i];
         }
 
@@ -472,25 +472,22 @@ namespace Trecs.Internal
             SystemEnableState enableState
         )
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.IsNotNull(
-                _events,
-                "SetEventsManager must be called before Initialize"
-            );
-            TrecsDebugAssert.IsNotNull(enableState);
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.IsNotNull(_events, "SetEventsManager must be called before Initialize");
+            TrecsAssert.IsNotNull(enableState);
 
             _enableState = enableState;
-            TrecsDebugAssert.IsNull(_systems);
+            TrecsAssert.IsNull(_systems);
             _systems = new List<SystemEntry>(loadInfo.Systems.Count);
-            TrecsDebugAssert.IsNull(_sortedInputSystems);
+            TrecsAssert.IsNull(_sortedInputSystems);
             _sortedInputSystems = loadInfo.SortedInputSystems;
-            TrecsDebugAssert.IsNull(_sortedFixedSystems);
+            TrecsAssert.IsNull(_sortedFixedSystems);
             _sortedFixedSystems = loadInfo.SortedFixedSystems;
-            TrecsDebugAssert.IsNull(_sortedEarlyPresentationSystems);
+            TrecsAssert.IsNull(_sortedEarlyPresentationSystems);
             _sortedEarlyPresentationSystems = loadInfo.SortedEarlyPresentationSystems;
-            TrecsDebugAssert.IsNull(_sortedPresentationSystems);
+            TrecsAssert.IsNull(_sortedPresentationSystems);
             _sortedPresentationSystems = loadInfo.SortedPresentationSystems;
-            TrecsDebugAssert.IsNull(_sortedLatePresentationSystems);
+            TrecsAssert.IsNull(_sortedLatePresentationSystems);
             _sortedLatePresentationSystems = loadInfo.SortedLatePresentationSystems;
             _systemSortIndex = new int[loadInfo.Systems.Count];
 
@@ -499,7 +496,7 @@ namespace Trecs.Internal
                 for (int i = 0; i < sorted.Count; i++)
                 {
                     var globalIndex = sorted[i];
-                    TrecsDebugAssert.That(_systemSortIndex[globalIndex] == 0);
+                    TrecsAssert.That(_systemSortIndex[globalIndex] == 0);
                     _systemSortIndex[globalIndex] = i;
                 }
             }
@@ -529,8 +526,8 @@ namespace Trecs.Internal
 
         public void Submit()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.That(!_isExecutingSystems);
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_isExecutingSystems);
 
             using (TrecsProfiling.Start("Submit"))
             {
@@ -540,7 +537,7 @@ namespace Trecs.Internal
 
         void FixedUpdateSystemExecute()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             if (_fixedIsPaused && !_stepFixedFrame)
             {
@@ -565,7 +562,7 @@ namespace Trecs.Internal
             var skipForward = false;
 
             var fixedTimeStep = _settings.FixedTimeStep;
-            TrecsDebugAssert.That(fixedTimeStep > 0);
+            TrecsAssert.That(fixedTimeStep > 0);
 
             // Fast-forward and single-step run with the pause already
             // requested; only a request made by a step of this loop stops it.
@@ -602,7 +599,7 @@ namespace Trecs.Internal
                     SyncJobsAndFlushWrites();
                 }
 
-                TrecsDebugAssert.That(_isExecutingSystems);
+                TrecsAssert.That(_isExecutingSystems);
                 _isExecutingSystems = false;
 
                 // Save interpolated values asap so that we interpolate changes
@@ -623,12 +620,12 @@ namespace Trecs.Internal
                     _entityInputQueue.ApplyInputs(_currentFixedFrameCount);
                 }
 
-                // We can't add "TrecsDebugAssert.That(allFixedJobs.IsCompleted)" because it seems that
+                // We can't add "TrecsAssert.That(allFixedJobs.IsCompleted)" because it seems that
                 // IsCompleted doesn't return the most up-to-date information
 
                 using (TrecsProfiling.Start("FixedTick"))
                 {
-                    TrecsDebugAssert.That(!_isExecutingSystems);
+                    TrecsAssert.That(!_isExecutingSystems);
                     _isExecutingSystems = true;
 
                     ExecuteSystemGroup(_fixedRun);
@@ -659,7 +656,7 @@ namespace Trecs.Internal
                     // order to actually enable the linked game objects
                     SyncJobsAndFlushWrites();
 
-                    TrecsDebugAssert.That(_isExecutingSystems);
+                    TrecsAssert.That(_isExecutingSystems);
                     _isExecutingSystems = false;
                     Submit();
                 }
@@ -679,7 +676,7 @@ namespace Trecs.Internal
                     _events.InvokeWorld(WorldEvent.FixedUpdateCompleted);
                 }
 
-                TrecsDebugAssert.That(!_isExecutingSystems);
+                TrecsAssert.That(!_isExecutingSystems);
                 _isExecutingSystems = true;
             }
 
@@ -726,7 +723,7 @@ namespace Trecs.Internal
 
         void ExecuteSystem(int globalIndex)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             var systemInfo = _systems[globalIndex];
 
@@ -837,7 +834,7 @@ namespace Trecs.Internal
         /// </summary>
         public void StepFixedFrame()
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _desiredFixedIsPaused,
                 "StepFixedFrame requires FixedIsPaused to be true"
             );
@@ -847,7 +844,7 @@ namespace Trecs.Internal
 
         public void Tick()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             if (_isPaused)
             {
@@ -913,7 +910,7 @@ namespace Trecs.Internal
                 Submit();
             }
 
-            TrecsDebugAssert.That(!_isExecutingSystems);
+            TrecsAssert.That(!_isExecutingSystems);
             _isExecutingSystems = true;
 
             try
@@ -942,7 +939,7 @@ namespace Trecs.Internal
                 SyncJobsAndFlushWrites();
 
                 // Don't shadow other exceptions here
-                // TrecsDebugAssert.That(_isExecutingSystems);
+                // TrecsAssert.That(_isExecutingSystems);
 
                 _isExecutingSystems = false;
             }
@@ -950,7 +947,7 @@ namespace Trecs.Internal
 
         public void LateTick()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             if (_lastTickFrame != Time.frameCount)
             {
@@ -958,7 +955,7 @@ namespace Trecs.Internal
                 return;
             }
 
-            TrecsDebugAssert.That(!_isExecutingSystems);
+            TrecsAssert.That(!_isExecutingSystems);
             _isExecutingSystems = true;
 
             try
@@ -970,7 +967,7 @@ namespace Trecs.Internal
                 SyncJobsAndFlushWrites();
 
                 // Don't shadow other exceptions here
-                // TrecsDebugAssert.That(_isExecutingSystems);
+                // TrecsAssert.That(_isExecutingSystems);
 
                 _isExecutingSystems = false;
             }
@@ -988,7 +985,7 @@ namespace Trecs.Internal
 
         internal void OnEcsDeserializeCompleted()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             // The frame shows the restored state. Variable time and frame run on.
             _interpolationOffset = 0;

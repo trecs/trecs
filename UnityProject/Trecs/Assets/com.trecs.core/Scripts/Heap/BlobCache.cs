@@ -224,7 +224,7 @@ namespace Trecs
             NativeBlobBoxPool nativeBlobBoxPool
         )
         {
-            TrecsDebugAssert.IsNotNull(nativeBlobBoxPool);
+            TrecsAssert.IsNotNull(nativeBlobBoxPool);
             _log = log;
             _stores = stores;
             _settings = settings ?? BlobCacheSettings.Default;
@@ -247,7 +247,7 @@ namespace Trecs
 
                 if (!store.IsReadOnly)
                 {
-                    TrecsDebugAssert.IsNull(_writableStore);
+                    TrecsAssert.IsNull(_writableStore);
                     _writableStore = store;
                 }
 
@@ -281,7 +281,7 @@ namespace Trecs
 
         IBlobStore RequireWritableStore()
         {
-            TrecsDebugAssert.IsNotNull(_writableStore, "No writable blob store found");
+            TrecsAssert.IsNotNull(_writableStore, "No writable blob store found");
             return _writableStore;
         }
 
@@ -290,8 +290,8 @@ namespace Trecs
         // misuse from a job surfaces immediately instead of corrupting state.
         void AssertMainThreadAndNotDisposed()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread, "BlobCache is main-thread only");
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread, "BlobCache is main-thread only");
         }
 
         bool TryGetManifestEntry(BlobId id, out BlobMetadata manifestEntry, bool updateAccessTime)
@@ -322,7 +322,7 @@ namespace Trecs
 
             if (TryGetManifestEntry(id, out var manifestEntry, updateAccessTime))
             {
-                TrecsDebugAssert.That(!manifestEntry.IsNative);
+                TrecsAssert.That(!manifestEntry.IsNative);
                 return TypeId.ToType(manifestEntry.TypeId);
             }
 
@@ -332,7 +332,7 @@ namespace Trecs
         internal Type GetManagedBlobType(BlobId id, bool updateAccessTime = true)
         {
             var result = TryGetManagedBlobType(id, updateAccessTime);
-            TrecsDebugAssert.IsNotNull(result);
+            TrecsAssert.IsNotNull(result);
             return result;
         }
 
@@ -342,7 +342,7 @@ namespace Trecs
 
             if (TryGetManifestEntry(id, out var manifestEntry, updateAccessTime))
             {
-                TrecsDebugAssert.That(manifestEntry.IsNative);
+                TrecsAssert.That(manifestEntry.IsNative);
                 return TypeId.ToType(manifestEntry.TypeId);
             }
 
@@ -352,7 +352,7 @@ namespace Trecs
         internal Type GetNativeBlobType(BlobId id, bool updateAccessTime = true)
         {
             var result = TryGetNativeBlobType(id, updateAccessTime);
-            TrecsDebugAssert.IsNotNull(result);
+            TrecsAssert.IsNotNull(result);
             return result;
         }
 
@@ -479,7 +479,7 @@ namespace Trecs
         /// </summary>
         public void GetStatsPerStore(List<BlobStoreStats> output)
         {
-            TrecsDebugAssert.IsNotNull(output);
+            TrecsAssert.IsNotNull(output);
             AssertMainThreadAndNotDisposed();
 
             output.Clear();
@@ -528,7 +528,7 @@ namespace Trecs
 
             if (TryGetManifestEntry(id, out var manifestEntry, updateAccessTime: updateAccessTime))
             {
-                TrecsDebugAssert.That(!manifestEntry.IsNative);
+                TrecsAssert.That(!manifestEntry.IsNative);
                 return true;
             }
 
@@ -596,9 +596,9 @@ namespace Trecs
                 return false;
             }
 
-            TrecsDebugAssert.That(!metadata.IsNative);
+            TrecsAssert.That(!metadata.IsNative);
             var storedType = TypeId.ToType(metadata.TypeId);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 typeof(T).IsAssignableFrom(storedType),
                 "Expected blob assignable to type {0}, but found type {1}",
                 typeof(T),
@@ -616,8 +616,8 @@ namespace Trecs
 
             var blob = GetBlobAndMetadata(id, out var metadata, updateAccessTime);
 
-            TrecsDebugAssert.That(!metadata.IsNative);
-            TrecsDebugAssert.That(typeof(T).IsAssignableFrom(TypeId.ToType(metadata.TypeId)));
+            TrecsAssert.That(!metadata.IsNative);
+            TrecsAssert.That(typeof(T).IsAssignableFrom(TypeId.ToType(metadata.TypeId)));
 
             return (T)blob;
         }
@@ -679,26 +679,24 @@ namespace Trecs
         public BlobPtr<T> AcquireBlobPtr<T>(BlobId blobId)
             where T : class
         {
-            if (!TryAcquireBlobPtr<T>(blobId, out var ptr))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to acquire ptr for unrecognized managed blob {0}",
-                    blobId
-                );
-            }
+            bool found = TryAcquireBlobPtr<T>(blobId, out var ptr);
+            TrecsAssert.That(
+                found,
+                "Attempted to acquire ptr for unrecognized managed blob {0}",
+                blobId
+            );
             return ptr;
         }
 
         public NativeBlobPtr<T> AcquireNativeBlobPtr<T>(BlobId blobId)
             where T : unmanaged
         {
-            if (!TryAcquireNativeBlobPtr<T>(blobId, out var ptr))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to acquire ptr for unrecognized native blob {0}",
-                    blobId
-                );
-            }
+            bool found = TryAcquireNativeBlobPtr<T>(blobId, out var ptr);
+            TrecsAssert.That(
+                found,
+                "Attempted to acquire ptr for unrecognized native blob {0}",
+                blobId
+            );
             return ptr;
         }
 
@@ -719,7 +717,7 @@ namespace Trecs
                 )
             )
             {
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "Attempted to get blob anchor for unrecognized native blob {0}",
                     blobId
                 );
@@ -749,8 +747,8 @@ namespace Trecs
                 return false;
             }
 
-            TrecsDebugAssert.That(metadata.IsNative);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(metadata.IsNative);
+            TrecsAssert.That(
                 metadata.TypeId == TypeId<T>.Value,
                 "Type mismatch retrieving native blob: stored {0}, requested {1}",
                 TypeId.ToType(metadata.TypeId),
@@ -769,8 +767,8 @@ namespace Trecs
 
             var blob = GetBlobAndMetadata(id, out var metadata, updateAccessTime);
 
-            TrecsDebugAssert.That(metadata.TypeId.Value == innerTypeId);
-            TrecsDebugAssert.That(metadata.IsNative);
+            TrecsAssert.That(metadata.TypeId.Value == innerTypeId);
+            TrecsAssert.That(metadata.IsNative);
 
             return ((NativeBlobBox)blob).Ptr;
         }
@@ -782,8 +780,8 @@ namespace Trecs
 
             var blob = GetBlobAndMetadata(id, out var metadata, updateAccessTime);
 
-            TrecsDebugAssert.That(metadata.TypeId == TypeId<T>.Value);
-            TrecsDebugAssert.That(metadata.IsNative);
+            TrecsAssert.That(metadata.TypeId == TypeId<T>.Value);
+            TrecsAssert.That(metadata.IsNative);
 
             return ref UnsafeUtility.AsRef<T>(((NativeBlobBox)blob).Ptr.ToPointer());
         }
@@ -806,7 +804,7 @@ namespace Trecs
         )
         {
             var result = TryGetBlobAndMetadata(id, out var blob, out metadata, updateAccessTime);
-            TrecsDebugAssert.That(result, "Attempted to get unrecognized blob id {0}", id);
+            TrecsAssert.That(result, "Attempted to get unrecognized blob id {0}", id);
             return blob;
         }
 
@@ -830,7 +828,7 @@ namespace Trecs
                 }
             }
 
-            throw TrecsDebugAssert.CreateException("No blob store found for id {0}", id);
+            throw TrecsAssert.CreateException("No blob store found for id {0}", id);
         }
 
         public BlobLoadingState GetBlobLoadingState(BlobId id)
@@ -845,7 +843,7 @@ namespace Trecs
                 }
             }
 
-            throw TrecsDebugAssert.CreateException("No blob store found for id {0}", id);
+            throw TrecsAssert.CreateException("No blob store found for id {0}", id);
         }
 
         internal PtrHandle CreateHandle(BlobId blobId)

@@ -1,4 +1,4 @@
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
 
 using System;
 using System.Collections.Generic;
@@ -7,7 +7,6 @@ using System.Text;
 using Trecs.Internal;
 using Trecs.Collections;
 using Trecs;
-using Svkj;
 
 namespace Trecs.Internal
 {

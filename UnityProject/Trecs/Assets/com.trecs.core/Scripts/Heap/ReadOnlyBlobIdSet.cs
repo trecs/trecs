@@ -23,7 +23,7 @@ namespace Trecs
 
         internal ReadOnlyBlobIdSet(IterableDictionary<BlobId, int> refCounts)
         {
-            TrecsDebugAssert.IsNotNull(refCounts);
+            TrecsAssert.IsNotNull(refCounts);
             _refCounts = refCounts;
         }
 

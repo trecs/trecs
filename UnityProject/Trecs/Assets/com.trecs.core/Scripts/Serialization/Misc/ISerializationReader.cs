@@ -124,10 +124,10 @@ namespace Trecs
         public static void ReadInPlace<T>(this ISerializationReader reader, string name, T value)
             where T : class
         {
-            TrecsDebugAssert.That(value != null);
+            TrecsAssert.That(value != null);
             T tempValue = value;
             reader.Read(name, ref tempValue);
-            TrecsDebugAssert.That(ReferenceEquals(tempValue, value));
+            TrecsAssert.That(ReferenceEquals(tempValue, value));
         }
 
         public static object ReadObject(this ISerializationReader reader, string name)
@@ -143,10 +143,10 @@ namespace Trecs
             object value
         )
         {
-            TrecsDebugAssert.That(value != null);
+            TrecsAssert.That(value != null);
             object tempValue = value;
             reader.ReadObject(name, ref tempValue);
-            TrecsDebugAssert.That(ReferenceEquals(tempValue, value));
+            TrecsAssert.That(ReferenceEquals(tempValue, value));
         }
 
         public static T ReadDelta<T>(this ISerializationReader reader, string name, in T baseValue)
@@ -163,10 +163,10 @@ namespace Trecs
             T baseValue
         )
         {
-            TrecsDebugAssert.That(value != null);
+            TrecsAssert.That(value != null);
             T tempValue = value;
             reader.ReadDelta(name, ref tempValue, baseValue);
-            TrecsDebugAssert.That(ReferenceEquals(tempValue, value));
+            TrecsAssert.That(ReferenceEquals(tempValue, value));
         }
 
         public static object ReadObjectDelta(
@@ -187,11 +187,11 @@ namespace Trecs
             object baseValue
         )
         {
-            TrecsDebugAssert.That(value != null);
+            TrecsAssert.That(value != null);
             object tempValue = value;
             reader.ReadObjectDelta(name, ref tempValue, baseValue);
 
-            TrecsDebugAssert.That(ReferenceEquals(tempValue, value));
+            TrecsAssert.That(ReferenceEquals(tempValue, value));
         }
     }
 }

@@ -209,9 +209,7 @@ namespace Trecs.Internal
                     {
                         if (record.IsSystemHook != 0)
                         {
-                            _scheduler
-                                .Calls.GetWorld(record.World)
-                                .System.OnWorldEvent(record.Hook);
+                            _scheduler.GetWorld(record.World).System.OnWorldEvent(record.Hook);
                         }
                         else if (record.IsManaged == 0)
                         {
@@ -259,15 +257,14 @@ namespace Trecs.Internal
                 _scheduler.CompleteAllOutstanding();
             }
 
-            var world = _scheduler.Calls.GetWorld(record.World).UpdateSystemWorld();
+            _scheduler.GetWorld(record.World).UpdateSystemWorld();
 
             // The plan fills the fields of a copy: the record keeps the pass-through arguments.
             byte* copy = stackalloc byte[record.Size];
             UnsafeUtility.MemCpy(copy, record.Data, record.Size);
             var data = JobData.Of(copy);
             JobPlanScheduler.FillCallback(ref _scheduler.Data, record.Plan, data, ordinal);
-            world.ThrowIfFailed();
-            JobType.Get(record.JobType).Run(data, range.Start, range.End);
+            JobType.GetRun(record.JobType)(data, range.Start, range.End);
         }
 
         public EntityEventsBuilder Events(

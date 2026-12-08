@@ -1,7 +1,3 @@
-#if DEBUG
-#define ENABLE_DEBUG_CHECKS
-#endif
-
 using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -77,12 +73,14 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref readonly T IndexAsReadOnly(int index)
         {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (index < 0 || index >= _length)
             {
                 throw new IndexOutOfRangeException(
                     $"NativeBuffer - out of bound access: index {index} - length {Length}"
                 );
             }
+#endif
 
             return ref UnsafeUtility.ArrayElementAsRef<T>(_data, index);
         }
@@ -92,12 +90,14 @@ namespace Trecs.Internal
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (index < 0 || index >= _length)
                 {
                     throw new IndexOutOfRangeException(
                         $"NativeBuffer - out of bound access: index {index} - length {Length}"
                     );
                 }
+#endif
 
                 return ref UnsafeUtility.ArrayElementAsRef<T>(_data, index);
             }

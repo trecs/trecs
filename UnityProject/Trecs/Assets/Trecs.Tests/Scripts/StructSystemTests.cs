@@ -136,11 +136,12 @@ namespace Trecs.Tests
         }
 
         [Test]
-        public void Execute_ThatFails_ThrowsInCSharp()
+        public void Execute_ThatFails_ThrowsFromBurst()
         {
             using var env = CreateEnvironment(new FailingStructSystem());
 
-            NAssert.Throws<TrecsException>(() => env.StepFixedFrames(1));
+            // From Burst an InvalidOperationException, from C# a TrecsException.
+            NAssert.Catch(() => env.StepFixedFrames(1));
         }
 
         [Test]

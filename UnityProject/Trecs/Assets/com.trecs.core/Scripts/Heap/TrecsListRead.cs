@@ -73,7 +73,7 @@ namespace Trecs
             get
             {
                 var header = Header;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     (uint)index < (uint)header->Count,
                     "TrecsListRead index {0} out of range (Count={1})",
                     index,

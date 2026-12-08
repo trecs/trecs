@@ -11,7 +11,10 @@ namespace Trecs.Serialization
         public void Deserialize(ref List<T> value, ISerializationReader reader)
         {
             var numItems = reader.Read<int>("Count");
-            TrecsDebugAssert.That(numItems >= 0);
+            if (numItems < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             if (value == null)
             {
@@ -19,7 +22,7 @@ namespace Trecs.Serialization
             }
             else
             {
-                TrecsDebugAssert.That(value.Count == 0);
+                TrecsAssert.That(value.Count == 0);
                 value.Clear();
 
                 if (value.Capacity < numItems)

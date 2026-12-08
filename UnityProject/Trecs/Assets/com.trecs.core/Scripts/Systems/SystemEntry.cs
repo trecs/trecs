@@ -37,8 +37,8 @@ namespace Trecs
             int? executionPriority
         )
         {
-            TrecsDebugAssert.IsNotNull(system);
-            TrecsDebugAssert.IsNotNull(debugName);
+            TrecsAssert.IsNotNull(system);
+            TrecsAssert.IsNotNull(debugName);
 
             System = system;
             SystemDependencies = systemDependencies;

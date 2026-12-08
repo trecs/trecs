@@ -62,7 +62,7 @@ namespace Trecs
             // Structural cap: coalescer's TouchedDimsMask is a ulong, so 64 dims
             // is the hard upper bound. Always-on, once-at-build — replaces what
             // used to be a runtime per-op assertion in EntitySubmitter.
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 Dimensions.Count <= 64,
                 "Template {0} has {1} partition dimensions, exceeding the 64-dim cap (TouchedDimsMask is a ulong)",
                 DebugName,
@@ -77,8 +77,8 @@ namespace Trecs
                 for (int i = 0; i < dimTags.Count; i++)
                 {
                     var t = dimTags[i];
-#if DEBUG && TRECS_INTERNAL_CHECKS
-                    TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                    TrecsAssert.That(
                         !_tagToDim.ContainsKey(t.Value),
                         "Tag {0} appears in two partition dimensions of template {1} (existing dim {2}, new dim {3}). Each tag must belong to at most one dim.",
                         t,
@@ -105,8 +105,8 @@ namespace Trecs
                         active[info.Index] = t;
                     }
                 }
-#if DEBUG && TRECS_INTERNAL_CHECKS
-                TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                TrecsAssert.That(
                     !_activeVariantsByGroupTagSetId.ContainsKey(groupTagSet.Id),
                     "Two GroupTagSets of template {0} resolve to id {1} — TagSet content-hash collision broke partition-variant uniqueness",
                     DebugName,
@@ -134,7 +134,7 @@ namespace Trecs
         }
 
         // True iff <paramref name="tagSet"/> is one of this template's
-        // registered GroupTagSets. Used by submission-pipeline DEBUG checks
+        // registered GroupTagSets. Used by submission-pipeline checks
         // to catch XOR-math producing unregistered ids.
         internal bool IsRegisteredGroupTagSet(TagSet tagSet)
         {
@@ -145,13 +145,13 @@ namespace Trecs
         // active in the group identified by <paramref name="groupTagSet"/>.
         // Returns default(Tag) if no variant of that dim is active in this
         // group (only possible for presence/absence dims when the tag is
-        // absent). DEBUG_INTERNAL_CHECKS produces a named Trecs exception on
-        // miss; release falls through to the raw indexer (KeyNotFoundException).
+        // absent). With checks on, a miss throws a named Trecs exception;
+        // without, the raw indexer throws KeyNotFoundException.
         internal Tag GetActiveVariantInGroup(TagSet groupTagSet, int dimIdx)
         {
-#if DEBUG && TRECS_INTERNAL_CHECKS
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!_activeVariantsByGroupTagSetId.TryGetValue(groupTagSet.Id, out var arr))
-                throw TrecsDebugAssert.CreateException(
+                throw TrecsAssert.CreateException(
                     "TagSet {0} is not a registered group of template {1} — coalescer invariant broken",
                     groupTagSet,
                     DebugName
@@ -199,7 +199,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.IsNotNull(
+                TrecsAssert.IsNotNull(
                     _groups,
                     "ResolvedTemplate.Groups accessed before WorldBuilder.Build finished populating it"
                 );
@@ -211,11 +211,11 @@ namespace Trecs
 
         internal void SetGroups(IReadOnlyList<GroupIndex> groups)
         {
-            TrecsDebugAssert.IsNull(
+            TrecsAssert.IsNull(
                 _groups,
                 "ResolvedTemplate.Groups already initialized; SetGroups must be called exactly once per resolved template"
             );
-            TrecsDebugAssert.IsNotNull(groups);
+            TrecsAssert.IsNotNull(groups);
             _groups = groups;
         }
 
@@ -302,7 +302,7 @@ namespace Trecs
                 return dec;
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Expected to find component declaration for type {0} on entity {1} but was not found",
                 componentType,
                 Template.DebugName

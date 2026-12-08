@@ -41,8 +41,8 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref T Get(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to Get from a disposed NativeBlobPtr"
             );
@@ -78,8 +78,8 @@ namespace Trecs
 
         public void WarmUp(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to WarmUp from a disposed NativeBlobPtr"
             );
@@ -88,8 +88,8 @@ namespace Trecs
 
         public BlobLoadingState GetLoadingState(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to GetLoadingState from a disposed NativeBlobPtr"
             );
@@ -98,7 +98,7 @@ namespace Trecs
 
         public readonly void Dispose(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
+            TrecsAssert.That(!IsNull);
             blobCache.DisposeHandle(Handle);
         }
 

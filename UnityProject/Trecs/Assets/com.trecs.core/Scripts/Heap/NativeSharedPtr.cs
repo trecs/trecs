@@ -117,13 +117,8 @@ namespace Trecs
             {
                 return default;
             }
-            if (!world.NativeSharedHeap.TryClone<T>(Handle, out var result))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Failed to clone NativeSharedPtr with handle {0}",
-                    Handle
-                );
-            }
+            bool found = world.NativeSharedHeap.TryClone<T>(Handle, out var result);
+            TrecsAssert.That(found, "Failed to clone NativeSharedPtr with handle {0}", Handle);
             return result;
         }
 

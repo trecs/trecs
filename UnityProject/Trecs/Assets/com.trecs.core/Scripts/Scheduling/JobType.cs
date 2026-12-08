@@ -1,64 +1,123 @@
 using System;
 using System.Collections.Generic;
 using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
 
 namespace Trecs.Internal
 {
-    /// <summary>The types of job that have plans, by index, for Burst code to name one by.</summary>
-    [NoAutoStaticsCleanup]
-    internal sealed class JobType
+    /// <summary>A type of job or entity callback, as its plans need it.</summary>
+    internal struct JobTypeInfo
     {
-        // 0: not registered.
-        static readonly List<JobType> _all = new() { null };
+        // Zero: an entity callback, which the world runs instead of scheduling.
+        public IntPtr ReflectionData;
 
-        public readonly string Name;
+        // Into NativeJobTypes.Fields.
+        public RangeInt Fields;
 
-        // Null: a job.
-        public readonly EntityCallbackRun Run;
+        // Of the job's own attributes. Empty: it iterates what the schedule call passes, or nothing.
+        public QueryTerms OwnQuery;
 
-        readonly Action<JobPlanBuilder> _addFields;
-        readonly Func<IntPtr> _getReflectionData;
+        public FixedString128Bytes Name;
+        public TrecsProfilerMarker WaitMarker;
+    }
 
-        JobType(
-            string name,
-            Action<JobPlanBuilder> addFields,
-            Func<IntPtr> getReflectionData,
-            EntityCallbackRun run
-        )
-        {
-            Name = name;
-            _addFields = addFields;
-            _getReflectionData = getReflectionData;
-            Run = run;
-        }
+    /// <summary>One field that a plan fills, as source-generated code names it.</summary>
+    internal struct JobFieldSpec
+    {
+        public JobFieldKind Kind;
+        public int Offset;
+        public int StaticSafetyId;
 
-        public bool IsCallback => Run != null;
+        // Of a field with a column or a lookup.
+        public TypeId Component;
 
-        public IntPtr ReflectionData => _getReflectionData();
+        // Of the field itself.
+        public TagSet Tags;
 
-        public static JobType Get(int index)
+        // Among the tag parameters of the schedule call. -1: none.
+        public int TagParameter;
+    }
+
+    /// <summary>
+    /// The registered job types, by index, for Burst code to plan one by. C# fills it at load.
+    /// Outlives a domain reload: <see cref="JobType"/> clears it.
+    /// </summary>
+    internal struct NativeJobTypes
+    {
+        // [0]: not registered.
+        public UnsafeList<JobTypeInfo> Types;
+        public UnsafeList<JobFieldSpec> Fields;
+
+        static readonly SharedStatic<NativeJobTypes> _shared =
+            SharedStatic<NativeJobTypes>.GetOrCreate<NativeJobTypes, Key>();
+
+        public static ref NativeJobTypes Shared => ref _shared.Data;
+
+        public readonly ref JobTypeInfo Get(int index)
         {
             TrecsAssert.That(
                 index > 0,
                 "Burst code schedules a job of a generic type that Unity does not know at load. Add [assembly: RegisterGenericJobType(typeof(TheJob<TheArgument>))]."
             );
-            return _all[index];
+            return ref Types.ElementAt(index);
         }
 
-        /// <param name="run">Null: a job, which <paramref name="getReflectionData"/> schedules.</param>
+        struct Key { }
+    }
+
+    [NoAutoStaticsCleanup]
+    internal static class JobType
+    {
+        // By index: the run of an entity callback, null for a job.
+        static readonly List<EntityCallbackRun> _runs = new() { null };
+
+        static JobType()
+        {
+            ref var types = ref NativeJobTypes.Shared;
+            if (!types.Types.IsCreated)
+            {
+                types.Types = new(256, Allocator.Persistent);
+                types.Fields = new(2048, Allocator.Persistent);
+            }
+
+            types.Types.Clear();
+            types.Fields.Clear();
+            types.Types.Add(default);
+        }
+
+        public static EntityCallbackRun GetRun(int index) => _runs[index];
+
+        /// <param name="reflectionData">Zero: an entity callback, which <paramref name="run"/> runs.</param>
         public static int Add(
-            string name,
+            Type type,
             Action<JobPlanBuilder> addFields,
-            Func<IntPtr> getReflectionData,
-            EntityCallbackRun run = null
+            IntPtr reflectionData,
+            EntityCallbackRun run
         )
         {
-            _all.Add(new JobType(name, addFields, getReflectionData, run));
-            return _all.Count - 1;
-        }
+            ref var types = ref NativeJobTypes.Shared;
+            var plan = new JobPlanBuilder();
+            addFields(plan);
+            var info = new JobTypeInfo
+            {
+                ReflectionData = reflectionData,
+                Fields = new RangeInt(types.Fields.Length, plan.Fields.Count),
+                OwnQuery = plan.OwnQuery,
+                WaitMarker = new TrecsProfilerMarker("Wait: " + type.Name),
+            };
+            info.Name.CopyFromTruncated(type.Name);
+            foreach (var field in plan.Fields)
+            {
+                types.Fields.Add(field);
+            }
 
-        public void AddFields(JobPlanBuilder plan) => _addFields(plan);
+            types.Types.Add(info);
+            _runs.Add(run);
+            return types.Types.Length - 1;
+        }
     }
 
     internal static class JobType<TJob>
@@ -71,7 +130,11 @@ namespace Trecs.Internal
 
         public static bool IsRegistered => Registration.IsDone;
 
-        public static void Register(Func<IntPtr> getReflectionData)
+        public static void Register(IntPtr reflectionData) => Add(reflectionData, null);
+
+        public static void RegisterCallback(EntityCallbackRun run) => Add(IntPtr.Zero, run);
+
+        static void Add(IntPtr reflectionData, EntityCallbackRun run)
         {
             TrecsAssert.That(
                 !Registration.IsDone,
@@ -79,21 +142,10 @@ namespace Trecs.Internal
                 typeof(TJob)
             );
             Registration.IsDone = true;
-            _index.Data = JobType.Add(typeof(TJob).Name, AddFields, getReflectionData);
+            _index.Data = JobType.Add(typeof(TJob), AddFields, reflectionData, run);
         }
 
-        public static void RegisterCallback(EntityCallbackRun run)
-        {
-            TrecsAssert.That(
-                !Registration.IsDone,
-                "Entity callback type {0} is registered already",
-                typeof(TJob)
-            );
-            Registration.IsDone = true;
-            _index.Data = JobType.Add(typeof(TJob).Name, AddFields, null, run);
-        }
-
-        public static void AddFields(JobPlanBuilder plan)
+        static void AddFields(JobPlanBuilder plan)
         {
             TJob job = default;
             job.AddFields(plan);

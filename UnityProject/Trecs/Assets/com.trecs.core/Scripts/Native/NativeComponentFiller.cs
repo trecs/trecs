@@ -17,7 +17,7 @@ namespace Trecs.Internal
     {
         static Filler()
         {
-            TrecsDebugAssert.That(TypeMeta<T>.IsUnmanaged, "invalid type used");
+            TrecsAssert.That(TypeMeta<T>.IsUnmanaged, "invalid type used");
         }
 
         public void FillFromByteArray(
@@ -45,14 +45,14 @@ namespace Trecs.Internal
         internal static void Register<T>(IFiller entityBuilder)
             where T : unmanaged, IEntityComponent
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             TypeId location = TypeId<T>.Value;
             _map.Add(location, entityBuilder);
         }
 
         internal static IFiller GetBuilderFromId(TypeId typeId)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             return _map[typeId];
         }
     }

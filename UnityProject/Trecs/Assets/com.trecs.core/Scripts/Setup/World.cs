@@ -109,7 +109,7 @@ namespace Trecs
                 systemRunner.SafetyManager
             );
             _eventsManager = eventsManager;
-            TrecsDebugAssert.IsNotNull(nativeBlobBoxPool);
+            TrecsAssert.IsNotNull(nativeBlobBoxPool);
             _settings = settings ?? new WorldSettings();
             _blobCache = blobCache;
             _nativeBlobBoxPool = nativeBlobBoxPool;
@@ -143,10 +143,10 @@ namespace Trecs
                 setStore
             );
 
-            TrecsDebugAssert.IsNotNull(serializerRegistry);
+            TrecsAssert.IsNotNull(serializerRegistry);
             _serializerRegistry = serializerRegistry;
 
-            TrecsDebugAssert.IsNotNull(componentArraySerializerRegistry);
+            TrecsAssert.IsNotNull(componentArraySerializerRegistry);
             _componentArraySerializerRegistry = componentArraySerializerRegistry;
         }
 
@@ -245,7 +245,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _systemRunner;
             }
         }
@@ -255,7 +255,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _systemEnableState;
             }
         }
@@ -271,7 +271,7 @@ namespace Trecs
         /// </summary>
         public IReadOnlyList<SystemEntry> GetSystems()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _systemRunner.Systems;
         }
 
@@ -283,7 +283,7 @@ namespace Trecs
         /// </summary>
         public bool IsSystemEffectivelyEnabled(int systemIndex)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             return _systemEnableState.IsSystemEffectivelyEnabled(systemIndex);
         }
 
@@ -292,7 +292,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _entitySubmitter;
             }
         }
@@ -302,7 +302,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _querier;
             }
         }
@@ -312,7 +312,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _eventsManager;
             }
         }
@@ -325,7 +325,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _systemRunner.JobScheduler.Data.FixedRng;
             }
         }
@@ -338,7 +338,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _systemRunner.JobScheduler.Data.VariableRng;
             }
         }
@@ -347,7 +347,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
 
                 if (!_globalEntityHandle.HasValue)
                 {
@@ -363,7 +363,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator.UniqueHeap;
             }
         }
@@ -372,7 +372,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator.NativeSharedHeap;
             }
         }
@@ -381,7 +381,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator.SharedHeap;
             }
         }
@@ -390,7 +390,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator.InputNativeUniqueHeap;
             }
         }
@@ -399,7 +399,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator.NativeUniqueChunkStore;
             }
         }
@@ -408,7 +408,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _systemRunner.FixedFrame;
             }
         }
@@ -426,7 +426,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _heapAllocator;
             }
         }
@@ -435,7 +435,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _structuralOps;
             }
         }
@@ -481,7 +481,7 @@ namespace Trecs
             }
             _hasRemovedAllEntities = true;
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !_worldInfo.GlobalGroup.IsNull
                     && _worldInfo.GlobalGroup.Index < _componentStore.GroupEntityComponentsDB.Length
             );
@@ -534,11 +534,11 @@ namespace Trecs
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed, "Attempted to dispose World multiple times");
+            TrecsAssert.That(!_isDisposed, "Attempted to dispose World multiple times");
 
             WorldRegistry.Unregister(this);
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             if (_settings.WarnOnUnusedTemplates)
             {
                 WarnOnUnusedTemplates();
@@ -587,7 +587,7 @@ namespace Trecs
             GC.SuppressFinalize(this);
         }
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
         void WarnOnUnusedTemplates()
         {
             var usedGroups = _entitySubmitter._groupsWithEntitiesEverAdded;
@@ -646,8 +646,8 @@ namespace Trecs
         // Manual calls are only needed for pre-Initialize entity setup or test harnesses.
         public void Submit()
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!_systemRunner.IsExecutingSystems);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!_systemRunner.IsExecutingSystems);
             _entitySubmitter.Submit();
         }
 
@@ -684,11 +684,11 @@ namespace Trecs
             for (int i = 0; i < _systems.Count; i++)
             {
                 var system = _systems[i];
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 // By reference: two systems that are structs can be equal.
                 for (int j = 0; j < i; j++)
                 {
-                    TrecsDebugAssert.That(
+                    TrecsAssert.That(
                         !ReferenceEquals(_systems[j], system),
                         "System {0} was added multiple times to the world",
                         system.GetType()
@@ -775,13 +775,13 @@ namespace Trecs
         /// </summary>
         public void AddSystem(ISystem system)
         {
-            TrecsDebugAssert.That(!_systemAddLocked);
+            TrecsAssert.That(!_systemAddLocked);
             _systems.Add(system);
         }
 
         public void AddSystems(IEnumerable<ISystem> systems)
         {
-            TrecsDebugAssert.That(!_systemAddLocked);
+            TrecsAssert.That(!_systemAddLocked);
             _systems.AddRange(systems);
         }
 
@@ -819,8 +819,8 @@ namespace Trecs
         /// </summary>
         public void Initialize()
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!_hasInitialized);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!_hasInitialized);
             _hasInitialized = true;
 
             _entityInputQueue.Accessor = CreateAccessor(
@@ -883,7 +883,7 @@ namespace Trecs
         /// </summary>
         public void Tick()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             using (TrecsProfiling.Start("SystemRunner.Tick"))
             {
                 _systemRunner.Tick();
@@ -901,7 +901,7 @@ namespace Trecs
         /// </summary>
         public void SetJobKickInterval(float seconds)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             _systemRunner.SetJobKickInterval(seconds);
         }
 
@@ -910,7 +910,7 @@ namespace Trecs
         /// </summary>
         public void LateTick()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             using (TrecsProfiling.Start("SystemRunner.LateTick"))
             {
                 _systemRunner.LateTick();
@@ -937,14 +937,14 @@ namespace Trecs
         public WorldAccessor CreateAccessor(
             AccessorRole role,
             string debugName = null,
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             [CallerFilePath] string callerFile = "",
             [CallerLineNumber] int callerLine = 0,
 #endif
             [CallerMemberName] string callerMember = ""
         )
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             debugName ??= Path.GetFileNameWithoutExtension(callerFile) + "." + callerMember;
 #else
             debugName ??= callerMember;
@@ -997,7 +997,7 @@ namespace Trecs
             int createdAtLine
         )
         {
-            TrecsDebugAssert.IsNotNull(debugName);
+            TrecsAssert.IsNotNull(debugName);
 
             var accessor = new WorldAccessor(
                 ClaimAccessorIdInternal(),

@@ -759,6 +759,11 @@ namespace Trecs.Internal
             };
             foreach (var anchor in bundle.Anchors)
             {
+                if (anchor.FixedFrame <= loadedAnchors[loadedAnchors.Count - 1].FixedFrame)
+                {
+                    _log.Warning("Loaded recording has anchors out of frame order");
+                    return false;
+                }
                 loadedAnchors.Add(anchor);
             }
 

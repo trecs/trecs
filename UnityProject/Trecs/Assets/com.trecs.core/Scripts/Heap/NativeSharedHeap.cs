@@ -27,7 +27,7 @@ namespace Trecs.Internal
         readonly Dictionary<int, BlobInfo> _blobInfoBySlot = new();
         readonly Dictionary<int, PtrHandle> _blobCacheHandleBySlot = new();
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         readonly Dictionary<uint, int> _activeHandleRefCounts = new();
 #endif
 
@@ -63,7 +63,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _liveCount;
             }
         }
@@ -72,7 +72,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _resolver;
             }
         }
@@ -80,8 +80,8 @@ namespace Trecs.Internal
         public unsafe NativeSharedRead<T> Read<T>(in NativeSharedPtr<T> ptr)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(
                 UnityThreadHelper.IsMainThread,
                 "NativeSharedHeap.Read is main-thread only."
             );
@@ -102,7 +102,7 @@ namespace Trecs.Internal
         public NativeSharedPtr<T> CreateBlob<T>(BlobId blobId, in T blob)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             var blobCacheResult = _store.AllocNativeBlob(blobId, in blob);
             return AddBlobEntry<T>(blobId, blobCacheResult.Handle);
         }
@@ -113,7 +113,7 @@ namespace Trecs.Internal
         )
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             var blobCacheResult = _store.AllocNativeBlobTakingOwnership<T>(blobId, alloc);
             return AddBlobEntry<T>(blobId, blobCacheResult.Handle);
         }
@@ -121,7 +121,7 @@ namespace Trecs.Internal
         public bool TryGetBlob<T>(BlobId blobId, out NativeSharedPtr<T> ptr)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             _log.Trace("Looking up native blob with id {0}", blobId);
 
@@ -145,20 +145,15 @@ namespace Trecs.Internal
         public NativeSharedPtr<T> GetBlob<T>(BlobId blobId)
             where T : unmanaged
         {
-            if (!TryGetBlob<T>(blobId, out var ptr))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to get an unrecognized blob {0}",
-                    blobId
-                );
-            }
+            bool found = TryGetBlob<T>(blobId, out var ptr);
+            TrecsAssert.That(found, "Attempted to get an unrecognized blob {0}", blobId);
 
             return ptr;
         }
 
         public BlobId GetBlobId(uint handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             NativeHeapResolver.DecodeHandle(new PtrHandle(handle), out var index, out _);
 
             if (_slotToBlobId.TryGetValue((int)index, out var blobId))
@@ -166,7 +161,7 @@ namespace Trecs.Internal
                 return blobId;
             }
 
-            throw TrecsDebugAssert.CreateException("No BlobId found for handle {0}", handle);
+            throw TrecsAssert.CreateException("No BlobId found for handle {0}", handle);
         }
 
         unsafe NativeSharedPtr<T> AddBlobEntry<T>(BlobId blobId, PtrHandle blobCacheHandleId)
@@ -222,7 +217,7 @@ namespace Trecs.Internal
 
             var handleValue = NativeSharedPtrResolver.EncodeHandle(nextGen, (uint)slotIdx);
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts[handleValue] = 1;
 #endif
 
@@ -240,7 +235,7 @@ namespace Trecs.Internal
             where T : unmanaged
         {
             var info = _blobInfoBySlot[slotIdx];
-            TrecsDebugAssert.That(info.InnerTypeId == TypeId<T>.Value);
+            TrecsAssert.That(info.InnerTypeId == TypeId<T>.Value);
             info.RefCount += 1;
             _blobInfoBySlot[slotIdx] = info;
 
@@ -252,7 +247,7 @@ namespace Trecs.Internal
             var entry = GetEntry(slotIdx);
             var handleValue = NativeSharedPtrResolver.EncodeHandle(entry.Generation, (uint)slotIdx);
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts.TryGetValue(handleValue, out var debugCount);
             _activeHandleRefCounts[handleValue] = debugCount + 1;
 #endif
@@ -270,7 +265,7 @@ namespace Trecs.Internal
         public bool TryClone<T>(uint handle, out NativeSharedPtr<T> result)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (handle == 0)
             {
@@ -298,8 +293,8 @@ namespace Trecs.Internal
 
         public void DecrementRef(uint handle)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(handle != 0, "Attempted to dispose null handle");
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(handle != 0, "Attempted to dispose null handle");
 
             NativeHeapResolver.DecodeHandle(new PtrHandle(handle), out var index, out _);
             var slotIdx = (int)index;
@@ -310,8 +305,8 @@ namespace Trecs.Internal
                 handle
             );
 
-#if DEBUG
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 _activeHandleRefCounts.TryGetValue(handle, out var debugRefCount)
                     && debugRefCount > 0,
                 "Attempted to dispose unrecognized handle {0} (double-dispose?)",
@@ -323,17 +318,16 @@ namespace Trecs.Internal
                 _activeHandleRefCounts[handle] = debugRefCount - 1;
 #endif
 
-            if (!_blobInfoBySlot.TryGetValue(slotIdx, out var info))
-            {
-                throw TrecsDebugAssert.CreateException(
-                    "Attempted to dispose handle {0} for unknown slot {1}",
-                    handle,
-                    slotIdx
-                );
-            }
+            bool found = _blobInfoBySlot.TryGetValue(slotIdx, out var info);
+            TrecsAssert.That(
+                found,
+                "Attempted to dispose handle {0} for unknown slot {1}",
+                handle,
+                slotIdx
+            );
 
             info.RefCount -= 1;
-            TrecsDebugAssert.That(info.RefCount >= 0);
+            TrecsAssert.That(info.RefCount >= 0);
 
             if (info.RefCount == 0)
             {
@@ -401,7 +395,7 @@ namespace Trecs.Internal
 
         public void ClearAll(bool warnUndisposed)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             if (_liveCount > 0 && warnUndisposed)
             {
@@ -435,7 +429,7 @@ namespace Trecs.Internal
 #endif
             }
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts.Clear();
 #endif
 
@@ -482,7 +476,7 @@ namespace Trecs.Internal
 
         internal void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll(warnUndisposed: !SuppressDisposeWarnings);
 
             DisposeAllChunks();
@@ -497,7 +491,7 @@ namespace Trecs.Internal
         public void Serialize(ISerializationWriter writer)
         {
             using var _ = TrecsProfiling.Start("NativeSharedHeap.Serialize");
-            TrecsDebugAssert.That(_densePayloads.Length == _liveCount);
+            TrecsAssert.That(_densePayloads.Length == _liveCount);
 
             writer.Write<int>("Version", 2);
             writer.Write<int>("LiveCount", _liveCount);
@@ -537,7 +531,7 @@ namespace Trecs.Internal
         public void Deserialize(ISerializationReader reader)
         {
             using var _ = TrecsProfiling.Start("NativeSharedHeap.Deserialize");
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             using (TrecsProfiling.Start("ResetForDeserialize"))
             {
@@ -600,7 +594,7 @@ namespace Trecs.Internal
             _blobIdToSlot.EnsureCapacity(liveCount);
             _blobCacheHandleBySlot.EnsureCapacity(liveCount);
             _blobInfoBySlot.EnsureCapacity(liveCount);
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts.EnsureCapacity(liveCount);
 #endif
 
@@ -641,7 +635,7 @@ namespace Trecs.Internal
 
                     _sparseToDense[slotIdx] = n;
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                     var handleValue = NativeSharedPtrResolver.EncodeHandle(
                         payload.Generation,
                         (uint)slotIdx
@@ -694,7 +688,7 @@ namespace Trecs.Internal
             }
 
             var idx = _nextFreshSlot++;
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 (uint)idx <= NativeHeapResolver.MaxIndex,
                 "NativeSharedHeap exhausted side-table index space ({0} max)",
                 NativeHeapResolver.MaxIndex

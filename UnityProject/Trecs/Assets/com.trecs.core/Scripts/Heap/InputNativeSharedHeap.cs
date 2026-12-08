@@ -63,7 +63,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return _entriesByFrame.Count;
             }
         }
@@ -72,7 +72,7 @@ namespace Trecs
         {
             get
             {
-                TrecsDebugAssert.That(!_isDisposed);
+                TrecsAssert.That(!_isDisposed);
                 return ref _resolver;
             }
         }
@@ -80,11 +80,12 @@ namespace Trecs
         internal InputNativeSharedHeapEntry ResolveEntry<T>(BlobId blobId)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(!blobId.IsNull, "Attempted to resolve null blob address");
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(!blobId.IsNull, "Attempted to resolve null blob address");
 
+            bool found = _resolverEntries.TryGetValue(blobId, out var entry);
             TrecsAssert.That(
-                _resolverEntries.TryGetValue(blobId, out var entry),
+                found,
                 "InputNativeSharedHeap could not resolve blob {0}",
                 blobId.Value
             );
@@ -103,8 +104,8 @@ namespace Trecs
         internal InputNativeSharedPtr<T> Alloc<T>(int frame, BlobId blobId, in T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(frame >= 0);
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(frame >= 0);
             var handle = _store.AllocNativeBlob<T>(blobId, in value);
             TrackEntry(frame, handle.BlobId, handle.Handle);
             AddToResolver<T>(handle.BlobId);
@@ -120,7 +121,7 @@ namespace Trecs
         internal bool TryAcquire<T>(int frame, BlobId blobId, out InputNativeSharedPtr<T> ptr)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             if (!_store.ContainsNativeBlob<T>(blobId, updateAccessTime: true))
             {
                 ptr = default;
@@ -136,8 +137,8 @@ namespace Trecs
         internal InputNativeSharedPtr<T> Acquire<T>(int frame, BlobId blobId)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(
                 _store.ContainsNativeBlob<T>(blobId, updateAccessTime: false),
                 "Acquire: no native blob exists at BlobId {0}",
                 blobId
@@ -213,7 +214,7 @@ namespace Trecs
             if (!_entriesByFrame.TryGetValue(frame, out var list))
             {
                 list = _listPool.Count > 0 ? _listPool.Pop() : new List<Entry>();
-                TrecsDebugAssert.That(list.Count == 0);
+                TrecsAssert.That(list.Count == 0);
                 _entriesByFrame.Add(frame, list);
             }
             list.Add(new Entry(blobId, cacheHandle));
@@ -221,8 +222,8 @@ namespace Trecs
 
         internal void ClearAtOrAfterFrame(int frame)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
 
             foreach (var (f, _) in _entriesByFrame)
             {
@@ -240,8 +241,8 @@ namespace Trecs
 
         internal void ClearAtOrBeforeFrame(int frame)
         {
-            TrecsDebugAssert.That(!_isDisposed);
-            TrecsDebugAssert.That(_frameRemoveBuffer.IsEmpty());
+            TrecsAssert.That(!_isDisposed);
+            TrecsAssert.That(_frameRemoveBuffer.IsEmpty());
 
             foreach (var (f, _) in _entriesByFrame)
             {
@@ -259,7 +260,7 @@ namespace Trecs
 
         internal void ClearAll()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             foreach (var (_, list) in _entriesByFrame)
             {
                 for (int i = 0; i < list.Count; i++)
@@ -296,7 +297,7 @@ namespace Trecs
 
         internal void Serialize(ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
 
             writer.Write<int>("NumFrames", _entriesByFrame.Count);
             foreach (var (frame, list) in _entriesByFrame)
@@ -312,7 +313,7 @@ namespace Trecs
 
         internal void Deserialize(ISerializationReader reader)
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll();
 
             var numFrames = reader.Read<int>("NumFrames");
@@ -360,7 +361,7 @@ namespace Trecs
 
         internal void Dispose()
         {
-            TrecsDebugAssert.That(!_isDisposed);
+            TrecsAssert.That(!_isDisposed);
             ClearAll();
             _resolverEntries.Dispose();
             _isDisposed = true;

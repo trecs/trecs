@@ -1,7 +1,3 @@
-#if TRECS_INTERNAL_CHECKS && DEBUG
-#define ENABLE_DEBUG_CHECKS
-#endif
-
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -174,7 +170,7 @@ namespace Trecs.Internal
             }
         }
 
-        [Conditional("ENABLE_DEBUG_CHECKS")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly unsafe void BasicTests()
         {
             if (_queue == null)

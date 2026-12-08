@@ -138,7 +138,7 @@ namespace Trecs
                     AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
                 }
 #endif
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     (uint)index < (uint)_length,
                     "TrecsArrayRead index {0} out of range (Length={1})",
                     index,

@@ -46,7 +46,7 @@ namespace Trecs.Internal
 
         public IDisposable Subscribe(Action handler, int priority, string debugName)
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             int subscriptionId = _nextSubscriptionId++;
             int index = FindInsertionIndex(priority);
             _observers.Insert(index, handler);
@@ -73,7 +73,7 @@ namespace Trecs.Internal
             string debugName
         )
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             Action bufferedHandler = () => buffer.AddAction(handler);
             int subscriptionId = _nextSubscriptionId++;
             int index = FindInsertionIndex(priority);
@@ -102,7 +102,7 @@ namespace Trecs.Internal
             }
             else
             {
-                TrecsDebugAssert.That(_removeQueue.Count == 0);
+                TrecsAssert.That(_removeQueue.Count == 0);
                 int index = _subscriptionIds.IndexOf(subscriptionId);
                 if (index >= 0)
                 {
@@ -197,7 +197,7 @@ namespace Trecs.Internal
 
         public IDisposable Subscribe(Action<T1> handler, int priority, string debugName)
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             int subscriptionId = _nextSubscriptionId++;
             int index = FindInsertionIndex(priority);
             _observers.Insert(index, handler);
@@ -224,7 +224,7 @@ namespace Trecs.Internal
             string debugName
         )
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             Action<T1> bufferedHandler = arg1 => buffer.AddAction(() => handler(arg1));
             int subscriptionId = _nextSubscriptionId++;
             int index = FindInsertionIndex(priority);
@@ -253,7 +253,7 @@ namespace Trecs.Internal
             }
             else
             {
-                TrecsDebugAssert.That(_removeQueue.Count == 0);
+                TrecsAssert.That(_removeQueue.Count == 0);
                 int index = _subscriptionIds.IndexOf(subscriptionId);
                 if (index >= 0)
                 {
@@ -348,7 +348,7 @@ namespace Trecs.Internal
 
         public IDisposable Subscribe(Action<T1, T2> handler, int priority, string debugName)
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             int subscriptionId = _nextSubscriptionId++;
             int index = FindInsertionIndex(priority);
             _observers.Insert(index, handler);
@@ -379,7 +379,7 @@ namespace Trecs.Internal
             string debugName
         )
         {
-            TrecsDebugAssert.That(!_isInvoking, "Cannot subscribe during invocation");
+            TrecsAssert.That(!_isInvoking, "Cannot subscribe during invocation");
             Action<T1, T2> bufferedHandler = (arg1, arg2) =>
                 buffer.AddAction(() => handler(arg1, arg2));
             int subscriptionId = _nextSubscriptionId++;
@@ -409,7 +409,7 @@ namespace Trecs.Internal
             }
             else
             {
-                TrecsDebugAssert.That(_removeQueue.Count == 0);
+                TrecsAssert.That(_removeQueue.Count == 0);
                 int index = _subscriptionIds.IndexOf(subscriptionId);
                 if (index >= 0)
                 {

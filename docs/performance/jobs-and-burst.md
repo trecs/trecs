@@ -7,7 +7,8 @@ Burst is opt-in, as in Unity. A hand-written job runs in Burst when its struct h
 - On a system, it puts in Burst the generated jobs, the static entity callbacks and, in a struct, `Execute`, `OnReady` and `OnShutdown`. On a Trecs job struct, it puts the job in Burst.
 - On one of these methods, it overrides the system. `[RunInBurst(false)]` keeps the method in C#.
 - It takes the options of `[BurstCompile]`, such as `FloatMode`. Trecs writes `[BurstCompile]` with them where Burst needs it.
-- Do not put `[BurstCompile]` on the methods of a system (TRECS134). Burst compiles a static `[BurstCompile]` method as a direct call, and a direct call refuses components by value and `in NativeWorldAccessor`. `[BurstCompile]` on the system type works as `[RunInBurst]` does.
+- A static method of a system that Trecs does not call takes `[BurstCompile]`, not `[RunInBurst]` (TRECS134). See [Burst work in a system](#burst-work-in-a-system).
+- Trecs refuses `[BurstCompile]` on the methods that Trecs calls: entity callbacks, `[WrapAsJob]` methods and the hooks (TRECS134). `[BurstCompile]` on the system type works as `[RunInBurst]` does.
 
 An assembly can put all of this in Burst by default:
 
@@ -116,6 +117,29 @@ public partial struct ParticleJobSystem : ISystem
 - Its `[ForEachEntity]` methods are `static`: a `[WrapAsJob]` method, or an [entity callback](../entity-management/entity-events.md). A `[WrapAsJob]` method in a struct cannot iterate a set or take a set or a `[FromSingleEntity]` aspect (TRECS133). For those, write a job and `Run` or schedule it.
 - The world keeps the system that you register as a copy. Other systems cannot read its state: share that through a container or a component.
 - In the editor, an exception in Burst code reaches C#. In a build, it ends the program.
+
+## Burst work in a system
+
+A class system that needs C# at the start or the end of `Execute` (a managed object, a Unity API) runs the work between in Burst through a static method:
+
+```csharp
+public partial class DebugDrawSystem : ISystem
+{
+    public void Execute()
+    {
+        Gather(World, out var entities);
+        var builder = DrawingManager.GetBuilder(true);
+        // ...
+    }
+
+    [BurstCompile]
+    static void Gather(in SystemWorld world, out NativeArray<EntityIndex> entities) { /* ... */ }
+}
+```
+
+- `[BurstCompile]` on a static method that Trecs does not call makes calls to it Burst direct calls. Trecs puts `[BurstCompile]` on the generated part of the system, which Burst needs.
+- A direct call takes primitives, pointers and `ref`, `in` or `out` arguments. It takes no struct by value, returns no struct, and takes no struct that has a `bool` field at any depth (BC1063).
+- Trecs code in Burst calls no C#. A failed check throws in Burst: the details go to the console as an error, and the exception has a fixed message. Checks compile in only where `ENABLE_UNITY_COLLECTIONS_CHECKS` (the editor) or `UNITY_DOTS_DEBUG` is defined, and Burst drops them when its safety checks are off. In a player, a throw in Burst stops the application.
 
 ## Per-iteration `EntityHandle`
 

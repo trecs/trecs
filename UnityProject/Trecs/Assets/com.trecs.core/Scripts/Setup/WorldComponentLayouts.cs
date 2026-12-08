@@ -82,7 +82,7 @@ namespace Trecs.Internal
             {
                 var template = worldInfo.GetResolvedTemplateForGroup(allGroups[gi]);
                 var decls = template.ComponentDeclarations;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     decls.Count <= MaxComponentsPerTemplate,
                     "Template '{0}' has {1} components, exceeding the per-template cap of {2}. "
                         + "Templates wider than this overflow TemplateComponentMask's 4 × 64-bit words. "

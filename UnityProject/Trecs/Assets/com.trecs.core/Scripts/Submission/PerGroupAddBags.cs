@@ -88,7 +88,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly ref UnsafeList<byte> GetCell(int threadIdx, int groupIdx)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_cells == null)
                 throw new TrecsException("using invalid PerGroupAddBags");
             if ((uint)threadIdx >= (uint)_threadsCount)
@@ -106,7 +106,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly int SlotSize(int groupIdx)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if ((uint)groupIdx >= (uint)_groupsCount)
                 throw new TrecsException("groupIdx out of range");
 #endif
@@ -119,7 +119,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte* AppendSlot(int threadIdx, int groupIdx)
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if ((uint)groupIdx >= (uint)_groupsCount)
                 throw new TrecsException("groupIdx out of range");
 #endif
@@ -133,7 +133,7 @@ namespace Trecs.Internal
 
         public void Clear()
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_cells == null)
                 throw new TrecsException("using invalid PerGroupAddBags");
 #endif
@@ -150,7 +150,7 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_cells == null)
                 throw new TrecsException("using invalid PerGroupAddBags");
 #endif

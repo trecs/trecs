@@ -46,8 +46,8 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == 0);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == 0);
         }
 
         [Test]
@@ -69,11 +69,11 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
             for (int i = 0; i < originalList.Count; i++)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[i] == originalList[i],
                     $"Element at index {i} should match. Expected: {originalList[i]}, Actual: {deserializedList[i]}"
                 );
@@ -110,11 +110,11 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<float>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
             for (int i = 0; i < originalList.Count; i++)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[i] == originalList[i],
                     $"Float at index {i} should match. Expected: {originalList[i]}, Actual: {deserializedList[i]}"
                 );
@@ -149,11 +149,11 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<Vector3>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
             for (int i = 0; i < originalList.Count; i++)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[i] == originalList[i],
                     $"Vector3 at index {i} should match. Expected: {originalList[i]}, Actual: {deserializedList[i]}"
                 );
@@ -186,11 +186,11 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<int2>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
             for (int i = 0; i < originalList.Count; i++)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[i].Equals(originalList[i]),
                     $"int2 at index {i} should match. Expected: {originalList[i]}, Actual: {deserializedList[i]}"
                 );
@@ -220,19 +220,19 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
 
             // Check first, middle, and last elements
-            TrecsDebugAssert.That(deserializedList[0] == originalList[0]);
-            TrecsDebugAssert.That(deserializedList[5000] == originalList[5000]);
-            TrecsDebugAssert.That(deserializedList[9999] == originalList[9999]);
+            TrecsAssert.That(deserializedList[0] == originalList[0]);
+            TrecsAssert.That(deserializedList[5000] == originalList[5000]);
+            TrecsAssert.That(deserializedList[9999] == originalList[9999]);
 
             // Spot check some elements
             for (int i = 0; i < 100; i++)
             {
                 int index = i * 100; // Every 100th element
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[index] == originalList[index],
                     $"Element at index {index} should match"
                 );
@@ -258,9 +258,9 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == 1);
-            TrecsDebugAssert.That(deserializedList[0] == 42);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == 1);
+            TrecsAssert.That(deserializedList[0] == 42);
         }
 
         [Test]
@@ -287,14 +287,11 @@ namespace Trecs.Tests
             var deserializedList = _cacheHelper.ReadAll<List<byte>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == 256);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == 256);
             for (int i = 0; i < 256; i++)
             {
-                TrecsDebugAssert.That(
-                    deserializedList[i] == (byte)i,
-                    $"Byte at index {i} should match"
-                );
+                TrecsAssert.That(deserializedList[i] == (byte)i, $"Byte at index {i} should match");
             }
         }
 
@@ -321,11 +318,11 @@ namespace Trecs.Tests
             _cacheHelper.ReadAll(ref deserializedList);
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserializedList);
-            TrecsDebugAssert.That(deserializedList.Count == originalList.Count);
+            TrecsAssert.IsNotNull(deserializedList);
+            TrecsAssert.That(deserializedList.Count == originalList.Count);
             for (int i = 0; i < originalList.Count; i++)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserializedList[i] == originalList[i],
                     $"Element at index {i} should match after deserializing into pre-allocated list"
                 );
@@ -374,11 +371,11 @@ namespace Trecs.Tests
             var regularListTime = stopwatch.ElapsedTicks;
 
             // Verify correctness
-            TrecsDebugAssert.That(deserializedBlitList.Count == elementCount);
-            TrecsDebugAssert.That(deserializedRegularList.Count == elementCount);
+            TrecsAssert.That(deserializedBlitList.Count == elementCount);
+            TrecsAssert.That(deserializedRegularList.Count == elementCount);
             for (int i = 0; i < elementCount; i++)
             {
-                TrecsDebugAssert.That(deserializedBlitList[i] == deserializedRegularList[i]);
+                TrecsAssert.That(deserializedBlitList[i] == deserializedRegularList[i]);
             }
 
             // Log performance comparison (not a strict assertion since it can vary)

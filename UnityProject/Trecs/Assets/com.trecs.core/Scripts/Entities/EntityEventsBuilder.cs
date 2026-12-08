@@ -352,7 +352,7 @@ namespace Trecs
         // (leaking non-determinism into the simulation). Reject at
         // registration rather than at first callback fire — same shape as
         // QueryBuilder.AssertNoVariableUpdateOnlyGroupsForFixedRole.
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertNoVariableUpdateOnlyGroupsForFixedRole()
         {
             if (_world == null || _world.Role != AccessorRole.Fixed)
@@ -366,7 +366,7 @@ namespace Trecs
             {
                 var group = _groups[i];
                 var template = worldInfo.GetResolvedTemplateForGroup(group);
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     !template.VariableUpdateOnly,
                     "Entity-event subscription from Fixed-role accessor {0} resolved to [VariableUpdateOnly] template {1} (group {2}). VUO templates are render-cadence — only Variable-role / input-system / Unrestricted-role accessors drive structural changes there, so a Fixed-role observer would either never fire or leak render-rate state into the simulation. Narrow the predicate (e.g. add a WithoutTags constraint) or move the subscription to a Variable-role or input-system service.",
                     _debugName,
@@ -378,7 +378,7 @@ namespace Trecs
 
         public EntityEventsSubscription WithPriority(int priority)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 _addedSubscriptions == null
                     && _removedSubscriptions == null
                     && _movedSubscriptions == null,
@@ -390,7 +390,7 @@ namespace Trecs
 
         public EntityEventsSubscription OnAdded(EntitiesAddedObserver observer)
         {
-            TrecsDebugAssert.That(_addedSubscriptions == null, "OnAdded already subscribed");
+            TrecsAssert.That(_addedSubscriptions == null, "OnAdded already subscribed");
             _addedSubscriptions = new IDisposable[_groups.Count];
 
             for (int i = 0; i < _groups.Count; i++)
@@ -408,7 +408,7 @@ namespace Trecs
 
         public EntityEventsSubscription OnRemoved(EntitiesRemovedObserver observer)
         {
-            TrecsDebugAssert.That(_removedSubscriptions == null, "OnRemoved already subscribed");
+            TrecsAssert.That(_removedSubscriptions == null, "OnRemoved already subscribed");
             _removedSubscriptions = new IDisposable[_groups.Count];
 
             for (int i = 0; i < _groups.Count; i++)
@@ -426,7 +426,7 @@ namespace Trecs
 
         public EntityEventsSubscription OnMoved(EntitiesMovedObserver observer)
         {
-            TrecsDebugAssert.That(_movedSubscriptions == null, "OnMoved already subscribed");
+            TrecsAssert.That(_movedSubscriptions == null, "OnMoved already subscribed");
             _movedSubscriptions = new IDisposable[_groups.Count];
 
             for (int i = 0; i < _groups.Count; i++)

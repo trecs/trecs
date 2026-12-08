@@ -1,4 +1,4 @@
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
 
 using System.Collections.Generic;
 using System.ComponentModel;

@@ -28,10 +28,13 @@ namespace Trecs.Serialization
             // IsCreated is best-effort (a separate alias may have disposed it),
             // but the assert at least catches the "I forgot to clear before
             // deserializing" mistake which would otherwise leak the prior allocation.
-            TrecsDebugAssert.That(!value.IsCreated);
+            TrecsAssert.That(!value.IsCreated);
 
             var length = reader.Read<int>("Count");
-            TrecsDebugAssert.That(length >= 0);
+            if (length < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             value = new NativeArray<T>(length, _allocator, NativeArrayOptions.UninitializedMemory);
 
@@ -47,7 +50,7 @@ namespace Trecs.Serialization
 
         public void Serialize(in NativeArray<T> value, ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(value.IsCreated);
+            TrecsAssert.That(value.IsCreated);
 
             writer.Write("Count", value.Length);
 
@@ -63,7 +66,7 @@ namespace Trecs.Serialization
 
         public void DeserializeObject(ref object value, ISerializationReader reader)
         {
-            TrecsDebugAssert.IsNotNull(value, "NativeArray should always be deserialized in-place");
+            TrecsAssert.IsNotNull(value, "NativeArray should always be deserialized in-place");
             var typedValue = (NativeArray<T>)value;
             Deserialize(ref typedValue, reader);
             value = typedValue;

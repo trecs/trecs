@@ -34,7 +34,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Idle);
+                TrecsAssert.That(_state == State.Idle);
                 return _memoryStream;
             }
         }
@@ -43,7 +43,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Writing);
+                TrecsAssert.That(_state == State.Writing);
                 return _writer;
             }
         }
@@ -52,7 +52,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Reading);
+                TrecsAssert.That(_state == State.Reading);
                 return _reader;
             }
         }
@@ -61,7 +61,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Idle);
+                TrecsAssert.That(_state == State.Idle);
                 return _memoryStream.Position;
             }
         }
@@ -70,7 +70,7 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Idle);
+                TrecsAssert.That(_state == State.Idle);
                 return _memoryStream.Length;
             }
         }
@@ -88,9 +88,9 @@ namespace Trecs.Internal
             bool allowUnclearedMemory = false
         )
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(allowUnclearedMemory || MemoryIsCleared);
+            TrecsAssert.That(allowUnclearedMemory || MemoryIsCleared);
 
             try
             {
@@ -114,9 +114,9 @@ namespace Trecs.Internal
 
         public object ReadAllObjectDelta(object baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryPosition == 0);
+            TrecsAssert.That(MemoryPosition == 0);
 
             try
             {
@@ -135,13 +135,13 @@ namespace Trecs.Internal
 
         public T Read<T>(string path)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.Read<T>(path);
         }
 
         public void Write<T>(string path, in T value)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.Write(path, value);
         }
 
@@ -152,9 +152,9 @@ namespace Trecs.Internal
             bool enableMemoryTracking = false
         )
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryPosition == 0);
+            TrecsAssert.That(MemoryPosition == 0);
 
             _state = State.Writing;
             _writer.Start(
@@ -172,13 +172,13 @@ namespace Trecs.Internal
 
         public void ResetMemoryPosition()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             _memoryStream.Position = 0;
         }
 
         public void ClearMemoryStream()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             _memoryStream.Position = 0;
             _memoryStream.SetLength(0);
         }
@@ -210,9 +210,9 @@ namespace Trecs.Internal
 
         public void StartRead()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryPosition == 0);
+            TrecsAssert.That(MemoryPosition == 0);
 
             _state = State.Reading;
             _reader.Start(GetMemoryStreamAsReadOnlyMemory());
@@ -226,13 +226,13 @@ namespace Trecs.Internal
         /// </summary>
         public PayloadHeader PeekHeader()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             return PayloadHeader.Peek(_memoryStream);
         }
 
         public void StopRead(bool verifySentinel)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
 
             _state = State.Idle;
             _reader.Stop(verifySentinel: verifySentinel);
@@ -240,7 +240,7 @@ namespace Trecs.Internal
 
         public long EndWrite()
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _state = State.Idle;
 
             _writer.Complete(_memoryStream);
@@ -251,9 +251,9 @@ namespace Trecs.Internal
 
         public void SaveMemoryToFile(string path)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryPosition == 0);
+            TrecsAssert.That(MemoryPosition == 0);
 
             // Then write the memory stream to file
             using var fileStream = new FileStream(
@@ -279,9 +279,9 @@ namespace Trecs.Internal
             bool allowUnclearedMemory = false
         )
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(allowUnclearedMemory || MemoryIsCleared);
+            TrecsAssert.That(allowUnclearedMemory || MemoryIsCleared);
 
             try
             {
@@ -305,9 +305,9 @@ namespace Trecs.Internal
 
         public object ReadAllObject()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryPosition == 0);
+            TrecsAssert.That(MemoryPosition == 0);
 
             try
             {
@@ -332,9 +332,9 @@ namespace Trecs.Internal
             bool enableMemoryTracking = false
         )
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryIsCleared);
+            TrecsAssert.That(MemoryIsCleared);
 
             try
             {
@@ -366,8 +366,8 @@ namespace Trecs.Internal
         /// </summary>
         public ulong ComputeChecksum()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.That(_state == State.Idle);
 
             int length = (int)_memoryStream.Length;
             byte[] buffer = _memoryStream.GetBuffer();
@@ -380,9 +380,9 @@ namespace Trecs.Internal
         /// </summary>
         public T ReadAll<T>(bool allowNonZeroMemoryPosition = false)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
+            TrecsAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
 
             try
             {
@@ -401,9 +401,9 @@ namespace Trecs.Internal
 
         public void ReadAll<T>(ref T value, bool allowNonZeroMemoryPosition = false)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
+            TrecsAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
 
             try
             {
@@ -428,9 +428,9 @@ namespace Trecs.Internal
             bool enableMemoryTracking = false
         )
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryIsCleared);
+            TrecsAssert.That(MemoryIsCleared);
 
             try
             {
@@ -459,26 +459,26 @@ namespace Trecs.Internal
 
         public void LoadMemoryStreamFromBytes(byte[] bytes, int length)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryIsCleared);
+            TrecsAssert.That(MemoryIsCleared);
 
             _memoryStream.Write(bytes, 0, length);
         }
 
         public void LoadMemoryStreamFromArraySegment(ArraySegment<byte> segment, int length)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(MemoryIsCleared);
+            TrecsAssert.That(MemoryIsCleared);
 
             _memoryStream.Write(segment.Array, segment.Offset, length);
         }
 
         public void LoadMemoryFromFile(string path)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
-            TrecsDebugAssert.That(MemoryIsCleared);
+            TrecsAssert.That(_state == State.Idle);
+            TrecsAssert.That(MemoryIsCleared);
 
             using var fileStream = new FileStream(
                 path,
@@ -496,9 +496,9 @@ namespace Trecs.Internal
         /// </summary>
         public T ReadAllDelta<T>(in T baseValue, bool allowNonZeroMemoryPosition = false)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
 
-            TrecsDebugAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
+            TrecsAssert.That(allowNonZeroMemoryPosition || MemoryPosition == 0);
 
             try
             {
@@ -516,12 +516,8 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(
-                _state == State.Idle,
-                "Expected state to be Idle but was {0}",
-                _state
-            );
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(_state == State.Idle, "Expected state to be Idle but was {0}", _state);
+            TrecsAssert.That(!_hasDisposed);
             _hasDisposed = true;
 
             _memoryStream.Dispose();
@@ -530,152 +526,152 @@ namespace Trecs.Internal
         public void BlitRead<T>(string name, ref T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.BlitRead<T>(name, ref value);
         }
 
         public void BlitReadArray<T>(string name, T[] buffer, int count)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.BlitReadArray<T>(name, buffer, count);
         }
 
         public unsafe void BlitReadArrayPtr<T>(string name, T* value, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.BlitReadArrayPtr<T>(name, value, length);
         }
 
         public bool ReadBit()
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.ReadBit();
         }
 
         public void Read<T>(string name, ref T value)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.Read(name, ref value);
         }
 
         public void ReadObject(string name, ref object value)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.ReadObject(name, ref value);
         }
 
         public string ReadString(string name)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.ReadString(name);
         }
 
         public Type ReadTypeId(string name)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.ReadTypeId(name);
         }
 
         public void BlitReadDelta<T>(string name, ref T value, in T baseValue)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.BlitReadDelta<T>(name, ref value, baseValue);
         }
 
         public void ReadDelta<T>(string name, ref T value, in T baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.ReadDelta(name, ref value, baseValue);
         }
 
         public void ReadObjectDelta(string name, ref object value, object baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.ReadObjectDelta(name, ref value, baseValue);
         }
 
         public string ReadStringDelta(string name, string baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.ReadStringDelta(name, baseValue);
         }
 
         public void WriteBit(bool value)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteBit(value);
         }
 
         public void WriteObject(string name, object value)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteObject(name, value);
         }
 
         public void WriteString(string name, string value)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteString(name, value);
         }
 
         public void BlitWrite<T>(string name, in T value)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.BlitWrite(name, value);
         }
 
         public unsafe void BlitWriteArrayPtr<T>(string name, T* value, int length)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.BlitWriteArrayPtr(name, value, length);
         }
 
         public void BlitWriteArray<T>(string name, T[] value, int count)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.BlitWriteArray(name, value, count);
         }
 
         public void WriteTypeId(string name, Type type)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteTypeId(name, type);
         }
 
         public void WriteDelta<T>(string name, in T value, in T baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteDelta(name, value, baseValue);
         }
 
         public void WriteObjectDelta(string name, object value, object baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteObjectDelta(name, value, baseValue);
         }
 
         public void WriteStringDelta(string name, string value, string baseValue)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteStringDelta(name, value, baseValue);
         }
 
         public string GetMemoryReport()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             return _writer.GetMemoryReport();
         }
 
         public void BlitWriteDelta<T>(string name, in T value, in T baseValue)
             where T : unmanaged
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.BlitWriteDelta(name, value, baseValue);
         }
 
@@ -733,32 +729,32 @@ namespace Trecs.Internal
         {
             get
             {
-                TrecsDebugAssert.That(_state == State.Writing);
+                TrecsAssert.That(_state == State.Writing);
                 return _writer.NumBytesWritten;
             }
         }
 
         public void WriteBytes(string name, byte[] buffer, int offset, int count)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.WriteBytes(name, buffer, offset, count);
         }
 
         public int ReadBytes(string name, ref byte[] buffer)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             return _reader.ReadBytes(name, ref buffer);
         }
 
         public unsafe void BlitWriteRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_state == State.Writing);
+            TrecsAssert.That(_state == State.Writing);
             _writer.BlitWriteRawBytes(name, ptr, numBytes);
         }
 
         public unsafe void BlitReadRawBytes(string name, void* ptr, int numBytes)
         {
-            TrecsDebugAssert.That(_state == State.Reading);
+            TrecsAssert.That(_state == State.Reading);
             _reader.BlitReadRawBytes(name, ptr, numBytes);
         }
 
@@ -767,7 +763,7 @@ namespace Trecs.Internal
         // headers). Only available when the buffer is Idle.
         public void WriteRawInt32(int value)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             Span<byte> buf = stackalloc byte[sizeof(int)];
             BinaryPrimitives.WriteInt32LittleEndian(buf, value);
             _memoryStream.Write(buf);
@@ -775,36 +771,42 @@ namespace Trecs.Internal
 
         public void WriteRawByte(byte value)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             _memoryStream.WriteByte(value);
         }
 
         public void WriteRawBytes(byte[] buffer, int offset, int count)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             _memoryStream.Write(buffer, offset, count);
         }
 
         public int ReadRawInt32()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             Span<byte> buf = stackalloc byte[sizeof(int)];
-            int bytesRead = _memoryStream.Read(buf);
-            TrecsAssert.That(bytesRead == sizeof(int));
+            if (_memoryStream.Read(buf) != sizeof(int))
+            {
+                throw new TrecsException("The data ends inside a 4-byte integer");
+            }
             return BinaryPrimitives.ReadInt32LittleEndian(buf);
         }
 
         public byte ReadRawByte()
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             int b = _memoryStream.ReadByte();
-            TrecsAssert.That(b >= 0);
+            if (b < 0)
+            {
+                throw new TrecsException("The data ends before a byte");
+            }
+
             return (byte)b;
         }
 
         public int ReadRawBytes(byte[] buffer, int offset, int count)
         {
-            TrecsDebugAssert.That(_state == State.Idle);
+            TrecsAssert.That(_state == State.Idle);
             return _memoryStream.Read(buffer, offset, count);
         }
 

@@ -27,7 +27,10 @@ namespace Trecs.Serialization
         public void Deserialize(ref NativeList<T> value, ISerializationReader reader)
         {
             var length = reader.Read<int>("Count");
-            TrecsDebugAssert.That(length >= 0);
+            if (length < 0)
+            {
+                throw new TrecsException("The data holds a negative count");
+            }
 
             // IsCreated is best-effort but sufficient to drive the alloc-or-reuse
             // branch — `new NativeList(length, ...)` only reserves capacity, so
@@ -37,7 +40,7 @@ namespace Trecs.Serialization
                 value = new NativeList<T>(length, _allocator);
             }
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             value.Resize(length, NativeArrayOptions.ClearMemory);
 #else
             value.Resize(length, NativeArrayOptions.UninitializedMemory);
@@ -55,7 +58,7 @@ namespace Trecs.Serialization
 
         public void Serialize(in NativeList<T> value, ISerializationWriter writer)
         {
-            TrecsDebugAssert.That(value.IsCreated);
+            TrecsAssert.That(value.IsCreated);
 
             writer.Write("Count", value.Length);
 
@@ -71,7 +74,7 @@ namespace Trecs.Serialization
 
         public void DeserializeObject(ref object value, ISerializationReader reader)
         {
-            TrecsDebugAssert.IsNotNull(value, "NativeList should always be deserialized in-place");
+            TrecsAssert.IsNotNull(value, "NativeList should always be deserialized in-place");
             var typedValue = (NativeList<T>)value;
             Deserialize(ref typedValue, reader);
             value = typedValue;

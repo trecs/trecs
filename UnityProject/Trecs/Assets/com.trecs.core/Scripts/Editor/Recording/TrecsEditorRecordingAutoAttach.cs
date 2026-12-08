@@ -83,7 +83,7 @@ namespace Trecs.Internal
         /// </summary>
         public static void Deactivate()
         {
-            TrecsDebugAssert.That(_activationCount > 0, "Deactivate without matching Activate");
+            TrecsAssert.That(_activationCount > 0, "Deactivate without matching Activate");
             _activationCount--;
             if (_activationCount > 0)
             {

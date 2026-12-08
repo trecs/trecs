@@ -155,16 +155,21 @@ namespace Trecs.SourceGen
             IMethodSymbol method
         )
         {
+            bool isHelper = IsBurstHelper(method);
             if (
                 BurstChoice.Find(method, BurstChoice.BurstCompile, BurstChoice.BurstNamespace)
                 != null
             )
-                return "has [BurstCompile]: use [RunInBurst] on the methods of a system";
+                return isHelper
+                    ? null
+                    : "has [BurstCompile], which applies only to a static method that Trecs does not call: use [RunInBurst]";
             if (
                 BurstChoice.Find(method, TrecsAttributeNames.RunInBurst, TrecsNamespaces.Trecs)
                 == null
             )
                 return null;
+            if (isHelper)
+                return "has [RunInBurst], which does not apply to a static method that Trecs does not call: use [BurstCompile], which makes it a Burst direct call";
             bool isHook =
                 system.IsValueType
                 && !method.IsStatic
@@ -177,6 +182,15 @@ namespace Trecs.SourceGen
                 ? null
                 : "has [RunInBurst], which applies only to static entity callbacks, [WrapAsJob] methods, and the Execute, OnReady, OnShutdown and event hooks of a struct system";
         }
+
+        // A static method that Trecs does not call: the system calls it.
+        private static bool IsBurstHelper(IMethodSymbol method) =>
+            method.IsStatic
+            && method.MethodKind == MethodKind.Ordinary
+            && EntityCallbackModel.Find(method) == null
+            && GetIterationType(method) == null
+            && !IterationAttributeRouting.HasWrapAsJobAttribute(method)
+            && WorldEventHook.FindEvents(method).Count == 0;
 
         /// <returns>The [BurstCompile] line of the hook's entry point, or "": it runs in C#.</returns>
         private static string ResolveHookBurst(INamedTypeSymbol system, string name)
@@ -297,6 +311,7 @@ namespace Trecs.SourceGen
             var iterationMethods = new List<IterationMethodInfo>();
             var autoRegistered = new List<string>();
             var eventHooks = new List<WorldEventHook>();
+            var hasBurstCompileHelper = false;
 
             foreach (var methodDecl in classDec.Members.OfType<MethodDeclarationSyntax>())
             {
@@ -317,6 +332,17 @@ namespace Trecs.SourceGen
                     );
                     isValid = false;
                 }
+
+                if (
+                    burstProblem == null
+                    && IsBurstHelper(methodSymbol)
+                    && BurstChoice.Find(
+                        methodSymbol,
+                        BurstChoice.BurstCompile,
+                        BurstChoice.BurstNamespace
+                    ) != null
+                )
+                    hasBurstCompileHelper = true;
 
                 var callback = EntityCallbackModel.Find(methodSymbol);
                 if (callback != null && !IterationAttributeRouting.HasEntityFilter(methodSymbol))
@@ -514,7 +540,8 @@ namespace Trecs.SourceGen
                     HasExecute: hasExecute,
                     HasOnReady: hasOnReady,
                     HasOnShutdown: hasOnShutdown,
-                    UserDefinedMethodSignatures: userDefinedMethodSignatures.ToEquatableArray()
+                    UserDefinedMethodSignatures: userDefinedMethodSignatures.ToEquatableArray(),
+                    HasBurstCompileHelper: hasBurstCompileHelper
                 );
             }
 
@@ -760,7 +787,8 @@ namespace Trecs.SourceGen
                 (hasExecute && isBurst)
                 || (model.Info.HasOnReady && model.OnReadyBurst.Length > 0)
                 || (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
-                || model.Info.EventHooks.Any(h => h.Burst.Length > 0);
+                || model.Info.EventHooks.Any(h => h.Burst.Length > 0)
+                || model.Info.HasBurstCompileHelper;
             // Burst compiles the entries only in a [BurstCompile] type.
             if (hasBurstEntry && !model.HasUserBurstCompile)
                 builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
@@ -838,9 +866,7 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, "{");
             // The system itself is in a box, which the garbage collector may move.
             sb.AppendLine(3, "var system = this;");
-            sb.AppendLine(3, $"try {{ {hook}InBurst(JobData.Of(ref system)); }}");
-            // Burst code that fails can throw too, but knows less about why.
-            sb.AppendLine(3, "finally { system.__world.ThrowIfFailed(); }");
+            sb.AppendLine(3, $"{hook}InBurst(JobData.Of(ref system));");
             sb.AppendLine(3, "this = system;");
             sb.AppendLine(2, "}");
             sb.AppendLine();
@@ -889,7 +915,7 @@ namespace Trecs.SourceGen
             sb.AppendLine(3, $"get => {accessor};");
             sb.AppendLine(
                 3,
-                $"set {{ TrecsDebugAssert.That({accessor} == null, \"World has already been set\"); __world = value; }}"
+                $"set {{ TrecsAssert.That({accessor} == null, \"World has already been set\"); __world = value; }}"
             );
             sb.AppendLine(2, "}");
             sb.AppendLine();
@@ -1111,7 +1137,9 @@ namespace Trecs.SourceGen
         bool HasExecute,
         bool HasOnReady,
         bool HasOnShutdown,
-        EquatableArray<string> UserDefinedMethodSignatures
+        EquatableArray<string> UserDefinedMethodSignatures,
+        // A static [BurstCompile] method, which needs [BurstCompile] on the system type.
+        bool HasBurstCompileHelper
     )
     {
         public static readonly AutoSystemInfo Empty = new(
@@ -1121,7 +1149,8 @@ namespace Trecs.SourceGen
             HasExecute: false,
             HasOnReady: false,
             HasOnShutdown: false,
-            UserDefinedMethodSignatures: EquatableArray<string>.Empty
+            UserDefinedMethodSignatures: EquatableArray<string>.Empty,
+            HasBurstCompileHelper: false
         );
     }
 }

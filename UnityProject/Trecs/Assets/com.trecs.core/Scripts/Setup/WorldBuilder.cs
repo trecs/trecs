@@ -285,14 +285,14 @@ namespace Trecs
             return this;
         }
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
         void Validate()
         {
             // Check for duplicate templates
             var seenTemplates = new HashSet<Template>();
             foreach (var template in _templates)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     seenTemplates.Add(template),
                     "Duplicate template '{0}' added to WorldBuilder",
                     template.DebugName
@@ -332,7 +332,7 @@ namespace Trecs
             TrecsAssert.That(!_hasBuilt, "Build() has already been called");
             _hasBuilt = true;
 
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             Validate();
 #endif
 

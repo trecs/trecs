@@ -116,11 +116,11 @@ namespace Trecs
 
         // ── Validation ───────────────────────────────────────────────────
 
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertValidGroup(GroupIndex group)
         {
-#if DEBUG
-            TrecsDebugAssert.That(
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(
                 !group.IsNull && _entriesPerGroup[group.Index].IsValid,
                 "GroupIndex {0} does not belong to this set's template",
                 group

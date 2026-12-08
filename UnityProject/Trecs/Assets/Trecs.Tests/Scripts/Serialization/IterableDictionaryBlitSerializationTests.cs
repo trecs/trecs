@@ -39,8 +39,8 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int, float>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == 0);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == 0);
         }
 
         [Test]
@@ -62,16 +62,16 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int, float>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == original.Count);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == original.Count);
 
             foreach (var kvp in original)
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserialized.ContainsKey(kvp.Key),
                     $"Deserialized dictionary should contain key {kvp.Key}"
                 );
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserialized[kvp.Key] == kvp.Value,
                     $"Value for key {kvp.Key} should match. Expected: {kvp.Value}, Actual: {deserialized[kvp.Key]}"
                 );
@@ -96,13 +96,13 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int, Vector3>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == original.Count);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == original.Count);
 
             foreach (var kvp in original)
             {
-                TrecsDebugAssert.That(deserialized.ContainsKey(kvp.Key));
-                TrecsDebugAssert.That(
+                TrecsAssert.That(deserialized.ContainsKey(kvp.Key));
+                TrecsAssert.That(
                     deserialized[kvp.Key] == kvp.Value,
                     $"Vector3 for key {kvp.Key} should match"
                 );
@@ -126,13 +126,13 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int2, float3>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == original.Count);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == original.Count);
 
             foreach (var kvp in original)
             {
-                TrecsDebugAssert.That(deserialized.ContainsKey(kvp.Key));
-                TrecsDebugAssert.That(
+                TrecsAssert.That(deserialized.ContainsKey(kvp.Key));
+                TrecsAssert.That(
                     deserialized[kvp.Key].Equals(kvp.Value),
                     $"float3 for key {kvp.Key} should match"
                 );
@@ -158,19 +158,19 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int, int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == count);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == count);
 
             // Check first, middle, and last elements
-            TrecsDebugAssert.That(deserialized[0] == original[0]);
-            TrecsDebugAssert.That(deserialized[5000] == original[5000]);
-            TrecsDebugAssert.That(deserialized[9999] == original[9999]);
+            TrecsAssert.That(deserialized[0] == original[0]);
+            TrecsAssert.That(deserialized[5000] == original[5000]);
+            TrecsAssert.That(deserialized[9999] == original[9999]);
 
             // Spot check
             for (int i = 0; i < 100; i++)
             {
                 int key = i * 100;
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     deserialized[key] == original[key],
                     $"Value for key {key} should match"
                 );
@@ -192,9 +192,9 @@ namespace Trecs.Tests
             var deserialized = _cacheHelper.ReadAll<IterableDictionary<int, int>>();
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == 1);
-            TrecsDebugAssert.That(deserialized[42] == 123);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == 1);
+            TrecsAssert.That(deserialized[42] == 123);
         }
 
         [Test]
@@ -218,11 +218,11 @@ namespace Trecs.Tests
             _cacheHelper.ReadAll(ref deserialized);
 
             // Assert
-            TrecsDebugAssert.IsNotNull(deserialized);
-            TrecsDebugAssert.That(deserialized.Count == original.Count);
+            TrecsAssert.IsNotNull(deserialized);
+            TrecsAssert.That(deserialized.Count == original.Count);
             foreach (var kvp in original)
             {
-                TrecsDebugAssert.That(deserialized[kvp.Key] == kvp.Value);
+                TrecsAssert.That(deserialized[kvp.Key] == kvp.Value);
             }
         }
     }

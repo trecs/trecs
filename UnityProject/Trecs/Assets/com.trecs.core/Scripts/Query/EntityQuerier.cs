@@ -139,7 +139,7 @@ namespace Trecs.Internal
 
         public int CountEntitiesInGroup(GroupIndex group)
         {
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 !group.IsNull && group.Index < _componentStore.GroupEntityComponentsDB.Length,
                 "Attempted to get count for unrecognized group {0}",
                 group
@@ -156,7 +156,7 @@ namespace Trecs.Internal
         }
 
         // Structural changes are the only writers of a count, so checked once per submission.
-        [Conditional("DEBUG")]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal void AssertComponentCountsMatch()
         {
             var groups = _componentStore.GroupEntityComponentsDB;
@@ -166,7 +166,7 @@ namespace Trecs.Internal
                 foreach (var (_, value) in groups[i])
                 {
                     count ??= value.Count;
-                    TrecsDebugAssert.IsEqual(count, value.Count);
+                    TrecsAssert.IsEqual(count, value.Count);
                 }
             }
         }

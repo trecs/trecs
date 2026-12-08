@@ -103,9 +103,9 @@ namespace Trecs
 
         public void ForcePurgeBlob(BlobId id)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
-            TrecsDebugAssert.That(_manifest.Values.ContainsKey(id));
+            TrecsAssert.That(_manifest.Values.ContainsKey(id));
 
             if (_memoryCache.TryRemove(id, out var blob))
             {
@@ -122,10 +122,8 @@ namespace Trecs
 
         public void CreateBlobImpl(BlobId id, object blob, bool isNative)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
-            TrecsDebugAssert.That(
-                !_memoryCache.ContainsKey(id) && !_manifest.Values.ContainsKey(id)
-            );
+            TrecsAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_memoryCache.ContainsKey(id) && !_manifest.Values.ContainsKey(id));
 
             _memoryCache.Add(id, blob);
 
@@ -141,7 +139,7 @@ namespace Trecs
             else
             {
                 metadataType = blob.GetType();
-                TrecsDebugAssert.That(metadataType.IsClass);
+                TrecsAssert.That(metadataType.IsClass);
                 nativeBytes = 0;
             }
 
@@ -184,7 +182,7 @@ namespace Trecs
             ref int managedCount
         )
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
             _common.SumInMemoryInactiveTotals(
                 activeBlobs,
                 _memoryCache,
@@ -196,13 +194,13 @@ namespace Trecs
 
         public BlobStoreStats GetStats(ReadOnlyBlobIdSet activeBlobs)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
             return _common.GetStats(activeBlobs, _memoryCache, _manifest);
         }
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
             _hasDisposed = true;
 
             int numDisposed = 0;
@@ -224,7 +222,7 @@ namespace Trecs
             bool updateAccessTime
         )
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             if (_manifest.Values.TryGetIndex(id, out var index))
             {
@@ -250,7 +248,7 @@ namespace Trecs
             bool updateAccessTime
         )
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
 
             _log?.Trace("Attempting to look up blob with id {0}", id);
 
@@ -265,7 +263,7 @@ namespace Trecs
             ref var entry = ref _manifest.Values.GetValueAtIndexByRef(index);
 
             blob = _memoryCache[id];
-            TrecsDebugAssert.IsNotNull(blob);
+            TrecsAssert.IsNotNull(blob);
 
             _log?.Trace(
                 "Found blob {0} of type {1} already in memory cache",
@@ -284,18 +282,18 @@ namespace Trecs
 
         public bool Contains(BlobId id)
         {
-            TrecsDebugAssert.That(!_hasDisposed);
+            TrecsAssert.That(!_hasDisposed);
             return _manifest.Values.ContainsKey(id);
         }
 
         public void WarmUpBlob(BlobId id)
         {
-            TrecsDebugAssert.That(_manifest.Values.ContainsKey(id));
+            TrecsAssert.That(_manifest.Values.ContainsKey(id));
         }
 
         public BlobLoadingState GetBlobLoadingState(BlobId id)
         {
-            TrecsDebugAssert.That(_manifest.Values.ContainsKey(id));
+            TrecsAssert.That(_manifest.Values.ContainsKey(id));
             return BlobLoadingState.Loaded;
         }
     }

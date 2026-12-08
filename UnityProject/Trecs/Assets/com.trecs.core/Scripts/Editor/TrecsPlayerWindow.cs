@@ -213,7 +213,7 @@ namespace Trecs.Internal
         // we had captured one). Sticks until the buffer "moves" (Reset, Fork,
         // JumpToFrame, load) so the user has time to notice and inspect.
         Label _desyncBanner;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         Button _dumpDesyncDiffButton;
 #endif
         VisualElement _timelineRuler;
@@ -709,7 +709,7 @@ namespace Trecs.Internal
             _desyncBanner.style.display = DisplayStyle.None;
             panel.Add(_desyncBanner);
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _dumpDesyncDiffButton = new Button(() =>
             {
                 var recorder = GetController()?.AutoRecorder;
@@ -1377,7 +1377,7 @@ namespace Trecs.Internal
             _bufferInfoLabel.text = string.Empty;
             _capacityBanner.style.display = DisplayStyle.None;
             _desyncBanner.style.display = DisplayStyle.None;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _dumpDesyncDiffButton.style.display = DisplayStyle.None;
 #endif
             _hoverIndicator.style.display = DisplayStyle.None;
@@ -1971,7 +1971,7 @@ namespace Trecs.Internal
                     + "captured. Check the editor log for the checksum mismatch.";
             }
             _desyncBanner.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _dumpDesyncDiffButton.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
 #endif
         }

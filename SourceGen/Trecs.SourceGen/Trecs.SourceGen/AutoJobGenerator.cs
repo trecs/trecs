@@ -1723,7 +1723,7 @@ namespace Trecs.SourceGen
             // RegisterJobTimings doc for the buffer layout. Both fields are
             // populated by the generated ScheduleParallel_ method; the Execute
             // shim writes ProfilerUnsafeUtility.Timestamp values into the buffer.
-            sb.AppendLine($"{fieldInd}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{fieldInd}#if TRECS_IS_PROFILING");
             sb.AppendLine($"{fieldInd}[Unity.Collections.NativeDisableParallelForRestriction]");
             sb.AppendLine(
                 $"{fieldInd}internal Unity.Collections.NativeArray<long> {FromWorldEmitter.JobFieldPrefix}timing;"
@@ -1760,10 +1760,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine($"{ind}void IWorldJobFor.Execute(int index) => Execute(index, 1);");
             sb.AppendLine();
-            var fills = new List<string>
-            {
-                $"Iterate(plan.World.Query(){model.AttributeCriteriaChain})",
-            };
+            var fills = new List<string> { $"Iterate(plan.Query(){model.AttributeCriteriaChain})" };
             fills.AddRange(GetPlanFills(model));
             JobPlanEmitter.EmitAddFields(sb, ind, fills);
         }
@@ -1835,7 +1832,7 @@ namespace Trecs.SourceGen
             // Start-of-batch worker timestamp (one read per Execute call, not per-index).
             if (model.Callback == null)
             {
-                sb.AppendLine($"{outer}#if SVKJ_IS_PROFILING");
+                sb.AppendLine($"{outer}#if TRECS_IS_PROFILING");
                 sb.AppendLine(
                     $"{outer}var {GenPrefix}t0 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
                 );
@@ -1966,7 +1963,7 @@ namespace Trecs.SourceGen
             //   slot[0] = first-seen timestamp on this thread (sentinel 0 if untouched)
             //   slot[1] = last-seen timestamp (last call wins)
             //   slot[2] += delta — accumulates per-batch CPU on this worker
-            sb.AppendLine($"{outer}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{outer}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{outer}var {GenPrefix}t1 = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.Timestamp;"
             );
@@ -2024,7 +2021,7 @@ namespace Trecs.SourceGen
             // A plan has no place for the timing buffer of one schedule.
             if (model.IsPlanned)
             {
-                sb.AppendLine($"{ind}#if !SVKJ_IS_PROFILING");
+                sb.AppendLine($"{ind}#if !TRECS_IS_PROFILING");
                 EmitPlannedOverload(sb, model, ind, ptParamDecl, passThroughParams);
                 sb.AppendLine($"{ind}#else");
             }
@@ -2137,7 +2134,7 @@ namespace Trecs.SourceGen
                 );
 
             sb.AppendLine(
-                $"{body}TrecsDebugAssert.That({GenPrefix}builder.HasAnyCriteria, \"_{model.MethodName}_AutoJob.ScheduleParallel requires query criteria.\");"
+                $"{body}TrecsAssert.That({GenPrefix}builder.HasAnyCriteria, \"_{model.MethodName}_AutoJob.ScheduleParallel requires query criteria.\");"
             );
 
             sb.AppendLine($"{body}var {GenPrefix}world = {GenPrefix}builder.World;");
@@ -2238,7 +2235,7 @@ namespace Trecs.SourceGen
 
             // Rent and attach the per-worker timing buffer just before scheduling.
             // Decoded + returned to the pool by RuntimeJobScheduler.CompleteAllOutstanding.
-            sb.AppendLine($"{innerBody}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{innerBody}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{innerBody}var {GenPrefix}timing = {GenPrefix}scheduler.RentTimingBuffer();"
             );
@@ -2274,7 +2271,7 @@ namespace Trecs.SourceGen
                     $"{innerBody}{GenPrefix}scheduler.TrackJob({GenPrefix}handle, {GenPrefix}jobName);"
                 );
 
-            sb.AppendLine($"{innerBody}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{innerBody}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{innerBody}{GenPrefix}scheduler.RegisterJobTimings({GenPrefix}handle, {GenPrefix}jobName, {GenPrefix}timing);"
             );
@@ -2422,7 +2419,7 @@ namespace Trecs.SourceGen
             // Rent the timing buffer and attach to the Inner job BEFORE wrapping in
             // the Shim (Shim copies Inner by value). Decoded + returned to the pool
             // by RuntimeJobScheduler.CompleteAllOutstanding.
-            sb.AppendLine($"{innerBody}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{innerBody}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{innerBody}var {GenPrefix}timing = {GenPrefix}scheduler.RentTimingBuffer();"
             );
@@ -2465,7 +2462,7 @@ namespace Trecs.SourceGen
             // Register worker-execution timing against the user job's handle (not the
             // dispose-handle chained off it) so the recorded timings reflect the actual
             // worker execution window, not the dispose-job tail.
-            sb.AppendLine($"{innerBody}#if SVKJ_IS_PROFILING");
+            sb.AppendLine($"{innerBody}#if TRECS_IS_PROFILING");
             sb.AppendLine(
                 $"{innerBody}{GenPrefix}scheduler.RegisterJobTimings({GenPrefix}handle, {GenPrefix}jobName, {GenPrefix}timing);"
             );

@@ -18,10 +18,10 @@ namespace Trecs
             this SerializationBuffer cacheHelper
         )
         {
-            TrecsDebugAssert.That(cacheHelper.MemoryPosition == 0);
+            TrecsAssert.That(cacheHelper.MemoryPosition == 0);
 
             int length = (int)cacheHelper.MemoryStream.Length;
-            TrecsDebugAssert.That(length > 0);
+            TrecsAssert.That(length > 0);
 
             byte[] buffer = cacheHelper.MemoryStream.GetBuffer();
             return unchecked(

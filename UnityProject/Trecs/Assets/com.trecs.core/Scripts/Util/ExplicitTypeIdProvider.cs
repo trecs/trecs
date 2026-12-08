@@ -73,7 +73,7 @@ namespace Trecs.Internal
 
         public static int GetTypeId(Type type)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
             if (_cache.TryGetValue(type, out var cachedId))
             {
                 return cachedId;
@@ -104,7 +104,7 @@ namespace Trecs.Internal
                 return attr.Id;
             }
 
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Type {0} does not have an explicit ID, but TRECS_REQUIRE_EXPLICIT_TYPE_IDS is defined. Either add a [TypeId] attribute to the type, or remove the TRECS_REQUIRE_EXPLICIT_TYPE_IDS define.",
                 type
             );
@@ -122,11 +122,11 @@ namespace Trecs.Internal
 
         public static void Register(Type type, int id)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             if (_cache.TryGetValue(type, out var existingId))
             {
-                TrecsDebugAssert.That(
+                TrecsAssert.That(
                     existingId == id,
                     "Attempted to register type {0} with ID {1}, but it is already registered with ID {2}.",
                     type,

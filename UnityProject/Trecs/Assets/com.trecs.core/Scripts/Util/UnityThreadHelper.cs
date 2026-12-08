@@ -13,7 +13,7 @@ namespace Trecs.Internal
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void OnStart()
         {
-            TrecsDebugAssert.That(MainThreadId == Thread.CurrentThread.ManagedThreadId);
+            TrecsAssert.That(MainThreadId == Thread.CurrentThread.ManagedThreadId);
         }
 
         public static bool IsMainThread => Thread.CurrentThread.ManagedThreadId == MainThreadId;

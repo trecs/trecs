@@ -29,7 +29,7 @@ namespace Trecs.Internal
 
         public static IReadOnlyList<Tag> GetTags(TypeIdSet set)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             if (_tagsBySetId.TryGetValue(set.Id, out var cached))
             {
@@ -51,7 +51,7 @@ namespace Trecs.Internal
         // on tag names rather than int hashes.
         public static string GetDisplayString(TypeIdSet set)
         {
-            TrecsDebugAssert.That(UnityThreadHelper.IsMainThread);
+            TrecsAssert.That(UnityThreadHelper.IsMainThread);
 
             if (_displayStringsBySetId.TryGetValue(set.Id, out var cached))
             {

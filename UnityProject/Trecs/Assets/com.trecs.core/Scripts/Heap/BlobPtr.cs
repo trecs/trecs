@@ -81,8 +81,8 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public T Get(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to Get from a disposed BlobPtr"
             );
@@ -118,8 +118,8 @@ namespace Trecs
 
         public void WarmUp(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to WarmUp from a disposed BlobPtr"
             );
@@ -128,8 +128,8 @@ namespace Trecs
 
         public BlobLoadingState GetLoadingState(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(!IsNull);
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to GetLoadingState from a disposed BlobPtr"
             );
@@ -144,14 +144,14 @@ namespace Trecs
                 return BlobPtr<TTarget>.Null;
             }
 
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 blobCache.ContainsHandle(Handle),
                 "Attempted to Cast a disposed BlobPtr"
             );
 
-#if DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             var actualType = blobCache.GetManagedBlobType(BlobId);
-            TrecsDebugAssert.That(
+            TrecsAssert.That(
                 typeof(TTarget).IsAssignableFrom(actualType),
                 "BlobPtr cast failed: expected blob assignable to type {0} but found type {1}",
                 typeof(TTarget),
@@ -163,7 +163,7 @@ namespace Trecs
 
         public readonly void Dispose(BlobCache blobCache)
         {
-            TrecsDebugAssert.That(!IsNull);
+            TrecsAssert.That(!IsNull);
             blobCache.DisposeHandle(Handle);
         }
 

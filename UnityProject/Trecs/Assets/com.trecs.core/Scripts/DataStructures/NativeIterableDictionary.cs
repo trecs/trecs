@@ -46,7 +46,7 @@ namespace Trecs.Collections
         public NativeIterableDictionary(int size, AllocatorManager.AllocatorHandle allocator)
             : this()
         {
-            TrecsDebugAssert.That(size >= 0, "NativeIterableDictionary size must be non-negative");
+            TrecsAssert.That(size >= 0, "NativeIterableDictionary size must be non-negative");
 
             _allocator = allocator;
             var alloc = allocator.ToAllocator;
@@ -248,8 +248,8 @@ namespace Trecs.Collections
             CheckWrite();
             var itemAdded = AddValue(key, out var index);
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
-            TrecsDebugAssert.That(itemAdded, "Key {0} already present", key);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(itemAdded, "Key {0} already present", key);
 #endif
             unsafe
             {
@@ -277,7 +277,7 @@ namespace Trecs.Collections
         {
             CheckWrite();
 
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!TryGetIndexInternal(key, out var index))
             {
                 ThrowManagedKeyNotFoundException(key);
@@ -424,7 +424,7 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref TValue GetValueByRef(TKey key)
         {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             CheckWrite();
             if (TryGetIndexInternal(key, out var findIndex))
                 return ref GetRefAt(findIndex);
@@ -644,7 +644,7 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly int GetIndex(TKey key)
         {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (TryGetIndexInternal(key, out var findIndex))
                 return findIndex;
 
@@ -659,7 +659,7 @@ namespace Trecs.Collections
         [BurstDiscard]
         readonly void ThrowManagedKeyNotFoundException(TKey key)
         {
-            throw TrecsDebugAssert.CreateException(
+            throw TrecsAssert.CreateException(
                 "Key {0} not found in NativeIterableDictionary for type {1}",
                 key,
                 typeof(TValue)
@@ -771,7 +771,7 @@ namespace Trecs.Collections
         {
             unsafe
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 TrecsAssert.That(
                     index >= 0 && index < _data->Values.Length,
                     "NativeIterableDictionary.GetRefAt: index {0} out of range [0, {1})",
@@ -846,7 +846,7 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count != _dic.Count)
                     throw new TrecsException("can't modify a dictionary during its iteration");
 #endif
@@ -876,7 +876,7 @@ namespace Trecs.Collections
         public struct KeyValueEnumerator
         {
             NativeIterableDictionary<TKey, TValue> _dic;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             int _startCount;
 #endif
             int _count;
@@ -888,7 +888,7 @@ namespace Trecs.Collections
                 _dic = dic;
                 _index = -1;
                 _count = dic.Count;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 _startCount = dic.Count;
 #endif
             }
@@ -896,7 +896,7 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count != _startCount)
                     throw new TrecsException("can't modify a dictionary while it is iterated");
 #endif
@@ -929,7 +929,7 @@ namespace Trecs.Collections
             {
                 _index = startIndex - 1;
                 _count = startIndex + count;
-#if TRECS_INTERNAL_CHECKS && DEBUG
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count > _startCount)
                     throw new TrecsException("can't set a count greater than the starting one");
                 _startCount = _count;

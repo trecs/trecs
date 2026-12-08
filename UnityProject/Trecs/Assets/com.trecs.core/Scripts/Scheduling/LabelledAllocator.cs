@@ -50,10 +50,7 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-            TrecsDebugAssert.That(
-                _blockCount == 0,
-                "A container was not disposed before its allocator"
-            );
+            TrecsAssert.That(_blockCount == 0, "A container was not disposed before its allocator");
             _handle.Dispose();
         }
 

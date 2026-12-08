@@ -61,12 +61,15 @@ namespace Trecs
             // Composite key mirrors WorldComponentLayouts.MakeKey. Inlined here
             // so the hot path doesn't reach across files.
             long key = _groupKeyPrefix | (uint)typeIdValue;
-            if (!_typeIdToCi.TryGetValue(key, out int ci))
+            bool found = _typeIdToCi.TryGetValue(key, out int ci);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            if (!found)
             {
                 throw new TrecsException(
                     "Component type not found in template layout for AddEntity"
                 );
             }
+#endif
             var entry = _layoutEntriesBase[_firstEntryIndex + ci];
             *(T*)(_slotComponentBytes + entry.ByteOffset) = component;
             TemplateComponentMask.SetUnsafe(_setMaskPtr, ci);
@@ -78,7 +81,7 @@ namespace Trecs
         /// <summary>Throws if a component without a default is not set. Debug only.</summary>
         public NativeEntityInitializer AssertComplete()
         {
-#if DEBUG && !TRECS_IS_PROFILING
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             for (int ci = 0; ci < _componentCount; ci++)
             {
                 if (_requiredMask.IsSet(ci) && !_setMaskPtr->IsSet(ci))
