@@ -288,7 +288,7 @@ namespace Trecs.Internal
                 return idx;
             }
 
-            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            // Runtime check, all builds: a limit of the data, not a usage error.
             static void CheckIndexSpace(int index)
             {
                 if ((uint)index > NativeHeapResolver.MaxIndex)
@@ -333,7 +333,6 @@ namespace Trecs.Internal
                     UnsafeUtility.AlignOf<NativeHeapEntry>(),
                     items: 1
                 );
-                HeapChecks.CheckAllocated(ptr);
                 UnsafeUtility.MemClear(ptr, chunkBytes);
                 // Defense-in-depth: any handle obtained via a normal Alloc → Schedule path
                 // already sees the zero-init because Unity's job-system Schedule() fences

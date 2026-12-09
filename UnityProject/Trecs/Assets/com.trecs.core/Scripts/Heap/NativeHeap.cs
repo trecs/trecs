@@ -981,17 +981,31 @@ namespace Trecs.Internal
                 &heapHeader,
                 UnsafeUtility.SizeOf<SerializedHeapHeader>()
             );
-            TrecsAssert.That(
-                heapHeader.Version == SerializationVersion,
-                "Deserialize: chunk-store snapshot version {0} does not match expected {1}",
-                heapHeader.Version,
-                SerializationVersion
-            );
+            // Runtime check, all builds: snapshot data is external.
+            if (heapHeader.Version != SerializationVersion)
+                throw new TrecsException(
+                    $"Heap snapshot: version {heapHeader.Version} does not match {SerializationVersion}"
+                );
 
             var liveCount = heapHeader.LiveCount;
             var sideTableLength = heapHeader.SideTableLength;
             var nextFreshSideTableSlot = heapHeader.NextFreshSideTableSlot;
             var numPages = heapHeader.NumPages;
+            // Runtime check, all builds: snapshot data is external.
+            HeapChecks.CheckSnapshotRange(
+                sideTableLength,
+                1,
+                NativeHeapResolver.MaxIndex + 2L,
+                "side-table length"
+            );
+            HeapChecks.CheckSnapshotRange(
+                nextFreshSideTableSlot,
+                1,
+                sideTableLength + 1L,
+                "next fresh slot"
+            );
+            HeapChecks.CheckSnapshotRange(liveCount, 0, sideTableLength, "live count");
+            HeapChecks.CheckSnapshotRange(numPages, 0, int.MaxValue, "page count");
 
             // Reset back to a fresh-construction state: free any stale bucket pages,
             // zero-init the side-table slots that need it (see partial-wipe
@@ -1033,8 +1047,21 @@ namespace Trecs.Internal
                     var freeCount = pageHeader.FreeCount;
                     var alignment = pageHeader.Alignment;
                     var bucketIdx = pageHeader.BucketIdx;
+                    // Runtime check, all builds: snapshot data is external.
+                    HeapChecks.CheckSnapshotRange((int)kind, 1, 3, "page kind");
+                    HeapChecks.CheckSnapshotRange(bucketIdx, -1, BucketCount, "bucket");
+                    HeapChecks.CheckSnapshotRange(slotSize, 1, int.MaxValue, "slot size");
+                    HeapChecks.CheckSnapshotRange(slotCount, 1, int.MaxValue, "slot count");
+                    HeapChecks.CheckSnapshotRange(freeCount, 0, slotCount + 1L, "free count");
+                    if (alignment <= 0 || !math.ispow2(alignment))
+                        throw new TrecsException(
+                            $"Heap snapshot: alignment {alignment} is not a power of two"
+                        );
 
-                    var pageBytes = bucketIdx >= 0 ? slotSize * slotCount : slotSize;
+                    long pageBytesLong = bucketIdx >= 0 ? (long)slotSize * slotCount : slotSize;
+                    // Runtime check, all builds: snapshot data is external.
+                    HeapChecks.CheckSnapshotRange(pageBytesLong, 1, int.MaxValue, "page size");
+                    var pageBytes = (int)pageBytesLong;
                     // Total bytes as `size`, items=1: the convention PageStore allocates and
                     // frees pages with.
                     var pagePtr = AllocatorManager.Allocate(
@@ -1042,12 +1069,6 @@ namespace Trecs.Internal
                         pageBytes,
                         alignment,
                         items: 1
-                    );
-                    TrecsAssert.That(
-                        pagePtr != null,
-                        "Deserialize: AllocatorManager returned null for page {0} ({1} bytes)",
-                        pageId,
-                        pageBytes
                     );
                     reader.BlitReadRawBytes("Data", pagePtr, pageBytes);
 
@@ -1071,12 +1092,11 @@ namespace Trecs.Internal
             // Sparse side-table entries.
             int numLiveEntries;
             reader.BlitReadRawBytes("NumLiveEntries", &numLiveEntries, sizeof(int));
-            TrecsAssert.That(
-                numLiveEntries == liveCount,
-                "Deserialize: numLiveEntries {0} does not match liveCount {1}",
-                numLiveEntries,
-                liveCount
-            );
+            // Runtime check, all builds: snapshot data is external.
+            if (numLiveEntries != liveCount)
+                throw new TrecsException(
+                    $"Heap snapshot: {numLiveEntries} live entries, but the header says {liveCount}"
+                );
 
             using (TrecsProfiling.Start("Reading side-table entries"))
             {
@@ -1093,6 +1113,17 @@ namespace Trecs.Internal
                     Heap.DensePayloads.GetUnsafePtr(),
                     numLiveEntries * UnsafeUtility.SizeOf<NativeHeapEntryPayload>()
                 );
+                try
+                {
+                    CheckLiveEntries(sideTableLength);
+                }
+                catch
+                {
+                    // Dispose walks the dense lists: leave none of the rejected entries in them.
+                    Heap.DenseSlotIndices.Clear();
+                    Heap.DensePayloads.Clear();
+                    throw;
+                }
                 var typeHashes = new NativeArray<int>(
                     numLiveEntries,
                     Allocator.TempJob,
@@ -1146,7 +1177,6 @@ namespace Trecs.Internal
                 {
                     DenseSlotIndices = Heap.DenseSlotIndices,
                     ChunkDirectory = _chunkDirectory,
-                    SideTableLength = sideTableLength,
                 }.Run();
 #endif
             }
@@ -1158,7 +1188,12 @@ namespace Trecs.Internal
             using (TrecsProfiling.Start("Reading free-slot stacks"))
             {
                 ReadSideTableFreeSlots(reader);
-                ReadStack(reader, "freePageIds", ref Heap.Store.FreePageIds);
+                ReadStack(
+                    reader,
+                    "freePageIds",
+                    ref Heap.Store.FreePageIds,
+                    Heap.Store.Pages.Length
+                );
             }
 
             using (TrecsProfiling.Start("Reading bucket free-slots"))
@@ -1168,6 +1203,13 @@ namespace Trecs.Internal
                     ref var bucket = ref Heap.Store.Buckets[b];
                     int count;
                     reader.BlitReadRawBytes("BucketFreeSlotsCount", &count, sizeof(int));
+                    // Runtime check, all builds: snapshot data is external.
+                    HeapChecks.CheckSnapshotRange(
+                        count,
+                        0,
+                        HeapChecks.MaxSnapshotCount,
+                        "free-slot count"
+                    );
                     var pageIds = new NativeArray<int>(count, Allocator.Temp);
                     var slotIdxs = new NativeArray<int>(count, Allocator.Temp);
                     reader.BlitReadRawBytes(
@@ -1182,7 +1224,11 @@ namespace Trecs.Internal
                     );
                     // Data is top-to-bottom; push in reverse so top ends up on top.
                     for (int j = count - 1; j >= 0; j--)
+                    {
+                        // Runtime check, all builds: snapshot data is external.
+                        CheckSnapshotSlot(pageIds[j], slotIdxs[j]);
                         bucket.FreeSlots.Add(new int2(pageIds[j], slotIdxs[j]));
+                    }
                     pageIds.Dispose();
                     slotIdxs.Dispose();
                 }
@@ -1342,14 +1388,18 @@ namespace Trecs.Internal
             arr.Dispose();
         }
 
+        // Values in [0, end).
         static unsafe void ReadStack(
             ISerializationReader reader,
             string name,
-            ref NativeList<int> stack
+            ref NativeList<int> stack,
+            int end
         )
         {
             int count;
             reader.BlitReadRawBytes(name + "Count", &count, sizeof(int));
+            // Runtime check, all builds: snapshot data is external.
+            HeapChecks.CheckSnapshotRange(count, 0, HeapChecks.MaxSnapshotCount, name + " count");
             var arr = new NativeArray<int>(count, Allocator.Temp);
             reader.BlitReadRawBytes(
                 name,
@@ -1358,8 +1408,36 @@ namespace Trecs.Internal
             );
             // Data is top-to-bottom; push in reverse so top ends up on top.
             for (int i = count - 1; i >= 0; i--)
+            {
+                // Runtime check, all builds: snapshot data is external.
+                HeapChecks.CheckSnapshotRange(arr[i], 0, end, name);
                 stack.Add(arr[i]);
+            }
             arr.Dispose();
+        }
+
+        // Runtime check, all builds: snapshot data is external.
+        void CheckSnapshotSlot(int pageId, int slot)
+        {
+            HeapChecks.CheckSnapshotRange(pageId, 0, Heap.Store.Pages.Length, "page id");
+            var page = Heap.Store.Pages[pageId];
+            if (page.Address == IntPtr.Zero)
+                throw new TrecsException(
+                    $"Heap snapshot: a slot is on page {pageId}, which is null"
+                );
+            HeapChecks.CheckSnapshotRange(slot, 0, page.SlotCount, "slot in page");
+        }
+
+        // Runtime check, all builds: snapshot data is external.
+        unsafe void CheckLiveEntries(int sideTableLength)
+        {
+            var slots = (int*)Heap.DenseSlotIndices.GetUnsafeReadOnlyPtr();
+            var payloads = (NativeHeapEntryPayload*)Heap.DensePayloads.GetUnsafeReadOnlyPtr();
+            for (int n = 0; n < Heap.DenseSlotIndices.Length; n++)
+            {
+                HeapChecks.CheckSnapshotRange(slots[n], 1, sideTableLength, "live slot");
+                CheckSnapshotSlot(payloads[n].PageId, payloads[n].SlotIndex);
+            }
         }
 
         unsafe void WriteSideTableAndFreeSlots(ISerializationWriter writer)
@@ -1490,6 +1568,13 @@ namespace Trecs.Internal
         {
             int count;
             reader.BlitReadRawBytes("FreeSideTableSlotsCount", &count, sizeof(int));
+            // Runtime check, all builds: snapshot data is external.
+            HeapChecks.CheckSnapshotRange(
+                count,
+                0,
+                Heap.SideTableLength,
+                "free side-table slot count"
+            );
             var slotIdxArr = new NativeArray<int>(count, Allocator.Temp);
             var genArr = new NativeArray<byte>(count, Allocator.Temp);
             reader.BlitReadRawBytes(
@@ -1506,12 +1591,15 @@ namespace Trecs.Internal
             for (int i = count - 1; i >= 0; i--)
             {
                 var slotIdx = slotIdxArr[i];
-                TrecsAssert.That(
-                    Heap.SparseToDense[slotIdx] == -1,
-                    "ReadSideTableFreeSlots: slot {0} marked free but its dense index is {1}",
+                // Runtime check, all builds: snapshot data is external.
+                HeapChecks.CheckSnapshotRange(
                     slotIdx,
-                    Heap.SparseToDense[slotIdx]
+                    1,
+                    Heap.SideTableLength,
+                    "free side-table slot"
                 );
+                if (Heap.SparseToDense[slotIdx] != -1)
+                    throw new TrecsException($"Heap snapshot: slot {slotIdx} is free and live");
                 Heap.FreeSideTableSlots.Add(slotIdx);
                 // Overwrite the full slot, not just Generation. The slot may
                 // have been *live* in the old world we just replaced (with
@@ -1737,7 +1825,6 @@ namespace Trecs.Internal
                         alignment,
                         items: 1
                     );
-                    HeapChecks.CheckAllocated(pagePtr);
                     address = new IntPtr(pagePtr);
                     pageId = AcquirePageId(
                         new Page
@@ -1800,7 +1887,6 @@ namespace Trecs.Internal
                     bucket.SlotSize,
                     items: 1
                 );
-                HeapChecks.CheckAllocated(pagePtr);
                 var pageId = AcquirePageId(
                     new Page
                     {
@@ -2002,37 +2088,15 @@ namespace Trecs.Internal
             [ReadOnly]
             public NativeArray<IntPtr> ChunkDirectory;
 
-            public int SideTableLength;
-
             public void Execute()
             {
                 for (int n = 0; n < DenseSlotIndices.Length; n++)
                 {
                     var slotIdx = DenseSlotIndices[n];
-                    CheckSlotIndex(slotIdx, SideTableLength);
                     ref var entry = ref Entry(ChunkDirectory, slotIdx);
-                    CheckEntryPage(entry.Address, slotIdx);
                     entry.Safety = AtomicSafetyHandle.Create();
                     AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(entry.Safety, true);
                 }
-            }
-
-            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-            static void CheckSlotIndex(int slot, int count)
-            {
-                if (slot <= 0 || slot >= count)
-                    throw new InvalidOperationException(
-                        $"Deserialize: slot {slot} is out of range [1, {count})"
-                    );
-            }
-
-            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-            static void CheckEntryPage(IntPtr address, int slot)
-            {
-                if (address == IntPtr.Zero)
-                    throw new InvalidOperationException(
-                        $"Deserialize: live entry {slot} references a reclaimed page"
-                    );
             }
         }
 

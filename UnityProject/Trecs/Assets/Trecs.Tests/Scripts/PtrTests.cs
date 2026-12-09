@@ -1193,6 +1193,45 @@ namespace Trecs.Tests
         }
 
         [Test]
+        public void NativeHeap_Deserialize_CorruptSlotIndex_Throws()
+        {
+            var src = CreateNativeUniqueHeap();
+            var a = NativeUniquePtr.Alloc<int>(src, 42);
+            var b = NativeUniquePtr.Alloc<int>(src, 43);
+            var c = NativeUniquePtr.Alloc<int>(src, 44);
+            var writer = new BinarySerializationWriter(new SerializerRegistry());
+            writer.Start(version: 1, includeTypeChecks: false);
+            src.Serialize(writer);
+            using var stream = new System.IO.MemoryStream();
+            writer.Complete(stream);
+            a.Dispose(src);
+            b.Dispose(src);
+            c.Dispose(src);
+            src.Dispose();
+
+            // Live count 3, then slot indices 1, 2, 3: point the second past the side table.
+            var bytes = stream.ToArray();
+            var ints = new[] { 3, 1, 2, 3 };
+            var at = -1;
+            for (int i = 0; i + 16 <= bytes.Length && at < 0; i++)
+            {
+                var k = 0;
+                while (k < 4 && BitConverter.ToInt32(bytes, i + 4 * k) == ints[k])
+                    k++;
+                if (k == 4)
+                    at = i;
+            }
+            NAssert.GreaterOrEqual(at, 0, "slot indices not found");
+            BitConverter.GetBytes(0xFFFFFF).CopyTo(bytes, at + 8);
+
+            var dst = CreateNativeUniqueHeap();
+            var reader = new BinarySerializationReader(new SerializerRegistry());
+            reader.Start(bytes);
+            NAssert.Throws<TrecsException>(() => dst.Deserialize(reader));
+            dst.Dispose();
+        }
+
+        [Test]
         public void NativeUniquePtr_Alloc_ReturnsValidPtr()
         {
             var chunkStore = CreateNativeUniqueHeap();

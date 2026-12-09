@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
-using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -276,15 +275,8 @@ namespace Trecs.Collections
         {
             CheckWrite();
 
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!TryGetIndexInternal(key, out var index))
-            {
-                ThrowManagedKeyNotFoundException(key);
-                throw new KeyNotFoundException("Key not found in NativeIterableDictionary");
-            }
-#else
-            TryGetIndexInternal(key, out var index);
-#endif
+                CollectionChecks.ThrowKeyNotFound();
 
             unsafe
             {
@@ -423,18 +415,10 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref TValue GetValueByRef(TKey key)
         {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             CheckWrite();
-            if (TryGetIndexInternal(key, out var findIndex))
-                return ref GetRefAt(findIndex);
-
-            ThrowManagedKeyNotFoundException(key);
-            throw new KeyNotFoundException("Key not found in NativeIterableDictionary");
-#else
-            CheckWrite();
-            TryGetIndexInternal(key, out var findIndex);
+            if (!TryGetIndexInternal(key, out var findIndex))
+                CollectionChecks.ThrowKeyNotFound();
             return ref GetRefAt(findIndex);
-#endif
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -643,28 +627,9 @@ namespace Trecs.Collections
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly int GetIndex(TKey key)
         {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            if (TryGetIndexInternal(key, out var findIndex))
-                return findIndex;
-
-            ThrowManagedKeyNotFoundException(key);
-            throw new KeyNotFoundException("Key not found in NativeIterableDictionary");
-#else
-            TryGetIndexInternal(key, out var findIndex);
+            if (!TryGetIndexInternal(key, out var findIndex))
+                CollectionChecks.ThrowKeyNotFound();
             return findIndex;
-#endif
-        }
-
-        [BurstDiscard]
-        readonly void ThrowManagedKeyNotFoundException(TKey key)
-        {
-            throw new InvalidOperationException(
-                string.Format(
-                    "Key {0} not found in NativeIterableDictionary for type {1}",
-                    key,
-                    typeof(TValue)
-                )
-            );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

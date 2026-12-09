@@ -539,14 +539,22 @@ namespace Trecs.Internal
             }
 
             var version = reader.Read<int>("Version");
-            TrecsAssert.That(
-                version == 2,
-                "NativeSharedHeap serialization version mismatch: expected 2, got {0}",
-                version
-            );
+            // Runtime check, all builds: snapshot data is external.
+            if (version != 2)
+                throw new TrecsException(
+                    $"Shared heap snapshot: version {version} does not match 2"
+                );
 
             var liveCount = reader.Read<int>("LiveCount");
             _nextFreshSlot = reader.Read<int>("NextFreshSlot");
+            // Runtime check, all builds: snapshot data is external.
+            HeapChecks.CheckSnapshotRange(
+                _nextFreshSlot,
+                1,
+                NativeHeapResolver.MaxIndex + 2L,
+                "next fresh slot"
+            );
+            HeapChecks.CheckSnapshotRange(liveCount, 0, _nextFreshSlot, "live count");
 
             using (TrecsProfiling.Start("EnsureSideTableLength"))
             {
@@ -604,6 +612,8 @@ namespace Trecs.Internal
                 {
                     var slotIdx = _denseSlotIndices[n];
                     var payload = _densePayloads[n];
+                    // Runtime check, all builds: snapshot data is external.
+                    HeapChecks.CheckSnapshotRange(slotIdx, 1, _nextFreshSlot, "live slot");
 
                     var blobPtr = _store.GetNativeBlobPtr(
                         payload.BlobId,
@@ -651,10 +661,14 @@ namespace Trecs.Internal
             using (TrecsProfiling.Start("Reading free-slot stacks"))
             {
                 var freeSlotCount = reader.Read<int>("FreeSlotCount");
+                // Runtime check, all builds: snapshot data is external.
+                HeapChecks.CheckSnapshotRange(freeSlotCount, 0, _nextFreshSlot, "free slot count");
                 for (int i = 0; i < freeSlotCount; i++)
                 {
                     var slotIdx = reader.Read<int>("FreeSlot");
                     var gen = reader.Read<byte>("FreeSlotGen");
+                    // Runtime check, all builds: snapshot data is external.
+                    HeapChecks.CheckSnapshotRange(slotIdx, 1, _nextFreshSlot, "free slot");
 
                     var entry = GetEntry(slotIdx);
                     entry.Generation = gen;
@@ -688,11 +702,11 @@ namespace Trecs.Internal
             }
 
             var idx = _nextFreshSlot++;
-            TrecsAssert.That(
-                (uint)idx <= NativeHeapResolver.MaxIndex,
-                "NativeSharedHeap exhausted side-table index space ({0} max)",
-                NativeHeapResolver.MaxIndex
-            );
+            // Runtime check, all builds: a limit of the data, not a usage error.
+            if ((uint)idx > NativeHeapResolver.MaxIndex)
+                throw new InvalidOperationException(
+                    $"NativeSharedHeap exhausted its side-table index space ({NativeHeapResolver.MaxIndex} max)"
+                );
             EnsureSideTableLength(idx + 1);
             return idx;
         }

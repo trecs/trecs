@@ -4,11 +4,22 @@ using System.Diagnostics;
 namespace Trecs.Internal
 {
     /// <summary>
-    /// Checks of heap handles and allocations, gated like <see cref="TrecsAssert"/>. Each throw
-    /// has a literal message, so Burst shows it too.
+    /// Checks of heap handles, gated like <see cref="TrecsAssert"/>, and of heap snapshots, in every
+    /// build. Each throw has a literal message, so Burst shows it too.
     /// </summary>
     internal static class HeapChecks
     {
+        public const int MaxSnapshotCount = int.MaxValue / 8;
+
+        // Runtime check, all builds: snapshot data is external.
+        public static void CheckSnapshotRange(long value, long min, long end, string name)
+        {
+            if (value < min || value >= end)
+                throw new TrecsException(
+                    $"Heap snapshot: {name} {value} is out of range [{min}, {end})"
+                );
+        }
+
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         public static void CheckLive(in NativeHeapEntry entry, PtrHandle handle)
         {
@@ -41,13 +52,6 @@ namespace Trecs.Internal
                 throw new InvalidOperationException(
                     $"Handle generation {generation} is out of range [1, 255]"
                 );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        public static unsafe void CheckAllocated(void* ptr)
-        {
-            if (ptr == null)
-                throw new InvalidOperationException("The allocator returned null");
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
