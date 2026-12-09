@@ -23,7 +23,7 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsAssert.That(index >= 0 && index < _length, "out of bound index");
+                CollectionChecks.CheckIndexInRange(index, _length);
                 unsafe
                 {
                     return ref *((T*)Unsafe.AsPointer(ref Unsafe.AsRef(in this)) + index);
@@ -62,7 +62,7 @@ namespace Trecs.Collections
         public static ref T Mut<T>(this ref FixedArray128<T> arr, int index)
             where T : unmanaged
         {
-            TrecsAssert.That(index >= 0 && index < 128, "out of bound index");
+            CollectionChecks.CheckIndexInRange(index, 128);
             unsafe
             {
                 return ref *((T*)Unsafe.AsPointer(ref arr) + index);

@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections.LowLevel.Unsafe;
@@ -47,7 +48,7 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!found)
             {
-                throw new TrecsException(
+                throw new InvalidOperationException(
                     "Component type not found in template layout for AddEntity"
                 );
             }

@@ -174,7 +174,7 @@ namespace Trecs.Internal
         readonly unsafe void BasicTests()
         {
             if (_queue == null)
-                throw new TrecsException("NativeBag: null-access");
+                throw new InvalidOperationException("NativeBag: null-access");
         }
     }
 }

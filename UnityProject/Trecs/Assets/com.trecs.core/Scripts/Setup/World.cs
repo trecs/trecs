@@ -37,6 +37,9 @@ namespace Trecs
         readonly SerializerRegistry _serializerRegistry;
         readonly ComponentArraySerializerRegistry _componentArraySerializerRegistry;
         IAccessRecorder _accessRecorder;
+
+        // Into the scheduler's access log: what the recorder has.
+        int _accessLogDrained;
         readonly WorldSettings _settings;
         readonly WorldInfo _worldInfo;
         readonly EntityInputQueue _entityInputQueue;
@@ -134,6 +137,10 @@ namespace Trecs
                 inputSharedHeap,
                 inputUniqueHeap
             );
+            nativeUniqueChunkStore.NameAccessor = id =>
+                _accessorRegistry.AccessorsById.TryGetValue(id, out var accessor)
+                    ? accessor.DebugName
+                    : null;
 
             _structuralOps = new EcsStructuralOps(
                 log,
@@ -536,6 +543,7 @@ namespace Trecs
         {
             TrecsAssert.That(!_isDisposed, "Attempted to dispose World multiple times");
 
+            DrainAccessLog();
             WorldRegistry.Unregister(this);
 
 #if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
@@ -888,6 +896,8 @@ namespace Trecs
             {
                 _systemRunner.Tick();
             }
+
+            DrainAccessLog();
         }
 
         /// <summary>
@@ -915,6 +925,8 @@ namespace Trecs
             {
                 _systemRunner.LateTick();
             }
+
+            DrainAccessLog();
         }
 
         internal int ClaimAccessorIdInternal()
@@ -1038,11 +1050,36 @@ namespace Trecs
         public void SetAccessRecorder(IAccessRecorder recorder)
         {
             _accessRecorder = recorder;
+            _accessLogDrained = 0;
+            DrainAccessLog();
             foreach (var kvp in _accessorRegistry.AccessorsById)
             {
                 kvp.Value.AccessRecorder = recorder;
             }
             _entitySubmitter.SetAccessRecorder(recorder);
+        }
+
+        // Component access by main-thread code and jobs, in C# and Burst, from the scheduler's
+        // log. Structural changes reach the recorder directly.
+        void DrainAccessLog()
+        {
+            if (_accessRecorder == null)
+            {
+                return;
+            }
+
+            var scheduler = _systemRunner.JobScheduler;
+            ref var log = ref scheduler.Data.AccessLog;
+            for (; _accessLogDrained < log.Length; _accessLogDrained++)
+            {
+                var access = log[_accessLogDrained];
+                _accessRecorder.OnComponentAccess(
+                    scheduler.GetWorld(access.World).DebugName,
+                    access.Group,
+                    access.Component,
+                    isReadOnly: access.IsWrite == 0
+                );
+            }
         }
     }
 }

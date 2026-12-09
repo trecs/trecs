@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Internal;
@@ -28,7 +29,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsAssert.That(length >= 0, "length must be non-negative");
+            CollectionChecks.CheckLength(length);
 
             // length == 0 case: don't allocate at all. default(TrecsArray<T>) already
             // represents the empty array (null handle, Length 0); a zero-length Alloc
@@ -41,7 +42,7 @@ namespace Trecs
             }
 
             var elementSize = UnsafeUtility.SizeOf<T>();
-            var byteSize = ByteSizeOrThrow(length, elementSize);
+            var byteSize = GetByteSize(length, elementSize);
             var handle = chunkStore.Alloc(
                 byteSize,
                 UnsafeUtility.AlignOf<T>(),
@@ -58,39 +59,54 @@ namespace Trecs
         public static unsafe TrecsArray<T> Alloc<T>(in NativeWorldAccessor world, int length)
             where T : unmanaged
         {
-            TrecsAssert.That(length >= 0, "length must be non-negative");
+            CollectionChecks.CheckLength(length);
             if (length == 0)
             {
                 return new TrecsArray<T>(default, 0);
             }
 
             var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
-                ByteSizeOrThrow(length, UnsafeUtility.SizeOf<T>()),
+                GetByteSize(length, UnsafeUtility.SizeOf<T>()),
                 UnsafeUtility.AlignOf<T>(),
                 TypeId<TrecsArray<T>>.Value.Value,
                 out _
             );
+            world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
             return new TrecsArray<T>(handle, length);
         }
 
-        public static TrecsArray<T> Alloc<T>(SystemWorld world, int length)
-            where T : unmanaged => Alloc<T>(world.ToNative(), length);
+        public static TrecsArray<T> Alloc<T>(
+            SystemWorld world,
+            int length,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
+        )
+            where T : unmanaged
+        {
+            var array = Alloc<T>(world.ToNative(), length);
+            if (!array.Handle.IsNull)
+            {
+                NativeHeap.RecordCallerInCSharp(world, array.Handle, callerFile, callerLine);
+            }
 
-        // Computes the byte size for `length` elements of `elementSize` bytes each
-        // and asserts it fits in `int` (the chunk store's allocation size type)
-        // before returning. Mirrors TrecsList.ByteSizeOrThrow.
-        internal static int ByteSizeOrThrow(int length, int elementSize)
+            return array;
+        }
+
+        // The chunk store takes an int size.
+        internal static int GetByteSize(int length, int elementSize)
         {
             var bytes = (long)length * elementSize;
-            TrecsAssert.That(
-                bytes <= int.MaxValue,
-                "TrecsArray byte size overflow: {0} elements × {1} bytes = {2} exceeds "
-                    + "int.MaxValue.",
-                length,
-                elementSize,
-                bytes
-            );
+            CheckByteSize(bytes, length, elementSize);
             return (int)bytes;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckByteSize(long bytes, int length, int elementSize)
+        {
+            if (bytes > int.MaxValue)
+                throw new InvalidOperationException(
+                    $"TrecsArray of {length} elements of {elementSize} bytes exceeds int.MaxValue bytes"
+                );
         }
     }
 
@@ -177,11 +193,7 @@ namespace Trecs
             // Length=0 already prevents accidental data access.
             if (Handle.IsNull)
             {
-                TrecsAssert.That(
-                    Length == 0,
-                    "TrecsArray handle is null but Length is {0}; expected 0",
-                    Length
-                );
+                CheckEmptyWhenNull();
                 return;
             }
             // Validate TypeId before freeing — catches accidental cross-heap dispose
@@ -267,11 +279,7 @@ namespace Trecs
         {
             if (Handle.IsNull)
             {
-                TrecsAssert.That(
-                    Length == 0,
-                    "TrecsArray handle is null but Length is {0}; expected 0",
-                    Length
-                );
+                CheckEmptyWhenNull();
                 // No slot to resolve. The wrapper still constructs with a null
                 // data pointer; the bounds check guards every access.
                 entry = default;
@@ -284,15 +292,18 @@ namespace Trecs
             dataPtr = (T*)entry.Address.ToPointer();
         }
 
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckEmptyWhenNull()
+        {
+            if (Length != 0)
+                throw new InvalidOperationException(
+                    $"TrecsArray handle is null but Length is {Length}; expected 0"
+                );
+        }
+
         readonly void AssertTypeHash(int storedHash)
         {
-            TrecsAssert.That(
-                storedHash == TypeId<TrecsArray<T>>.Value.Value,
-                "TrecsArray type-hash mismatch for handle {0}: stored {1} != expected {2}",
-                Handle.Value,
-                storedHash,
-                TypeId<TrecsArray<T>>.Value.Value
-            );
+            HeapChecks.CheckTypeHash(Handle.Value, storedHash, TypeId<TrecsArray<T>>.Value.Value);
         }
 
         public readonly bool Equals(TrecsArray<T> other) =>

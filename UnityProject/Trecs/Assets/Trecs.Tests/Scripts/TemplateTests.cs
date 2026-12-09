@@ -205,7 +205,7 @@ namespace Trecs.Tests
 
             var wb = new WorldBuilder();
 
-            var ex = NAssert.Throws<TrecsException>(() => wb.AddTemplate(t));
+            var ex = NAssert.Throws<InvalidOperationException>(() => wb.AddTemplate(t));
             NAssert.That(ex.Message, Does.Contain("AbsT"));
             NAssert.That(ex.Message, Does.Contain("abstract"));
         }
@@ -231,7 +231,7 @@ namespace Trecs.Tests
 
             var wb = new WorldBuilder();
 
-            NAssert.Throws<TrecsException>(() => wb.AddTemplates(new[] { con, abs }));
+            NAssert.Throws<InvalidOperationException>(() => wb.AddTemplates(new[] { con, abs }));
         }
 
         #endregion

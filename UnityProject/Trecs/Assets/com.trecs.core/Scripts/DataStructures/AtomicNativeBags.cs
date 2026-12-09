@@ -58,7 +58,7 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
-                throw new TrecsException("using invalid AtomicNativeBags");
+                throw new InvalidOperationException("using invalid AtomicNativeBags");
 #endif
 
             return ref Unsafe.AsRef<NativeBag>(Unsafe.Add<NativeBag>(_data, index));
@@ -68,7 +68,7 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
-                throw new TrecsException("using invalid AtomicNativeBags");
+                throw new InvalidOperationException("using invalid AtomicNativeBags");
 #endif
 
             for (int i = 0; i < _threadsCount; i++)
@@ -83,7 +83,7 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_data == null)
-                throw new TrecsException("using invalid AtomicNativeBags");
+                throw new InvalidOperationException("using invalid AtomicNativeBags");
 #endif
 
             for (int i = 0; i < _threadsCount; i++)

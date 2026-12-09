@@ -158,7 +158,7 @@ namespace Trecs.Tests
             var handle = store.Alloc(32, 8, typeHash: 0);
             store.Free(handle);
 
-            NAssert.Throws<TrecsException>(() => store.ResolveEntry(handle));
+            NAssert.Throws<InvalidOperationException>(() => store.ResolveEntry(handle));
         }
 
         [Test]
@@ -167,7 +167,7 @@ namespace Trecs.Tests
             using var store = new NativeHeap(TrecsLog.Default);
             var h = store.Alloc(32, 8, typeHash: 0);
             store.Free(h);
-            NAssert.Throws<TrecsException>(
+            NAssert.Throws<InvalidOperationException>(
                 () => store.Free(h),
                 "Freeing an already-freed handle must throw on the InUse=0 assert"
             );
@@ -184,7 +184,7 @@ namespace Trecs.Tests
             store.Free(stale);
             var fresh = store.Alloc(32, 8, typeHash: 0);
 
-            NAssert.Throws<TrecsException>(() => store.Free(stale));
+            NAssert.Throws<InvalidOperationException>(() => store.Free(stale));
             NAssert.DoesNotThrow(() => store.Free(fresh));
         }
 
@@ -196,7 +196,7 @@ namespace Trecs.Tests
             var bogus = new PtrHandle(
                 NativeHeapResolver.EncodeHandleValue(1u, NativeHeapResolver.MaxIndex)
             );
-            NAssert.Throws<TrecsException>(() => store.Free(bogus));
+            NAssert.Throws<InvalidOperationException>(() => store.Free(bogus));
         }
 
         // ─── Bucket reuse ───────────────────────────────────────
@@ -338,7 +338,7 @@ namespace Trecs.Tests
             // but with a bumped generation. The original h1 must no longer resolve.
             var h2 = store.Alloc(32, 8, typeHash: 0);
             NAssert.AreNotEqual(h1.Value, h2.Value, "Generation bump must change the handle value");
-            NAssert.Throws<TrecsException>(() => store.ResolveEntry(h1));
+            NAssert.Throws<InvalidOperationException>(() => store.ResolveEntry(h1));
             NAssert.DoesNotThrow(() => store.ResolveEntry(h2));
         }
 
@@ -356,7 +356,7 @@ namespace Trecs.Tests
             var h2 = store.Alloc(32, 8, typeHash: 0);
             NAssert.AreNotEqual(h1.Value, h2.Value, "Slot reuse must bump generation");
 
-            NAssert.Throws<TrecsException>(() => store.ResolveEntry(h1));
+            NAssert.Throws<InvalidOperationException>(() => store.ResolveEntry(h1));
             NAssert.DoesNotThrow(() => store.ResolveEntry(h2));
         }
 
@@ -396,7 +396,7 @@ namespace Trecs.Tests
         public void NullHandle_DoesNotResolve()
         {
             using var store = new NativeHeap(TrecsLog.Default);
-            NAssert.Throws<TrecsException>(() => store.ResolveEntry(PtrHandle.Null));
+            NAssert.Throws<InvalidOperationException>(() => store.ResolveEntry(PtrHandle.Null));
         }
 
         // ─── Side-table reuse ──────────────────────────────────
@@ -1033,7 +1033,7 @@ namespace Trecs.Tests
                     store.AllocExternal(addr, size, alignment, typeHash: 0);
 
                     // Second AllocExternal with the same pointer must fail loudly.
-                    NAssert.Throws<TrecsException>(() =>
+                    NAssert.Throws<InvalidOperationException>(() =>
                     {
                         store.AllocExternal(addr, size, alignment, typeHash: 0);
                     });

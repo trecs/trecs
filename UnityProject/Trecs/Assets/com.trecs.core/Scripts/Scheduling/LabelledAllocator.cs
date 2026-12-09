@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using AOT;
 using Unity.Burst;
 using Unity.Collections;
@@ -50,8 +51,17 @@ namespace Trecs.Internal
 
         public void Dispose()
         {
-            TrecsAssert.That(_blockCount == 0, "A container was not disposed before its allocator");
+            CheckBlocksFreed();
             _handle.Dispose();
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckBlocksFreed()
+        {
+            if (_blockCount != 0)
+                throw new InvalidOperationException(
+                    $"{_blockCount} blocks were not freed before their allocator: a container was not disposed"
+                );
         }
 
         public int Try(ref AllocatorManager.Block block)

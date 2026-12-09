@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -166,28 +167,18 @@ namespace Trecs.Internal
             get
             {
                 AssertCanMutateHeap();
-                TrecsAssert.That(
-                    _isOnMainThread == 1 || !JobsUtility.IsExecutingJob,
-                    "A job on a worker thread cannot allocate or free heap containers: allocate on the main thread, in an entity callback or in a job that runs there (Run)"
-                );
+                CheckCanAllocateHere();
                 return ref _detachLog->Heap;
             }
         }
 
-        /// <summary>
-        /// Asserts the allocation <paramref name="handle"/> named is still live in
-        /// <paramref name="slot"/>: catches a view used after its container was disposed,
-        /// in shipping builds too (1-byte generation: 1/256 chance to miss once reused).
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe void AssertSlotLive(NativeHeapEntry* slot, PtrHandle handle)
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckCanAllocateHere()
         {
-            TrecsAssert.That(
-                slot->InUse == 1 && slot->Generation == (byte)(handle.Value >> GenerationShift),
-                "Heap view is stale: allocation {0} was freed since the view was opened. "
-                    + "Re-open the view after any code path that disposes the container.",
-                handle.Value
-            );
+            if (_isOnMainThread == 0 && JobsUtility.IsExecutingJob)
+                throw new InvalidOperationException(
+                    "A job on a worker thread cannot allocate or free heap containers: allocate on the main thread, in an entity callback or in a job that runs there (Run)"
+                );
         }
 
         /// <summary>
@@ -211,27 +202,21 @@ namespace Trecs.Internal
         /// The flag is stamped from the originating accessor's role.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AssertCanMutateHeap()
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        public readonly void AssertCanMutateHeap()
         {
-            TrecsAssert.That(
-                _canMutateHeap == 1,
-                "Attempted heap mutation (Write) on a heap pointer through a "
-                    + "Variable-role NativeHeapResolver. Heap mutation is "
-                    + "only allowed from Fixed-role and Unrestricted-role accessors. "
-                    + "Read access is always allowed."
-            );
+            if (_canMutateHeap != 1)
+                throw new InvalidOperationException(
+                    "Attempted heap mutation (Write) on a heap pointer through a Variable-role NativeHeapResolver. Heap mutation is only allowed from Fixed-role and Unrestricted-role accessors. Read access is always allowed."
+                );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public NativeHeapEntry ResolveEntry(PtrHandle handle)
         {
             bool found = TryResolveEntry(handle, out var entry);
-            TrecsAssert.That(
-                found,
-                "Could not resolve PtrHandle {0} through chunk store "
-                    + "(null, out of range, freed, or stale generation)",
-                handle.Value
-            );
+            if (!found)
+                HeapChecks.ThrowNotResolved(handle.Value);
             return entry;
         }
 
@@ -300,12 +285,8 @@ namespace Trecs.Internal
         )
         {
             bool found = TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr);
-            TrecsAssert.That(
-                found,
-                "Could not resolve PtrHandle {0} through chunk store "
-                    + "(null, out of range, freed, or stale generation)",
-                handle.Value
-            );
+            if (!found)
+                HeapChecks.ThrowNotResolved(handle.Value);
             return entry;
         }
 
@@ -356,16 +337,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint EncodeHandleValue(uint generation, uint index)
         {
-            TrecsAssert.That(
-                index >= 1 && index <= MaxIndex,
-                "Side-table index {0} out of range",
-                index
-            );
-            TrecsAssert.That(
-                generation >= 1 && generation <= 0xFF,
-                "Generation {0} out of range",
-                generation
-            );
+            HeapChecks.CheckHandleParts(index, generation);
             return (generation << GenerationShift) | (index & IndexMask);
         }
 
@@ -478,12 +450,7 @@ namespace Trecs.Internal
         {
             var needed = PrefixBytes + ((size + 15) & ~15);
             var threadIndex = JobsUtility.ThreadIndex;
-            TrecsAssert.That(
-                threadIndex < log->ArenaCount,
-                "DetachedBlock: thread index {0} past arena count {1}",
-                threadIndex,
-                log->ArenaCount
-            );
+            CheckArena(threadIndex, log->ArenaCount);
             ref var arena = ref log->Arenas[threadIndex];
             byte* basePtr;
             if (needed > LargeBlockBytes)
@@ -504,6 +471,15 @@ namespace Trecs.Internal
             }
             *(int*)basePtr = size;
             return basePtr + PrefixBytes;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckArena(int threadIndex, int arenaCount)
+        {
+            if (threadIndex >= arenaCount)
+                throw new InvalidOperationException(
+                    $"DetachedBlock: thread index {threadIndex} past arena count {arenaCount}"
+                );
         }
 
         static byte* NewChunk(long bytes, ref byte* chain)
@@ -535,12 +511,7 @@ namespace Trecs.Internal
                 return log->Heap.Reallocate(handle, newSize, alignment, copyBytes);
             }
 
-            TrecsAssert.That(
-                copyBytes >= 0 && copyBytes <= newSize,
-                "DetachedBlock.Reallocate: copyBytes {0} outside [0, {1}]",
-                copyBytes,
-                newSize
-            );
+            CheckCopyBytes(copyBytes, newSize);
             var block = Allocate(log, newSize);
             UnsafeUtility.MemCpy(block, slot->Address.ToPointer(), copyBytes);
             UnsafeUtility.MemClear(block + copyBytes, newSize - copyBytes);
@@ -553,6 +524,15 @@ namespace Trecs.Internal
             }
             slot->Address = new IntPtr(block);
             return block;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckCopyBytes(int copyBytes, int newSize)
+        {
+            if (copyBytes < 0 || copyBytes > newSize)
+                throw new InvalidOperationException(
+                    $"DetachedBlock.Reallocate: copyBytes {copyBytes} outside [0, {newSize}]"
+                );
         }
 
         static void Mark(NativeHeapEntry* slot, PtrHandle handle, NativeHeapDetachLog* log)

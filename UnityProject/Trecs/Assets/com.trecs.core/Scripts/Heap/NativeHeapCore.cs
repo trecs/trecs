@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -11,6 +12,12 @@ namespace Trecs.Internal
         /// What allocates and frees, in native memory, so Burst code outside jobs does it too.
         /// Main thread only.
         /// </summary>
+        internal struct AllocationSite
+        {
+            public uint Handle;
+            public int AccessorId;
+        }
+
         internal struct State
         {
             public PageStore Store;
@@ -32,6 +39,10 @@ namespace Trecs.Internal
             // Addresses currently registered via AllocExternal: a caller that takes ownership of
             // one pointer twice leaves two slots aliasing the same memory.
             public UnsafeHashSet<long> ExternalAddresses;
+
+            // [side-table slot]: the last handle that an accessor allocated in it, and its id. A
+            // slot that internal code reused since holds another handle.
+            public UnsafeList<AllocationSite> Sites;
 #endif
 
             // The heap's: its capacity is fixed.
@@ -49,6 +60,7 @@ namespace Trecs.Internal
                 SparseToDense = new NativeList<int>(1, Allocator.Persistent);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 ExternalAddresses = new UnsafeHashSet<long>(16, Allocator.Persistent);
+                Sites = new UnsafeList<AllocationSite>(64, Allocator.Persistent);
 #endif
 
                 // Materialise slot 0 as the reserved "null" slot. ClearMemory + the
@@ -65,7 +77,39 @@ namespace Trecs.Internal
                 SparseToDense.Dispose();
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 ExternalAddresses.Dispose();
+                Sites.Dispose();
 #endif
+            }
+
+            [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+            [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+            public void RecordSite(PtrHandle handle, int accessorId)
+            {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                NativeHeapResolver.DecodeHandle(handle, out var slot, out _);
+                if (Sites.Length <= (int)slot)
+                {
+                    Sites.Resize((int)slot + 1, NativeArrayOptions.ClearMemory);
+                }
+
+                Sites[(int)slot] = new AllocationSite
+                {
+                    Handle = handle.Value,
+                    AccessorId = accessorId,
+                };
+#endif
+            }
+
+            /// <returns>0: no accessor recorded one.</returns>
+            public readonly int GetSiteAccessor(int slot, uint handle)
+            {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+                if (slot < Sites.Length && Sites[slot].Handle == handle)
+                {
+                    return Sites[slot].AccessorId;
+                }
+#endif
+                return 0;
             }
 
             public PtrHandle Alloc(int size, int alignment, int typeHash, out IntPtr address)
@@ -148,22 +192,11 @@ namespace Trecs.Internal
                 NativeHeapResolver.DecodeHandle(handle, out var idxU, out var gen);
                 var idx = (int)idxU;
                 ref var slot = ref GetEntry(idx);
-                TrecsAssert.That(
-                    slot.InUse == 1 && slot.Generation == gen,
-                    "Reallocate: handle {0} is freed or stale",
-                    handle.Value
-                );
+                HeapChecks.CheckLive(slot, handle);
                 ref var payload = ref DensePayloads.ElementAt(SparseToDense[idx]);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 AtomicSafetyHandle.CheckDeallocateAndThrow(slot.Safety);
-                TrecsAssert.That(
-                    payload.OwnsWholePage == 0
-                        || !ExternalAddresses.Contains(
-                            Store.Pages[payload.PageId].Address.ToInt64()
-                        ),
-                    "Reallocate: handle {0} owns an external pointer",
-                    handle.Value
-                );
+                CheckNotExternal(payload, handle);
 #endif
                 return MoveToNewSlot(
                     ref Store,
@@ -175,25 +208,26 @@ namespace Trecs.Internal
                 );
             }
 
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            void CheckNotExternal(in NativeHeapEntryPayload payload, PtrHandle handle)
+            {
+                if (
+                    payload.OwnsWholePage != 0
+                    && ExternalAddresses.Contains(Store.Pages[payload.PageId].Address.ToInt64())
+                )
+                    throw new InvalidOperationException(
+                        $"Reallocate: heap allocation {handle.Value} owns an external pointer"
+                    );
+            }
+
             /// <inheritdoc cref="NativeHeap.Free"/>
             public void Free(PtrHandle handle)
             {
                 NativeHeapResolver.DecodeHandle(handle, out var idxU, out var gen);
                 var idx = (int)idxU;
-                TrecsAssert.That(
-                    idx < SideTableLength,
-                    "Free: handle {0} side-table index {1} out of range",
-                    handle.Value,
-                    idx
-                );
+
                 var entry = GetEntry(idx);
-                TrecsAssert.That(entry.InUse == 1, "Free: handle {0} already freed", handle.Value);
-                TrecsAssert.That(
-                    entry.Generation == gen,
-                    "Free: stale handle {0} (slot gen {1})",
-                    handle.Value,
-                    entry.Generation
-                );
+                HeapChecks.CheckLive(entry, handle);
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 // Throws InvalidOperationException if any job has this allocation scheduled
@@ -204,13 +238,7 @@ namespace Trecs.Internal
 #endif
 
                 var denseIdx = SparseToDense[idx];
-                TrecsAssert.That(
-                    denseIdx >= 0 && denseIdx < DensePayloads.Length,
-                    "Free: dense index {0} for side-table slot {1} out of range [0, {2})",
-                    denseIdx,
-                    idx,
-                    DensePayloads.Length
-                );
+                CollectionChecks.CheckIndexInRange(denseIdx, DensePayloads.Length);
                 var payload = DensePayloads[denseIdx];
                 var lastDense = DensePayloads.Length - 1;
                 if (denseIdx != lastDense)
@@ -255,13 +283,18 @@ namespace Trecs.Internal
                 }
 
                 var idx = NextFreshSideTableSlot++;
-                TrecsAssert.That(
-                    (uint)idx <= NativeHeapResolver.MaxIndex,
-                    "NativeHeap exhausted side-table index space ({0} max)",
-                    NativeHeapResolver.MaxIndex
-                );
+                CheckIndexSpace(idx);
                 EnsureSideTableLength(idx + 1);
                 return idx;
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckIndexSpace(int index)
+            {
+                if ((uint)index > NativeHeapResolver.MaxIndex)
+                    throw new InvalidOperationException(
+                        $"NativeHeap exhausted its side-table index space ({NativeHeapResolver.MaxIndex} max)"
+                    );
             }
 
             public void EnsureSideTableLength(int requiredLength)
@@ -290,17 +323,8 @@ namespace Trecs.Internal
 
             void AllocateChunk(int chunkIdx)
             {
-                TrecsAssert.That(
-                    chunkIdx < NativeHeapResolver.MaxChunkCount,
-                    "AllocateChunk: chunkIdx {0} exceeds max chunk count {1}",
-                    chunkIdx,
-                    NativeHeapResolver.MaxChunkCount
-                );
-                TrecsAssert.That(
-                    _chunkDirectory[chunkIdx] == IntPtr.Zero,
-                    "AllocateChunk: chunk {0} already allocated",
-                    chunkIdx
-                );
+                CollectionChecks.CheckIndexInRange(chunkIdx, NativeHeapResolver.MaxChunkCount);
+                CheckChunkFree(_chunkDirectory[chunkIdx], chunkIdx);
 
                 var chunkBytes = NativeHeapResolver.ChunkByteSize;
                 var ptr = AllocatorManager.Allocate(
@@ -309,11 +333,7 @@ namespace Trecs.Internal
                     UnsafeUtility.AlignOf<NativeHeapEntry>(),
                     items: 1
                 );
-                TrecsAssert.That(
-                    ptr != null,
-                    "AllocateChunk: AllocatorManager returned null for chunk {0}",
-                    chunkIdx
-                );
+                HeapChecks.CheckAllocated(ptr);
                 UnsafeUtility.MemClear(ptr, chunkBytes);
                 // Defense-in-depth: any handle obtained via a normal Alloc → Schedule path
                 // already sees the zero-init because Unity's job-system Schedule() fences
@@ -327,14 +347,16 @@ namespace Trecs.Internal
                 _chunkDirectory[chunkIdx] = new IntPtr(ptr);
             }
 
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckChunkFree(IntPtr chunk, int index)
+            {
+                if (chunk != IntPtr.Zero)
+                    throw new InvalidOperationException($"Heap chunk {index} is allocated already");
+            }
+
             public ref NativeHeapEntry GetEntry(int idx)
             {
-                TrecsAssert.That(
-                    idx >= 0 && idx < SideTableLength,
-                    "GetEntry: idx {0} out of range (length {1})",
-                    idx,
-                    SideTableLength
-                );
+                CollectionChecks.CheckIndexInRange(idx, SideTableLength);
                 return ref UnsafeUtility.ArrayElementAsRef<NativeHeapEntry>(
                     _chunkDirectory[idx >> NativeHeapResolver.ChunkSizeBits].ToPointer(),
                     idx & NativeHeapResolver.ChunkIndexMask

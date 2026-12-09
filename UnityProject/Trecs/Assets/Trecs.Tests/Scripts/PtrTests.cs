@@ -1138,7 +1138,7 @@ namespace Trecs.Tests
         {
             var (heap, blobCache) = CreateNativeSharedHeap();
 
-            NAssert.Throws<TrecsException>(() => heap.DecrementRef(12345));
+            NAssert.Throws<InvalidOperationException>(() => heap.DecrementRef(12345));
 
             heap.Dispose();
             blobCache.Dispose();
@@ -1152,7 +1152,7 @@ namespace Trecs.Tests
             var ptr = heap.CreateBlob<int>(new BlobId(42), 42);
             heap.DecrementRef(ptr.Handle);
 
-            NAssert.Throws<TrecsException>(() => heap.DecrementRef(ptr.Handle));
+            NAssert.Throws<InvalidOperationException>(() => heap.DecrementRef(ptr.Handle));
 
             heap.Dispose();
             blobCache.Dispose();
@@ -1483,7 +1483,9 @@ namespace Trecs.Tests
             // main-thread Resolve path.
             var heap = new InputNativeUniqueHeap(TrecsLog.Default);
             var ptr = heap.Alloc<int>(1, 42);
-            NAssert.Throws<TrecsException>(() => heap.ResolveUnsafePtr<float>(ptr.Handle));
+            NAssert.Throws<InvalidOperationException>(() =>
+                heap.ResolveUnsafePtr<float>(ptr.Handle)
+            );
             heap.Dispose();
         }
 
@@ -1507,7 +1509,9 @@ namespace Trecs.Tests
             var heap = new InputNativeUniqueHeap(TrecsLog.Default);
             var intPtr = heap.Alloc<int>(1, 42);
             heap.ClearAtOrBeforeFrame(1);
-            NAssert.Throws<TrecsException>(() => heap.ResolveUnsafePtr<int>(intPtr.Handle));
+            NAssert.Throws<InvalidOperationException>(() =>
+                heap.ResolveUnsafePtr<int>(intPtr.Handle)
+            );
             var floatPtr = heap.Alloc<float>(2, 3.14f);
             NAssert.AreNotEqual(intPtr.Handle.Value, floatPtr.Handle.Value);
             NAssert.DoesNotThrow(() => heap.ResolveUnsafePtr<float>(floatPtr.Handle));
@@ -1536,7 +1540,9 @@ namespace Trecs.Tests
             buffer.StopRead(verifySentinel: false);
 
             NAssert.DoesNotThrow(() => dst.ResolveUnsafePtr<int>(ptr.Handle));
-            NAssert.Throws<TrecsException>(() => dst.ResolveUnsafePtr<float>(ptr.Handle));
+            NAssert.Throws<InvalidOperationException>(() =>
+                dst.ResolveUnsafePtr<float>(ptr.Handle)
+            );
             dst.Dispose();
         }
 
@@ -1553,7 +1559,7 @@ namespace Trecs.Tests
             // ctor — same handle, different declared T — and read through
             // the resolver.
             var wrongPtr = new InputNativeUniquePtr<float>(ptr.Handle);
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 ref readonly var _ = ref wrongPtr.Read(heap.Resolver);
             });

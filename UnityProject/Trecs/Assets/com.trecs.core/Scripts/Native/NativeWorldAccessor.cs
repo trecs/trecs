@@ -224,14 +224,23 @@ namespace Trecs
         /// Obtain handles via <see cref="WorldAccessor.ReserveEntityHandles"/> on the main thread
         /// before scheduling the job.
         /// </summary>
-        public readonly unsafe NativeEntityInitializer AddEntity(
+        public readonly NativeEntityInitializer AddEntity(
             TagSet tags,
             uint sortKey,
             EntityHandle reservedRef
         )
         {
             AssertStructuralChangesAllowed();
-            int gIdx = GroupOf(tags);
+            return AppendAdd(GroupOf(tags), sortKey, reservedRef, inCallOrder: false);
+        }
+
+        readonly unsafe NativeEntityInitializer AppendAdd(
+            int gIdx,
+            uint sortKey,
+            EntityHandle reservedRef,
+            bool inCallOrder
+        )
+        {
             byte* slotPtr = _fastAddBags.AppendSlot(_threadIndex, gIdx);
 
             var hdr = (FastAddSlotHeader*)slotPtr;
@@ -239,6 +248,7 @@ namespace Trecs
             hdr->SortKey = sortKey;
             hdr->AccessorId = _accessorId;
             hdr->SetMask = default;
+            hdr->InCallOrder = inCallOrder ? 1 : 0;
 
             byte* componentBytes = slotPtr + sizeof(FastAddSlotHeader);
             return new NativeEntityInitializer(
@@ -316,6 +326,7 @@ namespace Trecs
             hdr->SortKey = sortKey;
             hdr->AccessorId = _accessorId;
             hdr->SetMask = default;
+            hdr->InCallOrder = 0;
 
             byte* componentBytes = slotPtr + sizeof(FastAddSlotHeader);
             return new NativeAnonymousEntityInitializer(
@@ -356,18 +367,30 @@ namespace Trecs
 
         /// <summary>
         /// Main thread, in Burst code that is not in a job, such as a struct system or a static
-        /// entity callback. Claims the handle now. The adds of one accessor keep the order of
-        /// the calls.
+        /// entity callback. Claims the handle now. These adds keep the order of the calls, across
+        /// accessors, and go before the adds with a sort key.
         /// </summary>
         public readonly NativeEntityInitializer AddEntity(TagSet tags)
         {
-            TrecsAssert.That(
-                _threadIndex == 0,
-                "AddEntity without a sort key runs on the main thread only"
-            );
-            int group = GroupOf(tags);
+            AssertStructuralChangesAllowed();
+            return AddEntityOnMainThread(GroupOf(tags));
+        }
+
+        // The caller checks the role.
+        internal readonly NativeEntityInitializer AddEntityOnMainThread(int group)
+        {
+            CheckMainThread();
             int callOrder = _fastAddBags.GetCell(0, group).Length / _fastAddBags.SlotSize(group);
-            return AddEntity(tags, (uint)callOrder, _entityIds.ClaimId());
+            return AppendAdd(group, (uint)callOrder, _entityIds.ClaimId(), inCallOrder: true);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckMainThread()
+        {
+            if (_threadIndex != 0)
+                throw new InvalidOperationException(
+                    "AddEntity without a sort key runs on the main thread only"
+                );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -392,13 +415,13 @@ namespace Trecs
             where T3 : struct, ITag
             where T4 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3, T4>());
 
-        readonly int GroupOf(TagSet tags)
+        internal readonly int GroupOf(TagSet tags)
         {
             bool found = _tagSetToGroup.TryGetValue(tags.Id, out var group);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!found)
             {
-                throw new TrecsException(
+                throw new InvalidOperationException(
                     "AddEntity: TagSet does not resolve to a unique registered group"
                 );
             }
@@ -409,12 +432,10 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertStructuralChangesAllowed()
         {
-            TrecsAssert.That(
-                (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0,
-                "Attempted structural change (add/remove/move) from a non-fixed context. "
-                    + "Structural changes are only allowed from Fixed-role and "
-                    + "Unrestricted-role accessors."
-            );
+            if ((_flags & NativeWorldAccessorFlags.AllowSimulationMutation) == 0)
+                throw new InvalidOperationException(
+                    "Attempted structural change (add/remove/move) from a non-fixed context. Structural changes are only allowed from Fixed-role and Unrestricted-role accessors."
+                );
         }
 
         internal readonly bool CanMutateSimulation =>
@@ -426,10 +447,10 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanUseVariableData()
         {
-            TrecsAssert.That(
-                CanUseVariableData,
-                "Variable-update state needs a Variable-role or Unrestricted-role accessor"
-            );
+            if (!CanUseVariableData)
+                throw new InvalidOperationException(
+                    "Variable-update state needs a Variable-role or Unrestricted-role accessor"
+                );
         }
 
         /// <summary>
@@ -441,12 +462,10 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanMutateHeap()
         {
-            TrecsAssert.That(
-                (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0,
-                "Attempted heap mutation (Write / Set / Clone / Dispose) on a heap "
-                    + "pointer from a non-fixed Burst job. Heap mutation is only "
-                    + "allowed from Fixed-role and Unrestricted-role accessors."
-            );
+            if ((_flags & NativeWorldAccessorFlags.AllowSimulationMutation) == 0)
+                throw new InvalidOperationException(
+                    "Attempted heap mutation (Write / Set / Clone / Dispose) on a heap pointer from a non-fixed Burst job. Heap mutation is only allowed from Fixed-role and Unrestricted-role accessors."
+                );
         }
 
         // ── Entity Remove ───────────────────────────────────────────
@@ -455,7 +474,7 @@ namespace Trecs
         internal readonly void RemoveEntity(EntityIndex entityIndex)
         {
             AssertStructuralChangesAllowed();
-            TrecsAssert.That(entityIndex != EntityIndex.Null);
+            EntityChecks.CheckNotNull(entityIndex);
 
             var simpleNativeBag = _removeQueue.GetBag(_threadIndex);
             simpleNativeBag.Enqueue(_accessorId);

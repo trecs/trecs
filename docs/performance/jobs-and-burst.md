@@ -120,20 +120,20 @@ public partial struct ParticleJobSystem : ISystem
 
 ## Burst work in a system
 
-A class system that needs C# at the start or the end of `Execute` (a managed object, a Unity API) runs the work between in Burst through a static method:
+The `Execute` of a class system runs in C#. It can use managed code, such as a managed object or a Unity API, and call Burst-compiled static methods:
 
 ```csharp
-public partial class DebugDrawSystem : ISystem
+public partial class LabelSystem : ISystem
 {
     public void Execute()
     {
-        Gather(World, out var entities);
-        var builder = DrawingManager.GetBuilder(true);
-        // ...
+        var labels = LabelApi.GetLabels();  // managed
+        Gather(World, out var positions);   // Burst
+        labels.Show(positions);             // managed
     }
 
     [BurstCompile]
-    static void Gather(in SystemWorld world, out NativeArray<EntityIndex> entities) { /* ... */ }
+    static void Gather(in SystemWorld world, out NativeArray<float3> positions) { /* ... */ }
 }
 ```
 

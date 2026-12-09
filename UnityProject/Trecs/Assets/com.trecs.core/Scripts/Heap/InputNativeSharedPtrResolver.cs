@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -52,25 +53,28 @@ namespace Trecs.Internal
         internal InputNativeSharedHeapEntry ResolveEntry<T>(BlobId blobId)
             where T : unmanaged
         {
-            TrecsAssert.That(!blobId.IsNull, "Attempted to resolve null blob address");
+            CheckNotNull(blobId);
 
             bool found = _entries.TryGetValue(blobId, out var entry);
-            TrecsAssert.That(
-                found,
-                "InputNativeSharedPtrResolver could not resolve blob {0} for type hash {1}.",
-                blobId.Value,
-                TypeId<T>.Value.Value
-            );
+            if (!found)
+                ThrowNotFound(blobId.Value, TypeId<T>.Value.Value);
 
-            TrecsAssert.That(
-                entry.TypeHash == TypeId<T>.Value.Value,
-                "Type hash mismatch for blob {0}: stored {1} != requested {2}",
-                blobId.Value,
-                entry.TypeHash,
-                TypeId<T>.Value.Value
-            );
+            HeapChecks.CheckTypeHash(blobId.Value, entry.TypeHash, TypeId<T>.Value.Value);
 
             return entry;
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckNotNull(BlobId blobId)
+        {
+            if (blobId.IsNull)
+                throw new InvalidOperationException("Cannot resolve a null blob id");
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowNotFound(long blob, int typeHash) =>
+            throw new InvalidOperationException(
+                $"InputNativeSharedPtrResolver could not resolve blob {blob} for type hash {typeHash}."
+            );
     }
 }

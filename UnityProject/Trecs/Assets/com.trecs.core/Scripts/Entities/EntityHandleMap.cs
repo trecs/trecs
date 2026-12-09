@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
 using Trecs.Internal;
@@ -157,7 +158,7 @@ namespace Trecs
                 || !entityHandleMapElement.EntityIndex.IsNull
             )
             {
-                throw new TrecsException(
+                throw new InvalidOperationException(
                     "Entity reference already set. This should never happen, please report it."
                 );
             }
@@ -219,7 +220,7 @@ namespace Trecs
                 entityIndex.GroupIndex.Index
             );
             var id = groupList[entityIndex.Index];
-            TrecsAssert.That(id != 0, "RemoveEntityHandle: null handle at index {0}", entityIndex);
+            EntityChecks.CheckHasHandle(id, entityIndex.Index);
             groupList[entityIndex.Index] = 0;
 
             // Invalidate by bumping version and linking the slot into the free list.
@@ -403,7 +404,7 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly EntityHandle GetEntityHandle(EntityIndex entityIndex)
         {
-            TrecsAssert.That(!entityIndex.IsNull);
+            EntityChecks.CheckNotNull(entityIndex);
 
             var groupList = _entityIndexToReferenceMap[entityIndex.GroupIndex.Index];
 
@@ -452,20 +453,24 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public EntityIndex GetEntityIndex(EntityHandle reference)
         {
-            TrecsAssert.That(
-                reference != EntityHandle.Null,
-                "Attempting to get EntityIndex from null EntityHandle"
-            );
-            TrecsAssert.That(
-                reference.index < _entityHandleMap.Length,
-                "Attempting to get EntityIndex from EntityHandle with index out of bounds"
-            );
+            CheckHandle(reference);
             ref var entityHandleMapElement = ref _entityHandleMap.ElementAt(reference.index);
-            TrecsAssert.That(
-                entityHandleMapElement.Version == reference.Version,
-                "Attempting to get EntityIndex from an EntityHandle that has been invalidated"
-            );
             return entityHandleMapElement.EntityIndex;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckHandle(EntityHandle reference)
+        {
+            if (reference == EntityHandle.Null)
+                throw new InvalidOperationException("The entity handle is null");
+            if (reference.index >= _entityHandleMap.Length)
+                throw new InvalidOperationException(
+                    $"Entity handle {reference.Id} is out of range of {_entityHandleMap.Length} handles"
+                );
+            if (_entityHandleMap[reference.index].Version != reference.Version)
+                throw new InvalidOperationException(
+                    $"Entity handle {reference.Id} has version {reference.Version}, its slot {_entityHandleMap[reference.index].Version}: the entity was removed"
+                );
         }
 
         internal void PreallocateIdMaps(GroupIndex groupId, int size)
@@ -606,26 +611,10 @@ namespace Trecs.Internal
             }
         }
 
-        static void Fail(in FixedString32Bytes problem, int index, int group, int found)
-        {
-            FixedString128Bytes message = "Group ";
-            message.Append(group);
-            message.Append((FixedString32Bytes)", index ");
-            message.Append(index);
-            message.Append((FixedString32Bytes)": ");
-            message.Append(problem);
-            message.Append(' ');
-            message.Append(found);
-            ThrowInCSharp(message);
-            UnityEngine.Debug.LogError(message);
+        static void Fail(in FixedString32Bytes problem, int index, int group, int found) =>
             throw new System.InvalidOperationException(
-                "Trecs: the handle map does not match a group. The error before this one says where."
+                $"Trecs: the handle map does not match a group. Group {group}, index {index}: {problem} {found}"
             );
-        }
-
-        [Unity.Burst.BurstDiscard]
-        static void ThrowInCSharp(in FixedString128Bytes message) =>
-            throw new TrecsException(message.ToString());
     }
 }
 #endif

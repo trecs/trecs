@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Collections;
@@ -80,13 +81,17 @@ namespace Trecs.Internal
         internal static int BlockSizeFor(int minCapacity)
         {
             var bytes = NodesOffset + (long)minCapacity * EntryBytes + Padding;
-            TrecsAssert.That(
-                bytes <= int.MaxValue,
-                "TrecsDictionary of {0} entries of {1} bytes exceeds int.MaxValue bytes",
-                minCapacity,
-                EntryBytes
-            );
+            CheckBlockSize(bytes, minCapacity);
             return NativeHeapResolver.GetSlotByteSize((int)bytes, Alignment);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckBlockSize(long bytes, int minCapacity)
+        {
+            if (bytes > int.MaxValue)
+                throw new InvalidOperationException(
+                    $"TrecsDictionary of {minCapacity} entries of {EntryBytes} bytes exceeds int.MaxValue bytes"
+                );
         }
 
         // Doubles the capacity, or takes minCapacity when doubling would pass int.MaxValue bytes.
@@ -198,11 +203,7 @@ namespace Trecs.Internal
         internal static int AppendKey(TrecsDictionaryHeader* header, in TKey key, int hash)
         {
             var index = header->Count;
-            TrecsAssert.That(
-                index < header->EntryCapacity,
-                "TrecsDictionary is full (capacity {0})",
-                header->EntryCapacity
-            );
+            CollectionChecks.CheckNotFull(index, header->EntryCapacity);
             ref var bucket = ref Bucket(header, hash);
             ref var node = ref Nodes(header)[index];
             node.Key = key;
@@ -354,6 +355,7 @@ namespace Trecs
                 TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
                 out var address
             );
+            world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
             TrecsDictionaryLayout<TKey, TValue>.SetCapacity(
                 (TrecsDictionaryHeader*)address.ToPointer(),
                 size
@@ -363,23 +365,25 @@ namespace Trecs
 
         public static TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
             SystemWorld world,
-            int initialCapacity = 0
+            int initialCapacity = 0,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
         )
             where TKey : unmanaged, IEquatable<TKey>
-            where TValue : unmanaged => Alloc<TKey, TValue>(world.ToNative(), initialCapacity);
+            where TValue : unmanaged
+        {
+            var dictionary = Alloc<TKey, TValue>(world.ToNative(), initialCapacity);
+            NativeHeap.RecordCallerInCSharp(world, dictionary.Handle, callerFile, callerLine);
+            return dictionary;
+        }
 
         static int GetBlockSize<TKey, TValue>(int capacity)
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            TrecsAssert.That(capacity >= 0, "initialCapacity must be non-negative");
+            CollectionChecks.CheckCapacity(capacity);
             var alignment = TrecsDictionaryLayout<TKey, TValue>.Alignment;
-            TrecsAssert.That(
-                alignment <= DetachedBlock.MaxAlignment,
-                "TrecsDictionary entry alignment {0} exceeds {1}",
-                alignment,
-                DetachedBlock.MaxAlignment
-            );
+            CollectionChecks.CheckAlignment(alignment, DetachedBlock.MaxAlignment);
             return TrecsDictionaryLayout<TKey, TValue>.BlockSizeFor(capacity);
         }
 
@@ -430,7 +434,7 @@ namespace Trecs
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
-            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            CollectionChecks.CheckCapacity(minCapacity);
             var header = (TrecsDictionaryHeader*)
                 ResolveSlot(in heap.Resolver, out _).Address.ToPointer();
             if (minCapacity > header->EntryCapacity)
@@ -491,9 +495,7 @@ namespace Trecs
         )
         {
             var entry = resolver.ResolveEntryWithSlotPtr(Handle, out slot);
-            TrecsAssert.That(
-                entry.TypeHash == TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
-                "TrecsDictionary type-hash mismatch for handle {0}: stored {1} != expected {2}",
+            HeapChecks.CheckTypeHash(
                 Handle.Value,
                 entry.TypeHash,
                 TypeId<TrecsDictionary<TKey, TValue>>.Value.Value

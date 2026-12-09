@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 
@@ -191,10 +192,7 @@ namespace Trecs
         {
             int id1 = TypeId<T1>.Value.Value;
             int id2 = TypeId<T2>.Value.Value;
-            TrecsAssert.That(
-                id1 != id2,
-                "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
-            );
+            CheckDistinctTags(id1, id2);
             int id = id1 ^ id2;
             if (id == 0)
                 id = 1;
@@ -209,10 +207,7 @@ namespace Trecs
             int id1 = TypeId<T1>.Value.Value;
             int id2 = TypeId<T2>.Value.Value;
             int id3 = TypeId<T3>.Value.Value;
-            TrecsAssert.That(
-                id1 != id2 && id1 != id3 && id2 != id3,
-                "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
-            );
+            CheckDistinctTags(id1, id2, id3);
             int id = id1 ^ id2 ^ id3;
             if (id == 0)
                 id = 1;
@@ -229,14 +224,37 @@ namespace Trecs
             int id2 = TypeId<T2>.Value.Value;
             int id3 = TypeId<T3>.Value.Value;
             int id4 = TypeId<T4>.Value.Value;
-            TrecsAssert.That(
-                id1 != id2 && id1 != id3 && id1 != id4 && id2 != id3 && id2 != id4 && id3 != id4,
-                "BurstableFromTags called with duplicate tag types — XOR would cancel and produce an incorrect TagSet id"
-            );
+            CheckDistinctTags(id1, id2, id3, id4);
             int id = id1 ^ id2 ^ id3 ^ id4;
             if (id == 0)
                 id = 1;
             return new TagSet(id);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckDistinctTags(int id1, int id2)
+        {
+            if (id1 == id2)
+                throw new InvalidOperationException(
+                    $"BurstableFromTags got tag type {id1} twice: XOR of the ids would cancel"
+                );
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckDistinctTags(int id1, int id2, int id3)
+        {
+            CheckDistinctTags(id1, id2);
+            CheckDistinctTags(id1, id3);
+            CheckDistinctTags(id2, id3);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckDistinctTags(int id1, int id2, int id3, int id4)
+        {
+            CheckDistinctTags(id1, id2, id3);
+            CheckDistinctTags(id1, id4);
+            CheckDistinctTags(id2, id4);
+            CheckDistinctTags(id3, id4);
         }
     }
 

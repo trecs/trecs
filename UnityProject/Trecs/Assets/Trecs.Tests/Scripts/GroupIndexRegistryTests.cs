@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Collections.LowLevel.Unsafe;
@@ -64,7 +65,7 @@ namespace Trecs.Tests
         public void GroupIndex_Index_ThrowsOnNull()
         {
             GroupIndex g = default;
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var _ = g.Index;
             });

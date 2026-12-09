@@ -196,7 +196,9 @@ namespace Trecs.Tests
 
             nativeEcs.AddEntity<TestAlpha>().Set(new TestInt()).AssertComplete();
             LogAssert.Expect(LogType.Error, new Regex("not set"));
-            NAssert.Throws<TrecsException>(() => nativeEcs.AddEntity<TestAlpha>().AssertComplete());
+            NAssert.Throws<InvalidOperationException>(() =>
+                nativeEcs.AddEntity<TestAlpha>().AssertComplete()
+            );
         }
 
         [Test]

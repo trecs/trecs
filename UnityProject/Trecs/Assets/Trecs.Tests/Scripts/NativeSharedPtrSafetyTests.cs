@@ -1,3 +1,4 @@
+using System;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -109,7 +110,7 @@ namespace Trecs.Tests
 
             heap.DecrementRef(ptr.Handle);
 
-            NAssert.Throws<TrecsException>(() => heap.Read(in ptr));
+            NAssert.Throws<InvalidOperationException>(() => heap.Read(in ptr));
 
             heap.Dispose();
             cache.Dispose();
@@ -124,7 +125,7 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(4), 99);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new NativeSharedPtr<float>(ptr.Handle);
                 heap.Read(in bad);

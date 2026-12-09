@@ -69,7 +69,7 @@ namespace Trecs.Tests
 
             // Instance registration is exclusive — even the same serializer Type
             // can't be re-registered via the generic overload afterward.
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                 _registry.RegisterSerializer<ListSerializer<int>>()
             );
         }
@@ -79,7 +79,7 @@ namespace Trecs.Tests
         {
             _registry.RegisterSerializer<ListSerializer<int>>();
 
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                 _registry.RegisterSerializer(new ListSerializer<int>())
             );
         }
@@ -91,7 +91,7 @@ namespace Trecs.Tests
 
             // Different serializer Type targeting the same object type — bug,
             // should throw rather than silently overwrite.
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                 _registry.RegisterSerializer<AlternateListIntSerializer>()
             );
         }
@@ -123,7 +123,7 @@ namespace Trecs.Tests
         {
             _registry.RegisterSerializerDelta(new BlitSerializer<int>());
 
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                 _registry.RegisterSerializerDelta<BlitSerializer<int>>()
             );
         }

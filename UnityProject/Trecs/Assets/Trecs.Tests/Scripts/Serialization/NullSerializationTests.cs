@@ -170,18 +170,18 @@ namespace Trecs.Tests
             try
             {
                 // These should throw
-                NUnit.Framework.Assert.Catch<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                     _cacheHelper.WriteStringDelta("Test", null, "base")
                 );
-                NUnit.Framework.Assert.Catch<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                     _cacheHelper.WriteStringDelta("Test", "value", null)
                 );
 
                 string nullString = null;
-                NUnit.Framework.Assert.Catch<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                     _cacheHelper.WriteDelta("Test", nullString, "base")
                 );
-                NUnit.Framework.Assert.Catch<TrecsException>(() =>
+                NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
                     _cacheHelper.WriteDelta("Test", "value", nullString)
                 );
             }

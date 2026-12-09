@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Collections;
@@ -124,10 +126,10 @@ namespace Trecs
         void CheckFixedTimeAllowed()
         {
             ref var time = ref _data->Time;
-            TrecsAssert.That(
-                time.IsExecutingSystems == 0 || !Native.IsFixed || time.PoisonFixedTime == 0,
-                "Cannot read wall time in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. Use FixedFrame as a tick counter instead."
-            );
+            if (!(time.IsExecutingSystems == 0 || !Native.IsFixed || time.PoisonFixedTime == 0))
+                throw new InvalidOperationException(
+                    "Cannot read wall time in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. Use FixedFrame as a tick counter instead."
+                );
         }
 
         internal ref JobSchedulerData Data => ref *_data;
@@ -195,6 +197,90 @@ namespace Trecs
             return new SystemJobTracker(this, job);
         }
 
+        /// <inheritdoc cref="WorldAccessor.CountEntitiesInGroup"/>
+        public int CountEntitiesInGroup(GroupIndex group)
+        {
+            int column = _data->Table.FindFirst(group);
+            return column == ComponentTable.NoColumn ? 0 : _data->Table[column].Count;
+        }
+
+        /// <inheritdoc cref="WorldAccessor.CountAllEntities"/>
+        public int CountAllEntities()
+        {
+            int count = 0;
+            for (int g = 0; g < _data->Facts.Count; g++)
+            {
+                count += CountEntitiesInGroup(GroupIndex.FromIndex(g));
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// The entity gets its handle now. The adds of one accessor keep the order of the calls.
+        /// Submit checks that each component without a default got a value.
+        /// </summary>
+        public NativeEntityInitializer AddEntity(TagSet tags)
+        {
+            ref var native = ref Native;
+            int group = native.GroupOf(tags);
+            CheckCanChangeStructure(GroupIndex.FromIndex(group));
+            return native.AddEntityOnMainThread(group);
+        }
+
+        public NativeEntityInitializer AddEntity<T1>()
+            where T1 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1>());
+
+        public NativeEntityInitializer AddEntity<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2>());
+
+        public NativeEntityInitializer AddEntity<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3>());
+
+        public NativeEntityInitializer AddEntity<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3, T4>());
+
+        // The rule of WorldAccessor.AssertCanMakeStructuralChangesToGroup.
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        void CheckCanChangeStructure(GroupIndex group)
+        {
+            ref var native = ref Native;
+            if (
+                !(
+                    _data->ExecutingAccessorId == 0
+                    || native.AccessorId == _data->ExecutingAccessorId
+                )
+            )
+                throw new InvalidOperationException(
+                    $"Accessor {native.AccessorId} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state."
+                );
+            if (native.CanMutateSimulation && native.CanUseVariableData)
+            {
+                return;
+            }
+
+            if (_data->Facts.IsVariableUpdateOnly(group))
+            {
+                if (native.IsFixed)
+                    throw new InvalidOperationException(
+                        "Cannot modify a [VariableUpdateOnly] template from a Fixed-role accessor. Structural changes (add/remove/move) on it must come from Variable-role, input-system or Unrestricted-role accessors."
+                    );
+                return;
+            }
+
+            if (!native.IsFixed)
+                throw new InvalidOperationException(
+                    "Structural changes on templates that are not [VariableUpdateOnly] require a Fixed-role or Unrestricted-role accessor."
+                );
+        }
+
         /// <inheritdoc cref="WorldAccessor.CountEntitiesWithTags(TagSet)"/>
         public int CountEntitiesWithTags(TagSet tags) => Query().WithTags(tags).Count();
 
@@ -222,10 +308,7 @@ namespace Trecs
             get
             {
                 var world = ToNative();
-                TrecsAssert.That(
-                    world.CanMutateSimulation != world.CanUseVariableData,
-                    "An Unrestricted-role accessor has no phase: use FixedRng or VariableRng"
-                );
+                CheckHasPhase(world);
                 if (world.CanMutateSimulation)
                 {
                     return ref _data->FixedRng;
@@ -233,6 +316,15 @@ namespace Trecs
 
                 return ref _data->VariableRng;
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckHasPhase(in NativeWorldAccessor world)
+        {
+            if (world.CanMutateSimulation == world.CanUseVariableData)
+                throw new InvalidOperationException(
+                    "An Unrestricted-role accessor has no phase: use FixedRng or VariableRng"
+                );
         }
 
         /// <inheritdoc cref="WorldAccessor.FixedRng"/>
@@ -330,7 +422,8 @@ namespace Trecs
         EntitySetStorage SyncSet(SetId id, bool isWrite)
         {
             bool found = _data->Sets.TryGetValue(id, out var set);
-            TrecsAssert.That(found, "The world has no such set: add it with WorldBuilder.AddSet");
+            if (!found)
+                ThrowSetMissing(id.Value);
             ref var tracker = ref _data->Tracker;
             if (tracker.OutstandingCount > 0)
             {
@@ -353,6 +446,12 @@ namespace Trecs
             set.FlushJobWrites();
             return set;
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowSetMissing(int set) =>
+            throw new InvalidOperationException(
+                $"The world has no set {set}: add it with WorldBuilder.AddSet"
+            );
 
         // Group null: the globals. False: the group lacks the component.
         internal bool TrackComponent<T>(in PendingJob job, GroupIndex group, bool isWrite)
@@ -401,10 +500,7 @@ namespace Trecs
             where T : unmanaged, IEntityCallback
         {
             int type = JobType<T>.Index;
-            TrecsAssert.That(
-                type > 0,
-                "Unity registers entity callback types at load, but not a generic one that no code names"
-            );
+            CheckCallbackTypeRegistered(type);
             int found = _data->GetQuery(Index, query.Terms);
             int plan = _data->GetPlan(
                 new JobPlanKey
@@ -442,6 +538,15 @@ namespace Trecs
             }
 
             return subscription;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckCallbackTypeRegistered(int type)
+        {
+            if (type <= 0)
+                throw new InvalidOperationException(
+                    "Unity registers entity callback types at load, but not a generic one that no code names"
+                );
         }
 
         internal void RemoveCallback(in EntityCallbackSubscription subscription) =>
@@ -532,9 +637,14 @@ namespace Trecs
             where T : unmanaged, IEntityComponent
         {
             bool found = _world.TrackComponent<T>(_job, group, isWrite);
-            TrecsAssert.That(found, "The group lacks the component");
+            if (!found)
+                ThrowGroupLacksComponent(group.Index);
             return this;
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowGroupLacksComponent(int group) =>
+            throw new InvalidOperationException($"Group {group} lacks the component");
     }
 
     /// <summary>
@@ -563,7 +673,7 @@ namespace Trecs
             {
                 ref var data = ref _world.Data;
                 int column = FindColumn(isWrite: false);
-                data.Tracker.CompleteForRead(column);
+                data.CompleteForAccess(_world.Index, column, isWrite: false);
                 return ref GetValue(column);
             }
         }
@@ -574,7 +684,7 @@ namespace Trecs
             {
                 ref var data = ref _world.Data;
                 int column = FindColumn(isWrite: true);
-                data.Tracker.CompleteForWrite(column);
+                data.CompleteForAccess(_world.Index, column, isWrite: true);
                 return ref GetValue(column);
             }
         }
@@ -587,21 +697,33 @@ namespace Trecs
                 TypeId<T>.Value,
                 isWrite
             );
-            TrecsAssert.That(
-                column != ComponentTable.NoColumn,
-                "The entity lacks the component, or this system may not use it"
-            );
+            CheckEntityColumn(column);
             return column;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckEntityColumn(int column)
+        {
+            if (column == ComponentTable.NoColumn)
+                throw new InvalidOperationException(
+                    "The entity lacks the component, or this system may not use it"
+                );
         }
 
         ref T GetValue(int column)
         {
             ref var values = ref _world.Data.Table[column];
-            TrecsAssert.That(
-                (uint)_index < (uint)values.ReadableCount,
-                "The entity index is past the end of its group"
-            );
+            CheckEntityIndex(_index, values.ReadableCount);
             return ref values.Values.Reinterpret<T>()[_index];
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckEntityIndex(int index, int count)
+        {
+            if ((uint)index >= (uint)count)
+                throw new InvalidOperationException(
+                    $"Entity index {index} is past the end of its group, which has {count} entities"
+                );
         }
     }
 
@@ -629,7 +751,7 @@ namespace Trecs
             {
                 int column = FindColumn(isWrite: false);
                 ref var data = ref _world.Data;
-                data.Tracker.CompleteForRead(column);
+                data.CompleteForAccess(_world.Index, column, isWrite: false);
                 ref var values = ref data.Table[column];
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 return new NativeComponentBufferRead<T>(
@@ -648,7 +770,7 @@ namespace Trecs
             {
                 int column = FindColumn(isWrite: true);
                 ref var data = ref _world.Data;
-                data.Tracker.CompleteForWrite(column);
+                data.CompleteForAccess(_world.Index, column, isWrite: true);
                 ref var values = ref data.Table[column];
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 return new NativeComponentBufferWrite<T>(
@@ -669,11 +791,17 @@ namespace Trecs
                 TypeId<T>.Value,
                 isWrite
             );
-            TrecsAssert.That(
-                column != ComponentTable.NoColumn,
-                "The group lacks the component, or this system may not use it"
-            );
+            CheckGroupColumn(column);
             return column;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckGroupColumn(int column)
+        {
+            if (column == ComponentTable.NoColumn)
+                throw new InvalidOperationException(
+                    "The group lacks the component, or this system may not use it"
+                );
         }
     }
 }

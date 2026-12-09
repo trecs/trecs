@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 
@@ -77,12 +78,18 @@ namespace Trecs
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsAssert.That(
-                    _raw != 0,
-                    "Cannot get Index of a null GroupIndex. Check IsNull first."
-                );
+                CheckNotNull();
                 return _raw - 1;
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckNotNull()
+        {
+            if (_raw == 0)
+                throw new InvalidOperationException(
+                    "Cannot get Index of a null GroupIndex. Check IsNull first."
+                );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

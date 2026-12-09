@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections;
@@ -65,7 +66,7 @@ namespace Trecs
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!found)
             {
-                throw new TrecsException(
+                throw new InvalidOperationException(
                     "Component type not found in template layout for AddEntity"
                 );
             }
@@ -90,7 +91,7 @@ namespace Trecs
                     var message = (FixedString64Bytes)"AddEntity: component not set, type id ";
                     message.Append(typeId);
                     UnityEngine.Debug.LogError(message);
-                    throw new TrecsException(
+                    throw new InvalidOperationException(
                         "AddEntity: a component without a default was not set"
                     );
                 }

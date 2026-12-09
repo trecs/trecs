@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
@@ -120,11 +121,10 @@ namespace Trecs
         void AssertValidGroup(GroupIndex group)
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            TrecsAssert.That(
-                !group.IsNull && _entriesPerGroup[group.Index].IsValid,
-                "GroupIndex {0} does not belong to this set's template",
-                group
-            );
+            if (group.IsNull || !_entriesPerGroup[group.Index].IsValid)
+                throw new InvalidOperationException(
+                    $"GroupIndex {group} does not belong to this set's template"
+                );
 #endif
         }
     }

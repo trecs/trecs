@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Trecs.Internal;
 using NAssert = NUnit.Framework.Assert;
@@ -44,7 +45,7 @@ namespace Trecs.Tests
             var firstId = new TypeId(0x72000010);
             var secondId = new TypeId(0x72000011);
             TypeIdReverseLookup.Register(typeof(RemapMarker), firstId);
-            var ex = NAssert.Throws<TrecsException>(() =>
+            var ex = NAssert.Throws<InvalidOperationException>(() =>
                 TypeIdReverseLookup.Register(typeof(RemapMarker), secondId)
             );
             StringAssert.Contains("TypeId remapping", ex.Message);
@@ -57,7 +58,7 @@ namespace Trecs.Tests
             // actionable [TypeId] diagnostic, not the internal-desync message.
             var id = new TypeId(0x72000020);
             TypeIdReverseLookup.Register(typeof(CollisionMarkerA), id);
-            var ex = NAssert.Throws<TrecsException>(() =>
+            var ex = NAssert.Throws<InvalidOperationException>(() =>
                 TypeIdReverseLookup.Register(typeof(CollisionMarkerB), id)
             );
             StringAssert.Contains("TypeId collision", ex.Message);

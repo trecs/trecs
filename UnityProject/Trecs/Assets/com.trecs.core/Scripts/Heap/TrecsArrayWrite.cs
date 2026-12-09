@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Burst;
@@ -86,7 +88,7 @@ namespace Trecs
         }
 #endif
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckSlotAlive()
         {
             // See TrecsArrayRead<T>.CheckSlotAlive for the null-slot rationale.
@@ -94,15 +96,10 @@ namespace Trecs
             {
                 return;
             }
-            TrecsAssert.That(
-                _slot->Generation == _capturedGeneration && _slot->InUse == 1,
-                "TrecsArrayWrite is stale: the underlying TrecsArray allocation has been "
-                    + "freed since this wrapper was opened (captured slot gen {0}, current {1}, "
-                    + "InUse {2}).",
-                _capturedGeneration,
-                _slot->Generation,
-                _slot->InUse
-            );
+            if (_slot->Generation != _capturedGeneration || _slot->InUse != 1)
+                throw new InvalidOperationException(
+                    $"TrecsArrayWrite is stale: the underlying TrecsArray allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                );
         }
 
         public int Length
@@ -131,12 +128,7 @@ namespace Trecs
                     AtomicSafetyHandle.CheckWriteAndThrow(m_Safety);
                 }
 #endif
-                TrecsAssert.That(
-                    (uint)index < (uint)_length,
-                    "TrecsArrayWrite index {0} out of range (Length={1})",
-                    index,
-                    _length
-                );
+                CollectionChecks.CheckIndexInRange(index, _length);
                 return ref _data[index];
             }
         }

@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using Trecs.Collections;
 using Trecs.Internal;
 using UnityEngine;
@@ -69,10 +71,17 @@ namespace Trecs.Internal
 
         public void Add(QueryTermKind kind, int id)
         {
-            TrecsAssert.That(_count < Capacity, "A query has at most {0} terms", Capacity);
+            CheckNotFull();
             _kinds[_count] = (byte)kind;
             _ids[_count] = id;
             _count++;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckNotFull()
+        {
+            if (_count >= Capacity)
+                throw new InvalidOperationException($"A query has at most {Capacity} terms");
         }
 
         public readonly QueryBuilder ToBuilder(WorldAccessor world)
@@ -258,8 +267,15 @@ namespace Trecs
 
         internal readonly RangeInt GroupRange()
         {
-            TrecsAssert.That(!Terms.IsEmpty, "A query to iterate needs a criterion");
+            CheckHasCriterion();
             return World.Data.Queries[World.Data.GetQuery(World.Index, Terms)];
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckHasCriterion()
+        {
+            if (Terms.IsEmpty)
+                throw new InvalidOperationException("A query to iterate needs a criterion");
         }
 
         public readonly int Count()
@@ -277,9 +293,14 @@ namespace Trecs
         public readonly EntityIndex SingleIndex()
         {
             bool found = TrySingleIndex(out var entity);
-            TrecsAssert.That(found, "Query matched no entity, or more than one");
+            if (!found)
+                ThrowNoSingleMatch();
             return entity;
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowNoSingleMatch() =>
+            throw new InvalidOperationException("Query matched no entity, or more than one");
 
         /// <inheritdoc cref="QueryBuilder.TrySingleIndex"/>
         public readonly bool TrySingleIndex(out EntityIndex entity)
@@ -448,10 +469,10 @@ namespace Trecs
         [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
         readonly void CheckNotMutated()
         {
-            TrecsAssert.That(
-                _count == 0 || _slices.Entry.Count == _count,
-                "Set entry mutated during iteration. Add / Remove / Clear on the same set + same group is not allowed while iterating that group. Use the deferred Set<T>().Defer path instead, or stage the mutations in a separate buffer and apply them after the iteration completes."
-            );
+            if (!(_count == 0 || _slices.Entry.Count == _count))
+                throw new InvalidOperationException(
+                    "Set entry mutated during iteration. Add / Remove / Clear on the same set + same group is not allowed while iterating that group. Use the deferred Set<T>().Defer path instead, or stage the mutations in a separate buffer and apply them after the iteration completes."
+                );
         }
     }
 

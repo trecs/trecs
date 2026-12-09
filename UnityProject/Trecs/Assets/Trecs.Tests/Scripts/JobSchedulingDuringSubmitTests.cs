@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Trecs.Internal;
 using NAssert = NUnit.Framework.Assert;
@@ -25,7 +26,7 @@ namespace Trecs.Tests
 
             a.AddEntity(TestTags.Alpha).AssertComplete();
 
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
         }
 
@@ -51,7 +52,7 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             (new EntityIndex(0, group)).Remove(a);
 
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
         }
 
@@ -80,7 +81,7 @@ namespace Trecs.Tests
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
             (new EntityIndex(0, groupA)).SetTag<TestPartitionB>(a);
 
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
         }
 
@@ -102,7 +103,7 @@ namespace Trecs.Tests
 
             a.AddEntity(TestTags.Alpha).AssertComplete();
 
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
         }
 
@@ -124,7 +125,7 @@ namespace Trecs.Tests
 
             a.AddEntity(TestTags.Alpha).AssertComplete();
 
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
             sub.Dispose();
         }
 

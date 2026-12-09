@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
 using Unity.Collections;
@@ -83,14 +85,14 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void AddUnchecked(EntityIndex entityIndex)
         {
-            TrecsAssert.That(!entityIndex.GroupIndex.IsNull);
+            EntityChecks.CheckNotNull(entityIndex);
             _entriesPerGroup[entityIndex.GroupIndex.Index].Add(entityIndex.Index);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void RemoveUnchecked(EntityIndex entityIndex)
         {
-            TrecsAssert.That(!entityIndex.GroupIndex.IsNull);
+            EntityChecks.CheckNotNull(entityIndex);
             var entry = _entriesPerGroup[entityIndex.GroupIndex.Index];
             if (entry.IsValid)
             {
@@ -151,13 +153,7 @@ namespace Trecs.Internal
         /// </summary>
         internal void FlushJobWrites()
         {
-            TrecsAssert.That(
-                *_jobClearRequested == 0,
-                "FlushJobWrites called with a pending clear flag — a code path filled "
-                    + "the job bags without going through a SetFlushJob, leaving the flag "
-                    + "set. The clear must be handled (drain bags + clear entries) by the "
-                    + "same path that set the flag."
-            );
+            CheckNoPendingClear();
             for (int i = 0; i < _jobRemoveQueue.ThreadSlotCount; i++)
             {
                 ref var bag = ref _jobRemoveQueue.GetBag(i);
@@ -177,6 +173,15 @@ namespace Trecs.Internal
                     _entriesPerGroup[entityIndex.GroupIndex.Index].Add(entityIndex.Index);
                 }
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckNoPendingClear()
+        {
+            if (*_jobClearRequested != 0)
+                throw new InvalidOperationException(
+                    "FlushJobWrites called with a pending clear flag: a code path filled the job bags without a SetFlushJob"
+                );
         }
 
         // ── Bulk operations ────────────────────────────────────────────

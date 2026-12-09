@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using NUnit.Framework;
 using Trecs.Internal;
@@ -93,7 +94,7 @@ namespace Trecs.Tests
             const long reservedBit = 1L << 2;
 
             _buffer.ClearMemoryStream();
-            var ex = Assert.Throws<TrecsException>(() =>
+            var ex = Assert.Throws<InvalidOperationException>(() =>
                 _buffer.WriteAll<int>(
                     0,
                     TestConstants.Version,

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Trecs.Collections;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -2068,7 +2069,7 @@ namespace Trecs.Internal
         // runs immediately after, applying deterministic sort-key ordering and
         // claiming handles for fire-and-forget adds.
         //
-        // Slot layout per cell: [FastAddSlotHeader (48 bytes)][componentBytes per template].
+        // Slot layout per cell: [FastAddSlotHeader (64 bytes)][componentBytes per template].
         //
         // Passes:
         //   Pass 1a (managed, sequential): pre-sweep to total per-group slot counts.
@@ -2237,13 +2238,18 @@ namespace Trecs.Internal
                     for (int i = 0; i < _cachedFastAddSlots.Length; i++)
                     {
                         var work = _cachedFastAddSlots[i];
-                        int accessorId = ((FastAddSlotHeader*)work.SlotPtr)->AccessorId;
+                        var header = (FastAddSlotHeader*)work.SlotPtr;
+                        CheckRequiredComponentsSet(header, work.GroupIdx, layouts);
+                        int accessorId = header->AccessorId;
                         if (accessorId == lastAccessorId && work.GroupIdx == lastGroup)
                             continue;
                         lastAccessorId = accessorId;
                         lastGroup = work.GroupIdx;
                         var group = GroupIndex.FromIndex(work.GroupIdx);
                         CheckNativeOpsCanAdd(accessorId, group);
+#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
+                        _groupsWithEntitiesEverAdded.Add(group);
+#endif
                         if (hasRecorder)
                         {
                             var accessor = _accessorRegistry.GetAccessorById(accessorId);
@@ -2282,6 +2288,46 @@ namespace Trecs.Internal
         // main-thread paths. The currently-executing-accessor guard inside
         // that helper is a no-op during submission (the system has already
         // finished executing by the time we drain the queues).
+        // As EntityInitializationTracker.ValidateAllPending does for the adds of the class.
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        unsafe void CheckRequiredComponentsSet(
+            FastAddSlotHeader* header,
+            int groupIndex,
+            WorldComponentLayouts layouts
+        )
+        {
+#if !TRECS_IS_PROFILING
+            var layout = layouts.Headers[groupIndex];
+            StringBuilder missing = null;
+            for (int ci = 0; ci < layout.ComponentCount; ci++)
+            {
+                if (layout.RequiredMask.IsSet(ci) && !header->SetMask.IsSet(ci))
+                {
+                    var typeId = new TypeId(
+                        layouts.Entries[layout.FirstComponentIndex + ci].TypeIdValue
+                    );
+                    missing ??= new StringBuilder();
+                    missing.AppendLine(
+                        TypeIdReverseLookup.TryGetTypeFromId(typeId, out var type)
+                            ? type.FullName
+                            : $"TypeId {typeId.Value}"
+                    );
+                }
+            }
+
+            if (missing != null)
+            {
+                var accessor = _accessorRegistry.GetAccessorById(header->AccessorId);
+                throw new TrecsException(
+                    $"Entity added by {accessor.DebugName} "
+                        + $"(group {GroupIndex.FromIndex(groupIndex)}) "
+                        + "is missing initial values for the following components:\n"
+                        + missing
+                );
+            }
+#endif
+        }
+
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckNativeOpsCanAdd(int accessorId, GroupIndex group)
         {

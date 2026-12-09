@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using Trecs.Internal;
 
 namespace Trecs.Collections
@@ -35,7 +37,7 @@ namespace Trecs.Collections
 
         Rng(uint s0, uint s1, uint s2, uint s3)
         {
-            TrecsAssert.That((s0 | s1 | s2 | s3) != 0, "Rng state must not be all-zero");
+            CheckSeed(s0, s1, s2, s3);
             _s0 = s0;
             _s1 = s1;
             _s2 = s2;
@@ -54,11 +56,18 @@ namespace Trecs.Collections
 
         public void SetState(uint s0, uint s1, uint s2, uint s3)
         {
-            TrecsAssert.That((s0 | s1 | s2 | s3) != 0, "Rng state must not be all-zero");
+            CheckSeed(s0, s1, s2, s3);
             _s0 = s0;
             _s1 = s1;
             _s2 = s2;
             _s3 = s3;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckSeed(uint s0, uint s1, uint s2, uint s3)
+        {
+            if ((s0 | s1 | s2 | s3) == 0)
+                throw new InvalidOperationException("Rng state must not be all-zero");
         }
 
         public Rng Fork()
@@ -81,10 +90,7 @@ namespace Trecs.Collections
 
         uint NextState()
         {
-            TrecsAssert.That(
-                (_s0 | _s1 | _s2 | _s3) != 0,
-                "Rng state is all-zero: a default Rng, not seeded"
-            );
+            CheckSeeded();
             uint result = RotateLeft(_s1 * 5, 7) * 9;
             uint t = _s1 << 9;
 
@@ -99,6 +105,15 @@ namespace Trecs.Collections
             return result;
         }
 
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckSeeded()
+        {
+            if ((_s0 | _s1 | _s2 | _s3) == 0)
+                throw new InvalidOperationException(
+                    "Rng state is all-zero: a default Rng, not seeded"
+                );
+        }
+
         /// <summary>
         /// Random number between 0 and 1
         /// </summary>
@@ -109,8 +124,17 @@ namespace Trecs.Collections
 
         public float NextFloat(float minValue, float maxValue)
         {
-            TrecsAssert.That(maxValue >= minValue);
+            CheckMinMax(minValue, maxValue);
             return minValue + (maxValue - minValue) * Next();
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckMinMax(float minValue, float maxValue)
+        {
+            if (!(maxValue >= minValue))
+                throw new InvalidOperationException(
+                    $"maxValue {maxValue} must not be less than minValue {minValue}"
+                );
         }
 
         public long NextLong()
@@ -134,7 +158,7 @@ namespace Trecs.Collections
 
         public uint NextUint(uint exclusiveMax)
         {
-            TrecsAssert.That(exclusiveMax > 0);
+            CheckExclusiveMax(exclusiveMax);
 
             // Debiased modulo reduction
             uint threshold = ((uint)-exclusiveMax) % exclusiveMax;
@@ -150,6 +174,13 @@ namespace Trecs.Collections
             }
         }
 
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckExclusiveMax(uint exclusiveMax)
+        {
+            if (exclusiveMax == 0)
+                throw new InvalidOperationException("exclusiveMax must be positive");
+        }
+
         public bool NextBool()
         {
             return (NextUint() & 1) == 0;
@@ -157,12 +188,21 @@ namespace Trecs.Collections
 
         public int NextInt(int minValue, int maxValueExclusive)
         {
-            TrecsAssert.That(maxValueExclusive > minValue);
+            CheckMinBelowMax(minValue, maxValueExclusive);
 
             long range = (long)maxValueExclusive - (long)minValue;
             uint boundedRange = range <= uint.MaxValue ? (uint)range : uint.MaxValue - 1;
 
             return (int)(minValue + NextUint(boundedRange));
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckMinBelowMax(int minValue, int maxValueExclusive)
+        {
+            if (maxValueExclusive <= minValue)
+                throw new InvalidOperationException(
+                    $"maxValueExclusive {maxValueExclusive} must be greater than minValue {minValue}"
+                );
         }
 
         public int NextInt()

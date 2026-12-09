@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Burst;
@@ -60,18 +62,13 @@ namespace Trecs
         }
 #endif
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckSlotAlive()
         {
-            TrecsAssert.That(
-                _slot->Generation == _capturedGeneration && _slot->InUse == 1,
-                "NativeUniqueWrite is stale: the underlying NativeUniquePtr allocation has "
-                    + "been freed since this wrapper was opened (captured slot gen {0}, "
-                    + "current {1}, InUse {2}).",
-                _capturedGeneration,
-                _slot->Generation,
-                _slot->InUse
-            );
+            if (_slot->Generation != _capturedGeneration || _slot->InUse != 1)
+                throw new InvalidOperationException(
+                    $"NativeUniqueWrite is stale: the underlying NativeUniquePtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                );
         }
 
         public ref T Value

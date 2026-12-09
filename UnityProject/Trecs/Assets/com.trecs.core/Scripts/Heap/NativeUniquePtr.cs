@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Collections;
@@ -18,7 +19,7 @@ namespace Trecs
     /// </summary>
     public static class NativeUniquePtr
     {
-        public static NativeUniquePtr<T> Alloc<T>(
+        public static unsafe NativeUniquePtr<T> Alloc<T>(
             SystemWorld world,
             in T value,
             [CallerFilePath] string callerFile = null,
@@ -26,13 +27,19 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            world.Accessor.AssertCanMutateHeap();
-            return Alloc<T>(
-                world.Accessor.NativeUniqueChunkStore,
-                in value,
-                callerFile,
-                callerLine
+            var native = world.ToNative();
+            var resolver = native.ChunkStoreResolver;
+            ref var heap = ref resolver.MutableHeap;
+            var handle = heap.Alloc(
+                UnsafeUtility.SizeOf<T>(),
+                UnsafeUtility.AlignOf<T>(),
+                TypeId<NativeUniquePtr<T>>.Value.Value,
+                out var address
             );
+            heap.RecordSite(handle, native.AccessorId);
+            UnsafeUtility.WriteArrayElement(address.ToPointer(), 0, value);
+            NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
+            return new NativeUniquePtr<T>(handle);
         }
 
         public static NativeUniquePtr<T> Alloc<T>(
@@ -40,11 +47,7 @@ namespace Trecs
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
-            where T : unmanaged
-        {
-            world.Accessor.AssertCanMutateHeap();
-            return Alloc<T>(world.Accessor.NativeUniqueChunkStore, default, callerFile, callerLine);
-        }
+            where T : unmanaged => Alloc<T>(world, default, callerFile, callerLine);
 
         internal static unsafe NativeUniquePtr<T> Alloc<T>(
             NativeHeap chunkStore,
@@ -95,7 +98,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
-            TrecsAssert.That(alloc.Ptr != IntPtr.Zero, "AllocTakingOwnership: null pointer");
+            CheckPointer(alloc.Ptr);
             var handle = chunkStore.AllocExternal(
                 alloc.Ptr,
                 alloc.AllocSize,
@@ -105,6 +108,13 @@ namespace Trecs
                 callerLine
             );
             return new NativeUniquePtr<T>(handle);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckPointer(IntPtr ptr)
+        {
+            if (ptr == IntPtr.Zero)
+                throw new InvalidOperationException("AllocTakingOwnership: null pointer");
         }
     }
 
@@ -145,19 +155,28 @@ namespace Trecs
 
         public readonly void Dispose(SystemWorld world)
         {
-            world.Accessor.AssertCanMutateHeap();
-            Dispose(world.Accessor.NativeUniqueChunkStore);
+            CheckNotNull();
+            var resolver = world.ToNative().ChunkStoreResolver;
+            AssertPersistentTypeHash(resolver.ResolveEntry(Handle).TypeHash);
+            resolver.MutableHeap.Free(Handle);
         }
 
         internal readonly void Dispose(NativeHeap chunkStore)
         {
-            TrecsAssert.That(Handle.Value != 0);
+            CheckNotNull();
             // Validate TypeId before freeing — catches accidental cross-heap dispose
             // (e.g. passing a TrecsList handle to NativeUniquePtr.Dispose, or a wrong-T
             // handle).
             var entry = chunkStore.ResolveEntry(Handle);
             AssertPersistentTypeHash(entry.TypeHash);
             chunkStore.Free(Handle);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckNotNull()
+        {
+            if (Handle.Value == 0)
+                throw new InvalidOperationException("The NativeUniquePtr is null");
         }
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
@@ -229,10 +248,7 @@ namespace Trecs
 
         readonly void AssertPersistentTypeHash(int storedHash)
         {
-            TrecsAssert.That(
-                storedHash == TypeId<NativeUniquePtr<T>>.Value.Value,
-                "NativeUniquePtr type-hash mismatch for handle {0}: stored {1} "
-                    + "!= expected NativeUniquePtr<T>={2}",
+            HeapChecks.CheckTypeHash(
                 Handle.Value,
                 storedHash,
                 TypeId<NativeUniquePtr<T>>.Value.Value

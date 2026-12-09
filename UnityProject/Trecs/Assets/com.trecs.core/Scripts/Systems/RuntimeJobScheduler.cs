@@ -90,6 +90,9 @@ namespace Trecs.Internal
         {
             _worlds.Add(world);
             _data->Worlds.Add(world.ToNative());
+            FixedString64Bytes name = default;
+            name.CopyFromTruncated(world.DebugName ?? "");
+            _data->WorldNames.Add(name);
             return _worlds.Count - 1;
         }
 

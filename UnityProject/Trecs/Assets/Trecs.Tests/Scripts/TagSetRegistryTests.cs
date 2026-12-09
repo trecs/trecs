@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using NAssert = NUnit.Framework.Assert;
 
@@ -69,7 +70,7 @@ namespace Trecs.Tests
             TagSet.FromTags(TagA, TagB);
 
             // Second registration with different tags must throw.
-            var ex = NAssert.Throws<TrecsException>(() => TagSet.FromTags(TagC, TagD));
+            var ex = NAssert.Throws<InvalidOperationException>(() => TagSet.FromTags(TagC, TagD));
             StringAssert.Contains("the XOR of their members collides", ex.Message);
         }
 
@@ -82,7 +83,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(CrossArityA.Value ^ CrossArityB.Value, CrossArityX.Value);
 
             TagSet.FromTags(CrossArityA, CrossArityB);
-            var ex = NAssert.Throws<TrecsException>(() => TagSet.FromTags(CrossArityX));
+            var ex = NAssert.Throws<InvalidOperationException>(() => TagSet.FromTags(CrossArityX));
             StringAssert.Contains("the XOR of their members collides", ex.Message);
         }
 

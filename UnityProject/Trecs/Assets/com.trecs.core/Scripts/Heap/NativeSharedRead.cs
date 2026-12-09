@@ -1,4 +1,6 @@
+using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Burst;
@@ -70,20 +72,13 @@ namespace Trecs
         }
 #endif
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckSlotAlive()
         {
-            if (_slot == null)
-                return;
-            TrecsAssert.That(
-                _slot->Generation == _capturedGeneration && _slot->InUse == 1,
-                "NativeSharedRead is stale: the underlying NativeSharedPtr allocation has "
-                    + "been freed since this wrapper was opened (captured slot gen {0}, "
-                    + "current {1}, InUse {2}).",
-                _capturedGeneration,
-                _slot->Generation,
-                _slot->InUse
-            );
+            if (_slot != null && (_slot->Generation != _capturedGeneration || _slot->InUse != 1))
+                throw new InvalidOperationException(
+                    $"NativeSharedRead is stale: the underlying NativeSharedPtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                );
         }
 
         public ref readonly T Value

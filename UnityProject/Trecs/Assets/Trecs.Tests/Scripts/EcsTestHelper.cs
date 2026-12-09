@@ -52,27 +52,10 @@ namespace Trecs.Tests
 
     public static class EcsTestHelper
     {
-        /// <summary>
-        /// A failure that the scheduler finds. In Burst it logs the details, then throws with a fixed
-        /// message. In C# it throws a TrecsException with the details.
-        /// </summary>
         public static void AssertSchedulerFails(NUnit.Framework.TestDelegate code, string detail)
         {
-            if (Unity.Burst.BurstCompiler.IsEnabled)
-            {
-                UnityEngine.TestTools.LogAssert.Expect(
-                    UnityEngine.LogType.Error,
-                    new System.Text.RegularExpressions.Regex(
-                        System.Text.RegularExpressions.Regex.Escape(detail)
-                    )
-                );
-                NUnit.Framework.Assert.Throws<InvalidOperationException>(code);
-            }
-            else
-            {
-                var e = NUnit.Framework.Assert.Throws<TrecsException>(code);
-                NUnit.Framework.StringAssert.Contains(detail, e.Message);
-            }
+            var exception = NUnit.Framework.Assert.Throws<InvalidOperationException>(code);
+            NUnit.Framework.StringAssert.Contains(detail, exception.Message);
         }
 
         public static BlobStoreInMemory CreateBlobStore()

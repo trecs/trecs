@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections;
@@ -106,18 +107,22 @@ namespace Trecs
             int chunkSize = DefaultChunkSize
         )
         {
-            TrecsAssert.That(
-                chunkSize >= 64 && chunkSize <= MaxChunkSize,
-                "BlobBuilder chunkSize {0} outside the supported range [64, {1}]",
-                chunkSize,
-                MaxChunkSize
-            );
+            CheckChunkSize(chunkSize);
             _allocator = allocator;
             _chunks = new NativeList<BlobChunk>(8, _allocator);
             _patches = new NativeList<OffsetPtrPatch>(8, _allocator);
             _chunkSize = AlignUp(chunkSize, ChunkAlignment);
             _currentChunkIndex = -1;
             _isBuilt = false;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckChunkSize(int chunkSize)
+        {
+            if (chunkSize < 64 || chunkSize > MaxChunkSize)
+                throw new InvalidOperationException(
+                    $"BlobBuilder chunkSize {chunkSize} outside the supported range [64, {MaxChunkSize}]"
+                );
         }
 
         public bool IsCreated => _chunks.IsCreated;
@@ -128,14 +133,26 @@ namespace Trecs
         // them surface as confusing NativeList errors.
         void AssertOpen()
         {
-            TrecsAssert.That(
-                _chunks.IsCreated,
-                "BlobBuilder was used uninitialized or after Dispose; construct via `new BlobBuilder(allocator)`."
-            );
-            TrecsAssert.That(
-                !_isBuilt,
-                "BlobBuilder has already been built. Create a new builder for each blob."
-            );
+            CheckCreated();
+            CheckNotBuilt();
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckCreated()
+        {
+            if (!_chunks.IsCreated)
+                throw new InvalidOperationException(
+                    "BlobBuilder was used uninitialized or after Dispose; construct via `new BlobBuilder(allocator)`."
+                );
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckNotBuilt()
+        {
+            if (_isBuilt)
+                throw new InvalidOperationException(
+                    "BlobBuilder has already been built. Create a new builder for each blob."
+                );
         }
 
         /// <summary>
@@ -154,12 +171,18 @@ namespace Trecs
             // root itself takes that branch and leaves _currentChunkIndex
             // alone — without this, a second ConstructRoot call would
             // silently land a second oversized root.
-            TrecsAssert.That(
-                _chunks.Length == 0,
-                "BlobBuilder.ConstructRoot can only be called once, before any other Allocate."
-            );
+            CheckRootFirst();
             var dataRef = AllocateInternal(UnsafeUtility.SizeOf<T>(), UnsafeUtility.AlignOf<T>());
             return ref UnsafeUtility.AsRef<T>(ToPointer(dataRef));
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckRootFirst()
+        {
+            if (_chunks.Length != 0)
+                throw new InvalidOperationException(
+                    "BlobBuilder.ConstructRoot can only be called once, before any other Allocate."
+                );
         }
 
         public BlobBuilderArray<T> Allocate<T>(in BlobArray<T> field, int length)
@@ -190,30 +213,16 @@ namespace Trecs
             where T : unmanaged
         {
             AssertOpen();
-            TrecsAssert.That(length >= 0, "BlobArray length cannot be negative, got {0}", length);
-            TrecsAssert.That(
-                math.ispow2(alignment),
-                "BlobArray alignment {0} is not a power of two",
-                alignment
-            );
-            TrecsAssert.That(
-                alignment <= MaxElementAlignment,
-                "BlobArray alignment {0} larger than {1} is not supported",
-                alignment,
-                MaxElementAlignment
-            );
+            CollectionChecks.CheckLength(length);
+            CollectionChecks.CheckAlignment(alignment, MaxElementAlignment);
+
             // Guard against int overflow on the size computation. A
             // multi-billion-byte BlobArray<T> is not a real use case, but a
             // negative `length` value past the assert above would slip
             // through and produce a negative `size` that confuses
             // EnsureRoom/AllocateInternal.
             var elementSize = UnsafeUtility.SizeOf<T>();
-            TrecsAssert.That(
-                (long)elementSize * length <= int.MaxValue,
-                "BlobArray<T> total size overflows int: {0} elements * {1} bytes",
-                length,
-                elementSize
-            );
+            CheckArraySize(length, elementSize);
 
             // Length-0 arrays carry the default (m_OffsetPtr=0, m_Length=0).
             // The indexer is unreachable when m_Length is 0, so no allocation
@@ -249,6 +258,15 @@ namespace Trecs
             return new BlobBuilderArray<T>(ToPointer(dataRef), length);
         }
 
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckArraySize(int length, int elementSize)
+        {
+            if ((long)elementSize * length > int.MaxValue)
+                throw new InvalidOperationException(
+                    $"BlobArray of {length} elements of {elementSize} bytes exceeds int.MaxValue bytes"
+                );
+        }
+
         /// <summary>
         /// Reserves space for a single <typeparamref name="T"/> in the blob,
         /// records a patch so <paramref name="field"/>'s <c>m_OffsetPtr</c>
@@ -276,17 +294,7 @@ namespace Trecs
             where T : unmanaged
         {
             AssertOpen();
-            TrecsAssert.That(
-                math.ispow2(alignment),
-                "BlobRef alignment {0} is not a power of two",
-                alignment
-            );
-            TrecsAssert.That(
-                alignment <= MaxElementAlignment,
-                "BlobRef alignment {0} larger than {1} is not supported",
-                alignment,
-                MaxElementAlignment
-            );
+            CollectionChecks.CheckAlignment(alignment, MaxElementAlignment);
 
             // Snapshot &m_OffsetPtr inside the enclosing chunk; same idiom as
             // the array overload, just with no length to record. The patch's
@@ -364,10 +372,7 @@ namespace Trecs
             // each standalone chunk holds one allocation aligned to
             // ChunkAlignment, so they concatenate cleanly without any
             // trailing-pad step.
-            TrecsAssert.That(
-                _chunks.Length > 0,
-                "BlobBuilder has no allocations; did you forget to call ConstructRoot?"
-            );
+            CheckHasRoot();
 
             // Pad the last *regular* chunk up to 16-byte alignment so chunks
             // concatenate cleanly in the final buffer (every chunk's tail
@@ -463,6 +468,15 @@ namespace Trecs
                 sortedChunks.Dispose();
                 sortedPatches.Dispose();
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckHasRoot()
+        {
+            if (_chunks.Length == 0)
+                throw new InvalidOperationException(
+                    "BlobBuilder has no allocations; did you forget to call ConstructRoot?"
+                );
         }
 
         public void Dispose()

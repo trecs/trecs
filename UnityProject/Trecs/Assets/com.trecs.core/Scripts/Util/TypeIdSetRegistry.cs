@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using Unity.Burst;
 using Unity.Collections;
@@ -140,12 +141,16 @@ namespace Trecs.Internal
         readonly RangeInt GetRange(int set)
         {
             bool isKnown = _ranges.TryGetValue(set, out var range);
-            TrecsAssert.That(
-                isKnown,
-                "A tag or component set that no code made in C#. Make it once in C#, for example as TagSet<A, B>.Value."
-            );
+            if (!isKnown)
+                ThrowSetUnknown(set);
             return range;
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowSetUnknown(int set) =>
+            throw new InvalidOperationException(
+                $"Set {set} is a tag or component set that no code made in C#. Make it once in C#, for example as TagSet<A, B>.Value."
+            );
 
         // The members from start on, just appended, are of the set id. Keeps them if the set is new.
         int Intern(int start, int id)
@@ -174,10 +179,10 @@ namespace Trecs.Internal
                 isSame = _members[a.start + i] == _members[b.start + i];
             }
 
-            TrecsAssert.That(
-                isSame,
-                "Two different tag or component sets have the same id: the XOR of their members collides"
-            );
+            if (!isSame)
+                throw new InvalidOperationException(
+                    "Two different tag or component sets have the same id: the XOR of their members collides"
+                );
         }
 
         struct Key { }

@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections.LowLevel.Unsafe;
@@ -34,7 +35,7 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             set
             {
-                TrecsAssert.That(value >= 0 && value <= 2);
+                CollectionChecks.CheckCount(value, 2);
                 _count = value;
             }
         }
@@ -44,12 +45,7 @@ namespace Trecs.Collections
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsAssert.That(
-                    index >= 0 && index < _count,
-                    "Out of bound index (index: {0}, count: {1})",
-                    index,
-                    _count
-                );
+                CollectionChecks.CheckIndexInRange(index, _count);
                 unsafe
                 {
                     return ref *((T*)Unsafe.AsPointer(ref Unsafe.AsRef(in Buffer)) + index);
@@ -113,12 +109,7 @@ namespace Trecs.Collections
         public static ref T Mut<T>(this ref FixedList2<T> list, int index)
             where T : unmanaged
         {
-            TrecsAssert.That(
-                index >= 0 && index < list.Count,
-                "Out of bound index (index: {0}, count: {1})",
-                index,
-                list.Count
-            );
+            CollectionChecks.CheckIndexInRange(index, list.Count);
             unsafe
             {
                 return ref *((T*)Unsafe.AsPointer(ref list.Buffer) + index);
@@ -129,7 +120,7 @@ namespace Trecs.Collections
         public static void Add<T>(this ref FixedList2<T> list, T item)
             where T : unmanaged
         {
-            TrecsAssert.That(list.Count < 2, "FixedList2 is full");
+            CollectionChecks.CheckNotFull(list.Count, 2);
             list.Buffer.Mut(list.Count) = item;
             list.Count++;
         }
@@ -145,7 +136,7 @@ namespace Trecs.Collections
         public static void RemoveAt<T>(this ref FixedList2<T> list, int index)
             where T : unmanaged
         {
-            TrecsAssert.That(index >= 0 && index < list.Count, "index out of bounds");
+            CollectionChecks.CheckIndexInRange(index, list.Count);
             int lastIndex = list.Count - 1;
             for (int i = index; i < lastIndex; i++)
             {
@@ -158,7 +149,7 @@ namespace Trecs.Collections
         public static void RemoveAtSwapBack<T>(this ref FixedList2<T> list, int index)
             where T : unmanaged
         {
-            TrecsAssert.That(index >= 0 && index < list.Count, "index out of bounds");
+            CollectionChecks.CheckIndexInRange(index, list.Count);
             int lastIndex = list.Count - 1;
             if (index != lastIndex)
             {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Trecs.Internal;
@@ -30,7 +31,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
                 SharedPtr.Alloc(
                     variableAccessor,
                     BlobIdGenerator.FromKey(1),
@@ -50,7 +51,7 @@ namespace Trecs.Tests
 
             // UniquePtr.Alloc routes through the same AssertCanMutateHeap
             // gate as SharedPtr.Alloc, so it must reject the Variable role too.
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
                 UniquePtr.Alloc(variableAccessor, new List<string> { "should-fail" })
             );
         }
@@ -69,7 +70,7 @@ namespace Trecs.Tests
                 debugName: "InputRoleTest"
             );
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
                 SharedPtr.Alloc(
                     inputAccessor,
                     BlobIdGenerator.FromKey(2),
@@ -170,7 +171,7 @@ namespace Trecs.Tests
                 new List<string> { "src" }
             );
 
-            NAssert.Throws<TrecsException>(() => ptr.Clone(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Clone(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }
@@ -191,7 +192,7 @@ namespace Trecs.Tests
                 new List<string> { "src" }
             );
 
-            NAssert.Throws<TrecsException>(() => ptr.Dispose(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
             // Pointer is still live (Dispose was blocked); clean up via the
             // permissive accessor so the env tears down cleanly.
@@ -210,7 +211,7 @@ namespace Trecs.Tests
 
             var ptr = NativeSharedPtr.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(12), 42);
 
-            NAssert.Throws<TrecsException>(() => ptr.Clone(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Clone(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }
@@ -227,7 +228,7 @@ namespace Trecs.Tests
 
             var ptr = NativeSharedPtr.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(13), 42);
 
-            NAssert.Throws<TrecsException>(() => ptr.Dispose(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }
@@ -244,7 +245,7 @@ namespace Trecs.Tests
 
             var ptr = UniquePtr.Alloc(unrestricted, new List<string> { "initial" });
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
                 ptr.Set(variableAccessor, new List<string> { "replacement" })
             );
 
@@ -263,7 +264,7 @@ namespace Trecs.Tests
 
             var ptr = UniquePtr.Alloc(unrestricted, new List<string> { "val" });
 
-            NAssert.Throws<TrecsException>(() => ptr.Dispose(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }
@@ -280,7 +281,7 @@ namespace Trecs.Tests
 
             var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 7);
 
-            NAssert.Throws<TrecsException>(() => ptr.Write(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Write(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }
@@ -304,7 +305,7 @@ namespace Trecs.Tests
             var nativeVariable = variableAccessor.ToNative();
             var resolver = nativeVariable.ChunkStoreResolver;
 
-            NAssert.Throws<TrecsException>(() => ptr.Write(in resolver));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Write(in resolver));
 
             ptr.Dispose(unrestricted);
         }
@@ -321,7 +322,7 @@ namespace Trecs.Tests
 
             var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 11);
 
-            NAssert.Throws<TrecsException>(() => ptr.Dispose(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
             ptr.Dispose(unrestricted);
         }

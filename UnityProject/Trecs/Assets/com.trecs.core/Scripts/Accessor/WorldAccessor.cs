@@ -1278,61 +1278,24 @@ namespace Trecs
 
         internal EventsManager EventsManager => _eventsManager;
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void SyncAndRecord<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            if (_systemRunner.JobScheduler.HasOutstandingJobs)
-            {
-                var synced = _systemRunner.JobScheduler.SyncMainThread(
-                    ResourceId.Component<T>(),
-                    group
-                );
-#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
-                if (synced && _systemRunner.WarnOnJobSyncPoints)
-                {
-                    _world.Log.Warning(
-                        "Sync point in '{0}': main-thread write access to {1} in group {2} completed outstanding jobs. "
-                            + "Consider reordering systems to avoid this.",
-                        _debugName,
-                        typeof(T).Name,
-                        group
-                    );
-                }
-#endif
-            }
-            AccessRecorder?.OnComponentAccess(
-                _debugName,
-                group,
-                TypeId<T>.Value,
-                isReadOnly: false
-            );
-        }
+            where T : unmanaged, IEntityComponent =>
+            SyncForAccess(group, TypeId<T>.Value, isWrite: true);
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void SyncAndRecordRead<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
+            where T : unmanaged, IEntityComponent =>
+            SyncForAccess(group, TypeId<T>.Value, isWrite: false);
+
+        // As SystemWorld does: its checks, the sync-point warning and the access log.
+        void SyncForAccess(GroupIndex group, TypeId component, bool isWrite)
         {
-            if (_systemRunner.JobScheduler.HasOutstandingJobs)
+            var world = AsSystemWorld();
+            ref var data = ref world.Data;
+            int column = data.GetAccessColumn(world.Index, group, component, isWrite);
+            if (column != ComponentTable.NoColumn)
             {
-                var synced = _systemRunner.JobScheduler.SyncMainThreadForRead(
-                    ResourceId.Component<T>(),
-                    group
-                );
-#if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
-                if (synced && _systemRunner.WarnOnJobSyncPoints)
-                {
-                    _world.Log.Warning(
-                        "Sync point in '{0}': main-thread read access to {1} in group {2} completed outstanding writer job. "
-                            + "Consider reordering systems to avoid this.",
-                        _debugName,
-                        typeof(T).Name,
-                        group
-                    );
-                }
-#endif
+                data.CompleteForAccess(world.Index, column, isWrite);
             }
-            AccessRecorder?.OnComponentAccess(_debugName, group, TypeId<T>.Value, isReadOnly: true);
         }
 
         internal NativeComponentRead<T> GetComponentRead<T>(EntityIndex entityIndex)

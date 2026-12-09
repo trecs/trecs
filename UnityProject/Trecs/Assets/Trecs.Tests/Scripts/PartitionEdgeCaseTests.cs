@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Trecs.Internal;
 using Unity.Burst;
@@ -127,7 +128,7 @@ namespace Trecs.Tests
             // writable); FindDimContainingTag returns -1 at submission and
             // ApplyTagOpToPending throws.
             init.Handle.ToIndex(a).SetTag<McBase>(a);
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
         }
 
         [Test]
@@ -147,7 +148,7 @@ namespace Trecs.Tests
             // unambiguous destination — to switch off Alive you have to say
             // *to what*, which is what SetTag is for.
             init.Handle.ToIndex(a).UnsetTag<McAlive>(a);
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
         }
 
         [Test]
@@ -277,7 +278,7 @@ namespace Trecs.Tests
             // arity-2 case (no "absent" partition exists). Verify the rule
             // generalizes to arity-3.
             init.Handle.ToIndex(a).UnsetTag<A3State1>(a);
-            NAssert.Throws<TrecsException>(() => a.Submit());
+            NAssert.Throws<InvalidOperationException>(() => a.Submit());
         }
 
         [Test]

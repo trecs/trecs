@@ -126,7 +126,8 @@ namespace Trecs
                     key,
                     out var index
                 );
-                TrecsAssert.That(found, "Key not found in TrecsDictionary");
+                if (!found)
+                    CollectionChecks.ThrowKeyNotFound();
                 return TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
             }
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -137,7 +138,8 @@ namespace Trecs
         public void Add(TKey key, in TValue value)
         {
             var added = AddKey(key, out var header, out var index);
-            TrecsAssert.That(added, "Key already present in TrecsDictionary");
+            if (!added)
+                CollectionChecks.ThrowKeyPresent();
             TrecsDictionaryLayout<TKey, TValue>.Values(header)[index] = value;
         }
 
@@ -146,7 +148,8 @@ namespace Trecs
         public void AddNoResize(TKey key, in TValue value)
         {
             var added = AddKeyNoResize(key, out var header, out var index);
-            TrecsAssert.That(added, "Key already present in TrecsDictionary");
+            if (!added)
+                CollectionChecks.ThrowKeyPresent();
             TrecsDictionaryLayout<TKey, TValue>.Values(header)[index] = value;
         }
 
@@ -197,7 +200,8 @@ namespace Trecs
                 key,
                 out var index
             );
-            TrecsAssert.That(found, "Key not found in TrecsDictionary");
+            if (!found)
+                CollectionChecks.ThrowKeyNotFound();
             return ref TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
         }
 
@@ -205,12 +209,7 @@ namespace Trecs
         public ref TValue GetValueAtIndex(int index)
         {
             var header = WriteHeader;
-            TrecsAssert.That(
-                (uint)index < (uint)header->Count,
-                "TrecsDictionaryWrite.GetValueAtIndex index {0} out of range (Count={1})",
-                index,
-                header->Count
-            );
+            CollectionChecks.CheckIndexInRange(index, header->Count);
             return ref TrecsDictionaryLayout<TKey, TValue>.Values(header)[index];
         }
 
@@ -218,12 +217,7 @@ namespace Trecs
         public TKey GetKeyAtIndex(int index)
         {
             var header = ReadHeader;
-            TrecsAssert.That(
-                (uint)index < (uint)header->Count,
-                "TrecsDictionaryWrite.GetKeyAtIndex index {0} out of range (Count={1})",
-                index,
-                header->Count
-            );
+            CollectionChecks.CheckIndexInRange(index, header->Count);
             return TrecsDictionaryLayout<TKey, TValue>.Nodes(header)[index].Key;
         }
 
@@ -247,7 +241,7 @@ namespace Trecs
         /// </summary>
         public void EnsureCapacity(int minCapacity)
         {
-            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            CollectionChecks.CheckCapacity(minCapacity);
             if (minCapacity > WriteHeader->EntryCapacity)
             {
                 TrecsDictionaryLayout<TKey, TValue>.GrowDetached(

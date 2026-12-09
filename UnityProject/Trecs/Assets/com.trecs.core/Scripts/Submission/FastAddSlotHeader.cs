@@ -13,13 +13,18 @@ namespace Trecs.Internal
     // branches on this mask to decide whether to copy from the slot bytes or
     // fall back to the template's default-bytes prototype.
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [StructLayout(LayoutKind.Sequential)]
+    //
+    // Size 64 keeps the component bytes 16-byte aligned.
+    [StructLayout(LayoutKind.Sequential, Size = 64)]
     internal struct FastAddSlotHeader
     {
         public EntityHandle ReservedRef; // 8 bytes
         public uint SortKey; // 4 bytes
         public int AccessorId; // 4 bytes
         public TemplateComponentMask SetMask; // 32 bytes
-        // Total: 48 bytes
+
+        // 1: a main-thread add without a sort key. These go first, in call order across
+        // accessors, as the adds of WorldAccessor did; SortKey is the call order.
+        public int InCallOrder;
     }
 }

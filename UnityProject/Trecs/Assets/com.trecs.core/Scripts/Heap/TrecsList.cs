@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Internal;
@@ -49,13 +50,17 @@ namespace Trecs.Internal
         internal static int BlockSizeFor(int minCapacity)
         {
             var bytes = DataOffset + (long)minCapacity * sizeof(T);
-            TrecsAssert.That(
-                bytes <= int.MaxValue,
-                "TrecsList of {0} elements of {1} bytes exceeds int.MaxValue bytes",
-                minCapacity,
-                sizeof(T)
-            );
+            CheckBlockSize(bytes, minCapacity);
             return NativeHeapResolver.GetSlotByteSize((int)bytes, Alignment);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckBlockSize(long bytes, int minCapacity)
+        {
+            if (bytes > int.MaxValue)
+                throw new InvalidOperationException(
+                    $"TrecsList of {minCapacity} elements of {sizeof(T)} bytes exceeds int.MaxValue bytes"
+                );
         }
 
         internal static int CapacityOf(int blockSize) => (blockSize - DataOffset) / sizeof(T);
@@ -73,17 +78,8 @@ namespace Trecs.Internal
         internal static void InsertNoResize(TrecsListHeader* header, int index, in T value)
         {
             var count = header->Count;
-            TrecsAssert.That(
-                (uint)index <= (uint)count,
-                "TrecsList.Insert index {0} out of range (Count={1})",
-                index,
-                count
-            );
-            TrecsAssert.That(
-                count < header->Capacity,
-                "TrecsList.InsertNoResize: list is full (capacity {0})",
-                header->Capacity
-            );
+            CollectionChecks.CheckInsertIndex(index, count);
+            CollectionChecks.CheckNotFull(count, header->Capacity);
             // `value` may reference an element the move shifts.
             var copy = value;
             var data = Data(header);
@@ -171,20 +167,29 @@ namespace Trecs
                 TypeId<TrecsList<T>>.Value.Value,
                 out var address
             );
+            world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
             ((TrecsListHeader*)address.ToPointer())->Capacity = TrecsListLayout<T>.CapacityOf(size);
             return new TrecsList<T>(handle);
         }
 
-        public static TrecsList<T> Alloc<T>(SystemWorld world, int initialCapacity = 0)
-            where T : unmanaged => Alloc<T>(world.ToNative(), initialCapacity);
+        public static TrecsList<T> Alloc<T>(
+            SystemWorld world,
+            int initialCapacity = 0,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
+        )
+            where T : unmanaged
+        {
+            var list = Alloc<T>(world.ToNative(), initialCapacity);
+            NativeHeap.RecordCallerInCSharp(world, list.Handle, callerFile, callerLine);
+            return list;
+        }
 
         static int GetBlockSize<T>(int capacity)
             where T : unmanaged
         {
-            TrecsAssert.That(capacity >= 0, "initialCapacity must be non-negative");
-            TrecsAssert.That(
-                TrecsListLayout<T>.Alignment <= DetachedBlock.MaxAlignment,
-                "TrecsList element alignment {0} exceeds {1}",
+            CollectionChecks.CheckCapacity(capacity);
+            CollectionChecks.CheckAlignment(
                 TrecsListLayout<T>.Alignment,
                 DetachedBlock.MaxAlignment
             );
@@ -238,7 +243,7 @@ namespace Trecs
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
-            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            CollectionChecks.CheckCapacity(minCapacity);
             var header = (TrecsListHeader*)ResolveSlot(in heap.Resolver, out _).Address.ToPointer();
             if (minCapacity > header->Capacity)
             {
@@ -293,9 +298,7 @@ namespace Trecs
         )
         {
             var entry = resolver.ResolveEntryWithSlotPtr(Handle, out slot);
-            TrecsAssert.That(
-                entry.TypeHash == TypeId<TrecsList<T>>.Value.Value,
-                "TrecsList type-hash mismatch for handle {0}: stored {1} != expected {2}",
+            HeapChecks.CheckTypeHash(
                 Handle.Value,
                 entry.TypeHash,
                 TypeId<TrecsList<T>>.Value.Value

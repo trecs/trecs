@@ -70,52 +70,16 @@ namespace Trecs
         public void Submit() => Accessor.Submit();
 
         /// <inheritdoc cref="WorldAccessor.CountEntitiesInGroups"/>
-        public int CountEntitiesInGroups(ReadOnlyList<GroupIndex> groups) =>
-            Accessor.CountEntitiesInGroups(groups);
+        public int CountEntitiesInGroups(ReadOnlyList<GroupIndex> groups)
+        {
+            int count = 0;
+            foreach (var group in groups)
+            {
+                count += CountEntitiesInGroup(group);
+            }
 
-        /// <inheritdoc cref="WorldAccessor.CountEntitiesInGroup"/>
-        public int CountEntitiesInGroup(GroupIndex group) => Accessor.CountEntitiesInGroup(group);
-
-        /// <inheritdoc cref="WorldAccessor.CountAllEntities"/>
-        public int CountAllEntities() => Accessor.CountAllEntities();
-
-        /// <inheritdoc cref="WorldAccessor.AddEntity(TagSet, string, int)"/>
-        public EntityInitializer AddEntity(
-            TagSet tags,
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        ) => Accessor.AddEntity(tags, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag => AddEntity(TagSet<T1>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag => AddEntity(TagSet<T1, T2>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2, T3>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => AddEntity(TagSet<T1, T2, T3>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2, T3, T4>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag =>
-            AddEntity(TagSet<T1, T2, T3, T4>.Value, callerFile, callerLine);
+            return count;
+        }
 
         /// <inheritdoc cref="WorldAccessor.Warmup(GroupIndex, int)"/>
         public void Warmup(GroupIndex group, int initialCapacity = 1) =>

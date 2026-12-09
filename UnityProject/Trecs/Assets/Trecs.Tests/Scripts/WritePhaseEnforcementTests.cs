@@ -682,7 +682,10 @@ namespace Trecs.Tests
         public void Write_FromPresentation_ToNonVariableUpdateOnly_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationSimWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Variable-role accessor writes simulation state"
+            );
         }
 
         [Test]
@@ -717,14 +720,20 @@ namespace Trecs.Tests
         public void Write_FromFixed_ToVariableUpdateOnly_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedRenderWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Fixed-role accessor writes a [VariableUpdateOnly] component"
+            );
         }
 
         [Test]
         public void Read_FromFixed_OfVariableUpdateOnly_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedRenderReader());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Fixed-role accessor reads a [VariableUpdateOnly] component"
+            );
         }
 
         [Test]
@@ -738,7 +747,10 @@ namespace Trecs.Tests
         public void Write_ToConstantComponent_ThroughBufferAccess_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedConstantWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A [Constant] component cannot change after the entity is made"
+            );
         }
 
         [Test]
@@ -817,35 +829,41 @@ namespace Trecs.Tests
         public void SetAdd_FromPresentation_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationSetAdder());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void SetRemove_FromPresentation_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationSetRemover());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void SetAccessorWrite_FromPresentation_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationSetWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void BufferWrite_FromPresentation_ToNonVariableUpdateOnly_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationBufferSimWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Variable-role accessor writes simulation state"
+            );
         }
 
         [Test]
         public void BufferRead_FromFixed_OfVariableUpdateOnly_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedBufferRenderReader());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Fixed-role accessor reads a [VariableUpdateOnly] component"
+            );
         }
 
         [Test]
@@ -860,7 +878,7 @@ namespace Trecs.Tests
                 AccessorRole.Unrestricted,
                 "ServiceLikeAccessor"
             );
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -876,7 +894,7 @@ namespace Trecs.Tests
                 AccessorRole.Fixed,
                 "FixedServiceAccessor"
             );
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -932,7 +950,7 @@ namespace Trecs.Tests
         public void AddInput_FromFixed_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedAddInputter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -942,7 +960,7 @@ namespace Trecs.Tests
             // with the Fixed case above to lock in that only Input/Bypass
             // can enqueue inputs.
             using var env = CreateEnvWithSystem(new PresentationAddInputter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -962,7 +980,7 @@ namespace Trecs.Tests
             // gate; AssertCanMutateHeap has a dedicated Input branch
             // that points at the FrameScoped variant in its message.
             using var env = CreateEnvWithSystem(new InputAllocSharedSystem());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -983,7 +1001,10 @@ namespace Trecs.Tests
             // an Input write trips the "must be declared
             // [VariableUpdateOnly]" branch of AssertCanWriteComponent.
             using var env = CreateEnvWithSystem(new InputSimWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A Variable-role accessor writes simulation state"
+            );
         }
 
         [Test]
@@ -1015,28 +1036,28 @@ namespace Trecs.Tests
             // (CanMakeStructuralChanges = IsUnrestricted || IsFixed), so the
             // input system role is rejected.
             using var env = CreateEnvWithSystem(new InputEntityAdder());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void RemoveEntity_FromInput_Throws()
         {
             using var env = CreateEnvWithSystem(new InputEntityRemover());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void MoveTo_FromInput_Throws()
         {
             using var env = CreateEnvWithSystem(new InputMoveTo());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
         public void SetAdd_FromInput_Throws()
         {
             using var env = CreateEnvWithSystem(new InputSetAdder());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -1047,7 +1068,7 @@ namespace Trecs.Tests
             // Fixed/Bypass may pull values. Touching it from Input would
             // desync replay across runs.
             using var env = CreateEnvWithSystem(new InputFixedRngReader());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         // ── [Input] write guard ─────────────────────────────────────
@@ -1061,14 +1082,20 @@ namespace Trecs.Tests
         public void Write_FromFixed_ToInputComponent_Throws()
         {
             using var env = CreateEnvWithSystem(new FixedInputCompWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "Only World.AddInput, in an Input-phase system, writes an [Input] component"
+            );
         }
 
         [Test]
         public void Write_FromPresentation_ToInputComponent_Throws()
         {
             using var env = CreateEnvWithSystem(new PresentationInputCompWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "Only World.AddInput, in an Input-phase system, writes an [Input] component"
+            );
         }
 
         [Test]
@@ -1078,7 +1105,10 @@ namespace Trecs.Tests
             // .Write to an [Input] component is still rejected — the rule is
             // "only Unrestricted writes," not "Input-or-Unrestricted writes."
             using var env = CreateEnvWithSystem(new InputInputCompWriter());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "Only World.AddInput, in an Input-phase system, writes an [Input] component"
+            );
         }
 
         [Test]

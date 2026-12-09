@@ -225,7 +225,7 @@ namespace Trecs.Tests
         public void AddEntity_FromFixed_OnVuoTemplate_Throws()
         {
             using var env = CreateEnvWithSystem(new VuoFixedEntityAdder());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -244,7 +244,10 @@ namespace Trecs.Tests
             // access — Fixed-role iteration over a VUO group is rejected
             // outright instead of being silently filtered to empty.
             using var env = CreateEnvWithSystem(new VuoFixedQueryReader());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A query of a Fixed-role accessor matches a group of a [VariableUpdateOnly] template"
+            );
         }
 
         // Observer registration that resolves to a VUO template's groups
@@ -297,7 +300,7 @@ namespace Trecs.Tests
                 debugName: "FixedObserverService"
             );
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 fixedAccessor
                     .Events.EntitiesWithTags<VuoTemplateTag>()
@@ -315,7 +318,7 @@ namespace Trecs.Tests
                 debugName: "FixedObserverService"
             );
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 fixedAccessor
                     .Events.EntitiesWithTags<VuoTemplateTag>()
@@ -333,7 +336,7 @@ namespace Trecs.Tests
                 debugName: "FixedObserverService"
             );
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 fixedAccessor
                     .Events.EntitiesWithTags<VuoTemplateTag>()
@@ -348,7 +351,10 @@ namespace Trecs.Tests
             // checks each one inside the loop. The Fixed-role per-group
             // check on a VUO template must fire on the first iteration.
             using var env = CreateEnvWithSystem(new VuoFixedBulkRemover());
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A query of a Fixed-role accessor matches a group of a [VariableUpdateOnly] template"
+            );
         }
 
         [Test]
@@ -366,7 +372,7 @@ namespace Trecs.Tests
             // valid victim index to feed MoveTo.
             mover.Victim = env.Accessor.Query().WithTags<VuoTemplateTag>().SingleIndex();
 
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
 
         [Test]
@@ -393,7 +399,10 @@ namespace Trecs.Tests
             world.Initialize();
 
             using var env = new TestEnvironment(world);
-            NAssert.Throws<TrecsException>(() => env.World.Tick());
+            EcsTestHelper.AssertSchedulerFails(
+                () => env.World.Tick(),
+                "A query of a Fixed-role accessor matches a group of a [VariableUpdateOnly] template"
+            );
         }
 
         [Test]

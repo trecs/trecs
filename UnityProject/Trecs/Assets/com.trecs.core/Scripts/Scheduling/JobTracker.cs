@@ -401,14 +401,12 @@ namespace Trecs.Internal
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly void CheckCanTrack()
         {
-            TrecsAssert.That(
-                !JobsUtility.IsExecutingJob,
-                "Jobs are scheduled on the main thread only"
-            );
-            TrecsAssert.That(
-                !IsSubmitting,
-                "Jobs cannot be scheduled during entity submission, such as from an OnAdded, OnRemoved or OnMoved callback: they would race against its changes. Schedule them in a system's Execute."
-            );
+            if (JobsUtility.IsExecutingJob)
+                throw new InvalidOperationException("Jobs are scheduled on the main thread only");
+            if (IsSubmitting)
+                throw new InvalidOperationException(
+                    "Jobs cannot be scheduled during entity submission, such as from an OnAdded, OnRemoved or OnMoved callback: they would race against its changes. Schedule them in a system's Execute."
+                );
         }
     }
 }

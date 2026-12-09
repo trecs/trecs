@@ -46,7 +46,7 @@ namespace Trecs.Collections
         public NativeIterableDictionary(int size, AllocatorManager.AllocatorHandle allocator)
             : this()
         {
-            TrecsAssert.That(size >= 0, "NativeIterableDictionary size must be non-negative");
+            CollectionChecks.CheckCapacity(size);
 
             _allocator = allocator;
             var alloc = allocator.ToAllocator;
@@ -248,9 +248,8 @@ namespace Trecs.Collections
             CheckWrite();
             var itemAdded = AddValue(key, out var index);
 
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            TrecsAssert.That(itemAdded, "Key {0} already present", key);
-#endif
+            if (!itemAdded)
+                CollectionChecks.ThrowKeyPresent();
             unsafe
             {
                 _data->Values[index] = value;
@@ -659,10 +658,12 @@ namespace Trecs.Collections
         [BurstDiscard]
         readonly void ThrowManagedKeyNotFoundException(TKey key)
         {
-            throw TrecsAssert.CreateException(
-                "Key {0} not found in NativeIterableDictionary for type {1}",
-                key,
-                typeof(TValue)
+            throw new InvalidOperationException(
+                string.Format(
+                    "Key {0} not found in NativeIterableDictionary for type {1}",
+                    key,
+                    typeof(TValue)
+                )
             );
         }
 
@@ -771,14 +772,7 @@ namespace Trecs.Collections
         {
             unsafe
             {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-                TrecsAssert.That(
-                    index >= 0 && index < _data->Values.Length,
-                    "NativeIterableDictionary.GetRefAt: index {0} out of range [0, {1})",
-                    index,
-                    _data->Values.Length
-                );
-#endif
+                CollectionChecks.CheckIndexInRange(index, _data->Values.Length);
                 return ref _data->Values.ElementAt(index);
             }
         }
@@ -848,7 +842,9 @@ namespace Trecs.Collections
             {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count != _dic.Count)
-                    throw new TrecsException("can't modify a dictionary during its iteration");
+                    throw new InvalidOperationException(
+                        "can't modify a dictionary during its iteration"
+                    );
 #endif
                 if (_index < _count - 1)
                 {
@@ -898,7 +894,9 @@ namespace Trecs.Collections
             {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count != _startCount)
-                    throw new TrecsException("can't modify a dictionary while it is iterated");
+                    throw new InvalidOperationException(
+                        "can't modify a dictionary while it is iterated"
+                    );
 #endif
                 if (_index < _count - 1)
                 {
@@ -931,7 +929,9 @@ namespace Trecs.Collections
                 _count = startIndex + count;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (_count > _startCount)
-                    throw new TrecsException("can't set a count greater than the starting one");
+                    throw new InvalidOperationException(
+                        "can't set a count greater than the starting one"
+                    );
                 _startCount = _count;
 #endif
             }

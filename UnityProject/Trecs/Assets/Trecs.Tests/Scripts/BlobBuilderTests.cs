@@ -712,7 +712,7 @@ namespace Trecs.Tests
                 builder.Dispose();
                 NAssert.Fail("Expected TrecsException for chunkSize below the supported range");
             }
-            catch (TrecsException) { }
+            catch (InvalidOperationException) { }
         }
 
         [Test]
@@ -727,7 +727,7 @@ namespace Trecs.Tests
                 builder.Dispose();
                 NAssert.Fail("Expected TrecsException for chunkSize above the supported range");
             }
-            catch (TrecsException) { }
+            catch (InvalidOperationException) { }
         }
 
         [Test]
@@ -742,7 +742,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Values, -1);
                     NAssert.Fail("Expected TrecsException for negative length");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -758,7 +758,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Values, 4, 3);
                     NAssert.Fail("Expected TrecsException for non-power-of-two alignment");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -774,7 +774,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Values, 4, 32);
                     NAssert.Fail("Expected TrecsException for oversized alignment");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -788,7 +788,7 @@ namespace Trecs.Tests
                     builder.BuildNativeBlobAllocation();
                     NAssert.Fail("Expected TrecsException when no ConstructRoot was called");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -827,7 +827,7 @@ namespace Trecs.Tests
                 builder.ConstructRoot<RootPrimitiveOnly>();
                 NAssert.Fail("Expected TrecsException for default-constructed builder");
             }
-            catch (TrecsException) { }
+            catch (InvalidOperationException) { }
         }
 
         [Test]
@@ -845,7 +845,7 @@ namespace Trecs.Tests
                         builder.Allocate(in root.Values, 4);
                         NAssert.Fail("Expected TrecsException for Allocate after Build");
                     }
-                    catch (TrecsException) { }
+                    catch (InvalidOperationException) { }
                 }
                 finally
                 {
@@ -869,7 +869,7 @@ namespace Trecs.Tests
                         builder.BuildNativeBlobAllocation();
                         NAssert.Fail("Expected TrecsException for Build twice");
                     }
-                    catch (TrecsException) { }
+                    catch (InvalidOperationException) { }
                 }
                 finally
                 {
@@ -891,7 +891,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Values, 1_000_000_000);
                     NAssert.Fail("Expected TrecsException for size overflow");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -1117,7 +1117,7 @@ namespace Trecs.Tests
                     ref readonly var _ = ref view.Maybe.Value;
                     NAssert.Fail("Expected TrecsException dereferencing invalid BlobRef");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
             finally
             {
@@ -1271,7 +1271,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Single, 3);
                     NAssert.Fail("Expected TrecsException for non-power-of-two alignment");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 
@@ -1287,7 +1287,7 @@ namespace Trecs.Tests
                     builder.Allocate(in root.Single, 32);
                     NAssert.Fail("Expected TrecsException for oversized alignment");
                 }
-                catch (TrecsException) { }
+                catch (InvalidOperationException) { }
             }
         }
 

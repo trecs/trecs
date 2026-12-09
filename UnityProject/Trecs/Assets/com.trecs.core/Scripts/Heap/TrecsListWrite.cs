@@ -108,12 +108,7 @@ namespace Trecs
             get
             {
                 var header = WriteHeader;
-                TrecsAssert.That(
-                    (uint)index < (uint)header->Count,
-                    "TrecsListWrite index {0} out of range (Count={1})",
-                    index,
-                    header->Count
-                );
+                CollectionChecks.CheckIndexInRange(index, header->Count);
                 return ref TrecsListLayout<T>.Data(header)[index];
             }
         }
@@ -138,11 +133,7 @@ namespace Trecs
         {
             var header = WriteHeader;
             var count = header->Count;
-            TrecsAssert.That(
-                count < header->Capacity,
-                "TrecsListWrite.AddNoResize: list is full (capacity {0})",
-                header->Capacity
-            );
+            CollectionChecks.CheckNotFull(count, header->Capacity);
             TrecsListLayout<T>.Data(header)[count] = value;
             header->Count = count + 1;
         }
@@ -176,7 +167,7 @@ namespace Trecs
         /// </summary>
         public void EnsureCapacity(int minCapacity)
         {
-            TrecsAssert.That(minCapacity >= 0, "minCapacity must be non-negative");
+            CollectionChecks.CheckCapacity(minCapacity);
             if (minCapacity > WriteHeader->Capacity)
             {
                 TrecsListLayout<T>.GrowDetached(_slot, _handle, _detachLog, minCapacity);
@@ -194,12 +185,7 @@ namespace Trecs
         public void RemoveAt(int index)
         {
             var header = WriteHeader;
-            TrecsAssert.That(
-                (uint)index < (uint)header->Count,
-                "TrecsListWrite.RemoveAt index {0} out of range (Count={1})",
-                index,
-                header->Count
-            );
+            CollectionChecks.CheckIndexInRange(index, header->Count);
             var data = TrecsListLayout<T>.Data(header);
             var tail = header->Count - index - 1;
             if (tail > 0)
@@ -217,12 +203,7 @@ namespace Trecs
         public void RemoveAtSwapBack(int index)
         {
             var header = WriteHeader;
-            TrecsAssert.That(
-                (uint)index < (uint)header->Count,
-                "TrecsListWrite.RemoveAtSwapBack index {0} out of range (Count={1})",
-                index,
-                header->Count
-            );
+            CollectionChecks.CheckIndexInRange(index, header->Count);
             var data = TrecsListLayout<T>.Data(header);
             var last = header->Count - 1;
             if (index != last)

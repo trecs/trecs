@@ -57,12 +57,7 @@ namespace Trecs
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsAssert.That(
-                    (uint)index < (uint)m_Length,
-                    "BlobArray index {0} out of range [0, {1})",
-                    index,
-                    m_Length
-                );
+                CollectionChecks.CheckIndexInRange(index, m_Length);
                 fixed (int* thisPtr = &m_OffsetPtr)
                 {
                     return ref *((T*)((byte*)thisPtr + m_OffsetPtr) + index);

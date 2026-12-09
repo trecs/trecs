@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Trecs.Internal;
@@ -33,7 +34,7 @@ namespace Trecs.Tests
             var flags = 0L;
 
             // Act & Assert
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
             {
                 _cacheHelper.ClearMemoryStream();
                 _cacheHelper.WriteAll(
@@ -272,7 +273,7 @@ namespace Trecs.Tests
             var unregistered = new UnregisteredTestClass { Value = 42 };
             var flags = 0L;
 
-            NUnit.Framework.Assert.Catch<TrecsException>(() =>
+            NUnit.Framework.Assert.Catch<InvalidOperationException>(() =>
             {
                 _cacheHelper.ClearMemoryStream();
                 _cacheHelper.WriteAll(

@@ -97,6 +97,9 @@ namespace Trecs.Internal
         readonly Dictionary<int, (uint Handle, string File, int Line)> _callerInfoBySlot = new();
 #endif
 
+        // Accessor id: its debug name, for the leak report. Null name: unknown.
+        internal Func<int, string> NameAccessor;
+
         // Chunked side table: a fixed-capacity directory of pointers to fixed-size
         // chunks of NativeHeapEntry. Appending a new chunk does not move existing
         // chunks, so jobs reading via the resolver can keep resolving handles concurrent
@@ -367,6 +370,18 @@ namespace Trecs.Internal
             _log.Trace("Alloc: handle={0} addr={1}", handle.Value, address.ToInt64());
             return handle;
         }
+
+        /// <summary>
+        /// The caller's file and line, from C#. Burst code has no file: there the native record
+        /// of the accessor has to do.
+        /// </summary>
+        [BurstDiscard]
+        internal static void RecordCallerInCSharp(
+            SystemWorld world,
+            PtrHandle handle,
+            string callerFile,
+            int callerLine
+        ) => world.Accessor.NativeUniqueChunkStore.RecordCaller(handle, callerFile, callerLine);
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void RecordCaller(PtrHandle handle, string callerFile, int callerLine)
@@ -658,13 +673,9 @@ namespace Trecs.Internal
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
         /// <summary>
-        /// Iterates the dense live-entry list at <see cref="Dispose"/> time, groups entries
-        /// by <c>(TypeHash, caller file, caller line)</c>, and logs one warning per
-        /// distinct group with a <c>(×N)</c> suffix. Types are resolved via
-        /// <see cref="TypeIdReverseLookup.TryGetTypeFromId"/>; slots whose id isn't
-        /// registered there render as <c>"TypeId 0x…"</c>. Slots with no recorded call
-        /// site (raw internal allocations that didn't propagate <c>[CallerFilePath]</c>)
-        /// render as <c>"&lt;unknown caller&gt;"</c>.
+        /// Logs one warning per distinct leak at <see cref="Dispose"/>, with a <c>(×N)</c> count:
+        /// its type, the accessor that allocated it, and the caller's file and line where C#
+        /// allocated it. Burst code records no file.
         /// </summary>
         void WarnAboutLiveLeaks()
         {
@@ -673,20 +684,23 @@ namespace Trecs.Internal
                 return;
             }
 
-            // Group by (typeHash, file, line) so identical leaks dedupe with a count.
-            var groups = new IterableDictionary<(int TypeHash, string File, int Line), int>();
+            // Identical leaks dedupe with a count.
+            var groups =
+                new IterableDictionary<
+                    (int TypeHash, string Accessor, string File, int Line),
+                    int
+                >();
             for (int n = 0; n < Heap.DensePayloads.Length; n++)
             {
                 var sideTableIdx = Heap.DenseSlotIndices[n];
                 var entry = GetEntry(sideTableIdx);
-
-                string callerFile = null;
-                int callerLine = 0;
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var handleValue = NativeHeapResolver.EncodeHandleValue(
                     entry.Generation,
                     (uint)sideTableIdx
                 );
+
+                string callerFile = null;
+                int callerLine = 0;
                 if (
                     _callerInfoBySlot.TryGetValue(sideTableIdx, out var caller)
                     && caller.Handle == handleValue
@@ -695,8 +709,10 @@ namespace Trecs.Internal
                     callerFile = caller.File;
                     callerLine = caller.Line;
                 }
-#endif
-                var key = (entry.TypeHash, callerFile, callerLine);
+
+                int accessorId = Heap.GetSiteAccessor(sideTableIdx, handleValue);
+                var accessor = accessorId == 0 ? null : NameAccessor?.Invoke(accessorId);
+                var key = (entry.TypeHash, accessor, callerFile, callerLine);
                 groups.TryGetValue(key, out var count);
                 groups[key] = count + 1;
             }
@@ -710,9 +726,19 @@ namespace Trecs.Internal
                 )
                     ? t.GetPrettyName()
                     : $"TypeId 0x{key.TypeHash:X8}";
-                var site = key.File != null ? $"{key.File}:{key.Line}" : "<unknown caller>";
+                var site = key.Accessor != null ? $" by {key.Accessor}" : "";
+                if (key.File != null)
+                {
+                    site += $" at {key.File}:{key.Line}";
+                }
+
+                if (site.Length == 0)
+                {
+                    site = " by an unknown caller";
+                }
+
                 var suffix = count > 1 ? $" (×{count})" : "";
-                _log.Warning("  - {0} at {1}{2}", typeName, site, suffix);
+                _log.Warning("  - {0}{1}{2}", typeName, site, suffix);
             }
         }
 #endif
@@ -1711,11 +1737,7 @@ namespace Trecs.Internal
                         alignment,
                         items: 1
                     );
-                    TrecsAssert.That(
-                        pagePtr != null,
-                        "AllocatorManager returned null huge page (size {0})",
-                        neededSlotSize
-                    );
+                    HeapChecks.CheckAllocated(pagePtr);
                     address = new IntPtr(pagePtr);
                     pageId = AcquirePageId(
                         new Page
@@ -1749,11 +1771,7 @@ namespace Trecs.Internal
                 bucket.FreeSlots.Length = top;
 
                 var page = Pages[free.x];
-                TrecsAssert.That(
-                    page.Address != IntPtr.Zero && page.FreeCount > 0,
-                    "Free slot pointed at reclaimed or full page {0}",
-                    free.x
-                );
+                CheckFreeSlotPage(page, free.x);
                 page.FreeCount--;
                 Pages[free.x] = page;
 
@@ -1762,6 +1780,15 @@ namespace Trecs.Internal
                 ownsWholePage = false;
                 slotByteSize = bucket.SlotSize;
                 address = new IntPtr((byte*)page.Address.ToPointer() + free.y * page.SlotSize);
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckFreeSlotPage(in Page page, int pageId)
+            {
+                if (page.Address == IntPtr.Zero || page.FreeCount <= 0)
+                    throw new InvalidOperationException(
+                        $"A free slot points at page {pageId}, which is reclaimed or full"
+                    );
             }
 
             void AddPage(int bucketIdx)
@@ -1773,12 +1800,7 @@ namespace Trecs.Internal
                     bucket.SlotSize,
                     items: 1
                 );
-                TrecsAssert.That(
-                    pagePtr != null,
-                    "AllocatorManager returned null page (size {0}, align {1})",
-                    bucket.PageSizeBytes,
-                    bucket.SlotSize
-                );
+                HeapChecks.CheckAllocated(pagePtr);
                 var pageId = AcquirePageId(
                     new Page
                     {
@@ -1815,11 +1837,7 @@ namespace Trecs.Internal
             public void ReturnSlot(int pageId, int slotIdx, bool ownsWholePage)
             {
                 var page = Pages[pageId];
-                TrecsAssert.That(
-                    page.Address != IntPtr.Zero,
-                    "ReturnSlot: page {0} already reclaimed",
-                    pageId
-                );
+                CheckPageLive(page, pageId);
 
                 if (ownsWholePage)
                 {
@@ -1830,15 +1848,27 @@ namespace Trecs.Internal
                 }
 
                 page.FreeCount++;
-                TrecsAssert.That(
-                    page.FreeCount <= page.SlotCount,
-                    "Page {0} free-count overflow ({1} > {2})",
-                    pageId,
-                    page.FreeCount,
-                    page.SlotCount
-                );
+                CheckFreeCount(page, pageId);
                 Pages[pageId] = page;
                 Buckets[page.BucketIdx].FreeSlots.Add(new int2(pageId, slotIdx));
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckPageLive(in Page page, int pageId)
+            {
+                if (page.Address == IntPtr.Zero)
+                    throw new InvalidOperationException(
+                        $"ReturnSlot: page {pageId} is reclaimed already"
+                    );
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckFreeCount(in Page page, int pageId)
+            {
+                if (page.FreeCount > page.SlotCount)
+                    throw new InvalidOperationException(
+                        $"Page {pageId} has {page.FreeCount} free slots of {page.SlotCount}"
+                    );
             }
 
             /// <summary>Frees an empty page; its free slots leave the bucket in order.</summary>
@@ -1979,21 +2009,30 @@ namespace Trecs.Internal
                 for (int n = 0; n < DenseSlotIndices.Length; n++)
                 {
                     var slotIdx = DenseSlotIndices[n];
-                    TrecsAssert.That(
-                        slotIdx > 0 && slotIdx < SideTableLength,
-                        "Deserialize: slotIdx {0} out of range [1, {1})",
-                        slotIdx,
-                        SideTableLength
-                    );
+                    CheckSlotIndex(slotIdx, SideTableLength);
                     ref var entry = ref Entry(ChunkDirectory, slotIdx);
-                    TrecsAssert.That(
-                        entry.Address != IntPtr.Zero,
-                        "Deserialize: live entry {0} references a reclaimed page",
-                        slotIdx
-                    );
+                    CheckEntryPage(entry.Address, slotIdx);
                     entry.Safety = AtomicSafetyHandle.Create();
                     AtomicSafetyHandle.SetBumpSecondaryVersionOnScheduleWrite(entry.Safety, true);
                 }
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckSlotIndex(int slot, int count)
+            {
+                if (slot <= 0 || slot >= count)
+                    throw new InvalidOperationException(
+                        $"Deserialize: slot {slot} is out of range [1, {count})"
+                    );
+            }
+
+            [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+            static void CheckEntryPage(IntPtr address, int slot)
+            {
+                if (address == IntPtr.Zero)
+                    throw new InvalidOperationException(
+                        $"Deserialize: live entry {slot} references a reclaimed page"
+                    );
             }
         }
 

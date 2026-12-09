@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -22,6 +23,9 @@ namespace Trecs.Internal
 
         public FixedString128Bytes Name;
         public TrecsProfilerMarker WaitMarker;
+
+        // BurstRuntime.GetHashCode64 of the type.
+        public long TypeHash;
     }
 
     /// <summary>One field that a plan fills, as source-generated code names it.</summary>
@@ -58,11 +62,17 @@ namespace Trecs.Internal
 
         public readonly ref JobTypeInfo Get(int index)
         {
-            TrecsAssert.That(
-                index > 0,
-                "Burst code schedules a job of a generic type that Unity does not know at load. Add [assembly: RegisterGenericJobType(typeof(TheJob<TheArgument>))]."
-            );
+            CheckRegistered(index);
             return ref Types.ElementAt(index);
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckRegistered(int index)
+        {
+            if (index <= 0)
+                throw new InvalidOperationException(
+                    "Burst code schedules a job of a generic type that Unity does not know at load. Add [assembly: RegisterGenericJobType(typeof(TheJob<TheArgument>))]."
+                );
         }
 
         struct Key { }
@@ -107,6 +117,7 @@ namespace Trecs.Internal
                 Fields = new RangeInt(types.Fields.Length, plan.Fields.Count),
                 OwnQuery = plan.OwnQuery,
                 WaitMarker = new TrecsProfilerMarker("Wait: " + type.Name),
+                TypeHash = BurstRuntime.GetHashCode64(type),
             };
             info.Name.CopyFromTruncated(type.Name);
             foreach (var field in plan.Fields)
@@ -126,7 +137,15 @@ namespace Trecs.Internal
         // Outlives a domain reload, and then names no type until the next registration.
         static readonly SharedStatic<int> _index = SharedStatic<int>.GetOrCreate<Key>();
 
-        public static int Index => _index.Data;
+        public static int Index
+        {
+            get
+            {
+                int index = _index.Data;
+                CheckIndex(index);
+                return index;
+            }
+        }
 
         public static bool IsRegistered => Registration.IsDone;
 
@@ -143,6 +162,27 @@ namespace Trecs.Internal
             );
             Registration.IsDone = true;
             _index.Data = JobType.Add(typeof(TJob), AddFields, reflectionData, run);
+        }
+
+        // An index from before a domain reload names another type, or none, until this one
+        // registers again.
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckIndex(int index)
+        {
+            ref var types = ref NativeJobTypes.Shared;
+            if (
+                !(
+                    index == 0
+                    || (
+                        index < types.Types.Length
+                        && types.Types[index].TypeHash == BurstRuntime.GetHashCode64<TJob>()
+                    )
+                )
+            )
+                throw new InvalidOperationException(
+                    "Burst code schedules a job of a generic type that Unity does not know at load. Add [assembly: RegisterGenericJobType(typeof(TheJob<TheArgument>))]."
+                );
         }
 
         static void AddFields(JobPlanBuilder plan)

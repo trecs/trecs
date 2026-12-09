@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -39,7 +40,7 @@ namespace Trecs.Internal
                 var currentSize = (uint)_writeIndex - _readIndex;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if ((currentSize & (Alignment - 1)) != 0)
-                    throw new TrecsException("size is expected to be a multiple of 4");
+                    throw new InvalidOperationException("size is expected to be a multiple of 4");
 #endif
 
                 return currentSize;
@@ -65,10 +66,12 @@ namespace Trecs.Internal
                 var size = _writeIndex - _readIndex;
                 var spaceAvailable = capacity - size;
                 if (spaceAvailable - (int)structSize < 0)
-                    throw new TrecsException("no writing authorized");
+                    throw new InvalidOperationException("no writing authorized");
 
                 if ((writeHead & (Alignment - 1)) != 0)
-                    throw new TrecsException("write head is expected to be a multiple of 4");
+                    throw new InvalidOperationException(
+                        "write head is expected to be a multiple of 4"
+                    );
 #endif
                 if (writeHead + structSize <= capacity)
                 {
@@ -115,10 +118,12 @@ namespace Trecs.Internal
                 var size = _writeIndex - _readIndex;
                 var spaceAvailable = capacity - size;
                 if (spaceAvailable - (int)structSize < 0)
-                    throw new TrecsException("no writing authorized");
+                    throw new InvalidOperationException("no writing authorized");
 
                 if ((wrappedIndex & (Alignment - 1)) != 0)
-                    throw new TrecsException("write head is expected to be a multiple of 4");
+                    throw new InvalidOperationException(
+                        "write head is expected to be a multiple of 4"
+                    );
 #endif
                 ref var buffer = ref Unsafe.AsRef<T>(ptr + wrappedIndex);
 
@@ -138,10 +143,19 @@ namespace Trecs.Internal
             {
                 var wrappedIndex = index.Index % capacity;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-                TrecsAssert.That((index.Index & (Alignment - 1)) == 0, "invalid index detected");
+                CheckAligned(index.Index);
 #endif
                 return ref Unsafe.AsRef<T>(ptr + wrappedIndex);
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckAligned(uint index)
+        {
+            if ((index & (Alignment - 1)) != 0)
+                throw new InvalidOperationException(
+                    $"Index {index} is not aligned to {Alignment} bytes"
+                );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -156,11 +170,15 @@ namespace Trecs.Internal
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 var size = _writeIndex - _readIndex;
                 if (size < structSize)
-                    throw new TrecsException("dequeuing empty queue or unexpected type dequeued");
+                    throw new InvalidOperationException(
+                        "dequeuing empty queue or unexpected type dequeued"
+                    );
                 if (_readIndex > _writeIndex)
-                    throw new TrecsException("unexpected read");
+                    throw new InvalidOperationException("unexpected read");
                 if ((readHead & (Alignment - 1)) != 0)
-                    throw new TrecsException("read head is expected to be a multiple of 4");
+                    throw new InvalidOperationException(
+                        "read head is expected to be a multiple of 4"
+                    );
 #endif
                 var paddedStructSize = structSize + Pad4(structSize);
                 _readIndex += paddedStructSize;
@@ -239,7 +257,7 @@ namespace Trecs.Internal
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                         if (newReaderHead + byteCountToEnd + oldWriterHead > newCapacity)
-                            throw new TrecsException(
+                            throw new InvalidOperationException(
                                 "something is wrong with my previous assumptions"
                             );
 #endif

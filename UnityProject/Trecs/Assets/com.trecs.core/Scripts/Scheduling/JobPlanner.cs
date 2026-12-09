@@ -79,10 +79,16 @@ namespace Trecs.Internal
             bool isWrite
         )
         {
-            int column = data.Table.Find(component, group.IsNull ? data.Facts.Global : group);
+            if (group.IsNull)
+            {
+                group = data.Facts.Global;
+            }
+
+            int column = data.Table.Find(component, group);
             if (column != ComponentTable.NoColumn)
             {
                 AssertCanAccess(ref data, world, column, isWrite);
+                data.LogAccess(world, group, component, isWrite);
             }
 
             return column;
@@ -115,7 +121,8 @@ namespace Trecs.Internal
                 spec.Kind
                 is JobFieldKind.IterationWrite
                     or JobFieldKind.BufferWrite
-                    or JobFieldKind.SingleWrite;
+                    or JobFieldKind.SingleWrite
+                    or JobFieldKind.LookupWrite;
             switch (spec.Kind)
             {
                 case JobFieldKind.IterationRead:
@@ -193,10 +200,33 @@ namespace Trecs.Internal
                 case JobFieldKind.LookupRead:
                 case JobFieldKind.LookupWrite:
                     field.Lookup = data.GetLookup(data.Table.GetResource(spec.Component), tags);
+                    LogLookupAccess(ref data, key.World, tags, spec.Component, isWrite);
                     break;
             }
 
             return field;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void LogLookupAccess(
+            ref JobSchedulerData data,
+            int world,
+            TagSet tags,
+            TypeId component,
+            bool isWrite
+        )
+        {
+            for (int g = 0; g < data.Facts.Count; g++)
+            {
+                var group = GroupIndex.FromIndex(g);
+                if (
+                    data.Facts.HasTags(group, tags)
+                    && data.Table.Find(component, group) != ComponentTable.NoColumn
+                )
+                {
+                    data.LogAccess(world, group, component, isWrite);
+                }
+            }
         }
 
         static void AddColumn(ref JobSchedulerData data, ref JobField field, int column)
@@ -414,8 +444,8 @@ namespace Trecs.Internal
     }
 
     /// <summary>
-    /// A check of the caller's code that the scheduler fails, in Burst code or C#. Burst takes only a
-    /// literal message, so it logs the details first. Gated like TrecsAssert.
+    /// A check of the caller's code that the scheduler fails, in Burst code or C#. Gated like
+    /// TrecsAssert.
     /// </summary>
     internal static class SchedulerFailure
     {
@@ -432,15 +462,8 @@ namespace Trecs.Internal
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         public static void Throw(in FixedString512Bytes message)
         {
-            ThrowInCSharp(message);
-            UnityEngine.Debug.LogError(message);
-            throw new InvalidOperationException(
-                "Trecs: the scheduler failed. The error before this one says why."
-            );
+            // Burst takes a FixedString as an interpolation argument, not as a string.
+            throw new InvalidOperationException($"{message}");
         }
-
-        [BurstDiscard]
-        static void ThrowInCSharp(in FixedString512Bytes message) =>
-            throw new TrecsException(message.ToString());
     }
 }

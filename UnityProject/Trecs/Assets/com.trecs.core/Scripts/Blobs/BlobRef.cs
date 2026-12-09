@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Trecs.Internal;
@@ -70,15 +72,21 @@ namespace Trecs
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                TrecsAssert.That(
-                    IsValid,
-                    "BlobRef<T> dereferenced before BlobBuilder.Allocate populated it"
-                );
+                CheckValid();
                 fixed (int* thisPtr = &m_OffsetPtr)
                 {
                     return ref *(T*)((byte*)thisPtr + m_OffsetPtr);
                 }
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckValid()
+        {
+            if (!IsValid)
+                throw new InvalidOperationException(
+                    "BlobRef<T> dereferenced before BlobBuilder.Allocate populated it"
+                );
         }
 
         /// <summary>

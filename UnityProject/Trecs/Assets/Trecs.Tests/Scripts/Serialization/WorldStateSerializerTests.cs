@@ -606,7 +606,7 @@ namespace Trecs.Tests
 
             // Duplicate registration is an error — callers that need to swap
             // should Unregister first.
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
                 world.ComponentArraySerializerRegistry.Register(
                     new InertCustomSerializer<SerTestInt>()
                 )
@@ -1224,7 +1224,7 @@ namespace Trecs.Tests
 
             var data = SerializeWorld(world);
 
-            NAssert.Throws<TrecsException>(() => DeserializeWorld(world, data));
+            NAssert.Throws<InvalidOperationException>(() => DeserializeWorld(world, data));
         }
 
         #endregion

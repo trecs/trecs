@@ -186,7 +186,7 @@ namespace Trecs.Tests
             var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
             ptr.Dispose(chunkStore);
 
-            NAssert.Throws<TrecsException>(() => ptr.Read(chunkStore.Resolver));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Read(chunkStore.Resolver));
 
             chunkStore.Dispose();
         }
@@ -200,7 +200,7 @@ namespace Trecs.Tests
 
             var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new NativeUniquePtr<float>(ptr.Handle);
                 bad.Read(chunkStore.Resolver);
@@ -217,7 +217,7 @@ namespace Trecs.Tests
 
             var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new NativeUniquePtr<float>(ptr.Handle);
                 bad.Write(chunkStore.Resolver);

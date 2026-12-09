@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using NAssert = NUnit.Framework.Assert;
 
@@ -162,7 +163,7 @@ namespace Trecs.Tests
             );
             var wi = env.Accessor.WorldInfo;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<ResolverBall>.Value);
             });
@@ -197,7 +198,7 @@ namespace Trecs.Tests
             );
             var wi = env.Accessor.WorldInfo;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<ResolverCharacter>.Value);
             });
@@ -278,7 +279,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(b => { }, McTestEntity.Template);
             var wi = env.Accessor.WorldInfo;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<McBase>.Value);
             });
@@ -310,7 +311,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(b => { }, McTestEntity.Template);
             var wi = env.Accessor.WorldInfo;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<McBase, McPoisoned>.Value);
             });
@@ -348,7 +349,7 @@ namespace Trecs.Tests
             );
             var wi = env.Accessor.WorldInfo;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<ResolverCharacter>.Value);
             });
@@ -366,7 +367,7 @@ namespace Trecs.Tests
             );
             var a = env.Accessor;
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 a.AddEntity<ResolverCharacter>().Set(new TestInt { Value = 1 }).AssertComplete();
             });
@@ -413,7 +414,7 @@ namespace Trecs.Tests
             );
             var wi = env.Accessor.WorldInfo;
 
-            var ex = NAssert.Throws<TrecsException>(() =>
+            var ex = NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<ResolverCharacter>.Value);
             });
@@ -433,7 +434,7 @@ namespace Trecs.Tests
 
             // <McBase, McPoisoned> matches both {McBase, McAlive, McPoisoned}
             // and {McBase, McDead, McPoisoned}.
-            var ex = NAssert.Throws<TrecsException>(() =>
+            var ex = NAssert.Throws<InvalidOperationException>(() =>
             {
                 wi.GetSingleGroupWithTags(TagSet<McBase, McPoisoned>.Value);
             });
@@ -480,7 +481,7 @@ namespace Trecs.Tests
 
             // ResolverEnemy is registered as a Tag<> elsewhere in this fixture
             // but no group in this env contains it.
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 a.Warmup<ResolverEnemy>(initialCapacity: 4);
             });

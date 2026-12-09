@@ -13,8 +13,11 @@ namespace Trecs.Internal
     /// its safety checks are off. Arguments must not write. A check of external data, or of a state
     /// the developer cannot rule out, throws instead.
     ///
-    /// Format strings use <c>string.Format</c> placeholders; generic overloads do not box. In
-    /// Burst, the formatted throw is discarded and a throw with the bare message fires instead.
+    /// Format strings use <c>string.Format</c> placeholders; generic overloads do not box. A failed
+    /// check throws <see cref="InvalidOperationException"/>: in C# with the formatted message, in
+    /// Burst with an empty one. Burst takes text only from a literal at the <c>throw</c>, so a check
+    /// that Burst code reaches is a <c>[Conditional]</c> check method with the condition and an
+    /// interpolated literal message, as in Unity Collections.
     /// </summary>
     public static class TrecsAssert
     {
@@ -276,22 +279,23 @@ namespace Trecs.Internal
             }
         }
 
-        // In C# these throw first, with the formatted message. Burst discards them.
+        // In C# these throw first, with the formatted message. Burst discards them and throws the
+        // same type: Burst turns any other type into this one.
 
         [BurstDiscard]
-        static void ThrowManaged(string message) => throw new TrecsException(message);
+        static void ThrowManaged(string message) => throw new InvalidOperationException(message);
 
         [BurstDiscard]
         static void ThrowManagedFormatted<T>(string message, T arg1) =>
-            throw CreateException(message, arg1);
+            throw new InvalidOperationException(string.Format(message, arg1));
 
         [BurstDiscard]
         static void ThrowManagedFormatted<T1, T2>(string message, T1 arg1, T2 arg2) =>
-            throw CreateException(message, arg1, arg2);
+            throw new InvalidOperationException(string.Format(message, arg1, arg2));
 
         [BurstDiscard]
         static void ThrowManagedFormatted<T1, T2, T3>(string message, T1 arg1, T2 arg2, T3 arg3) =>
-            throw CreateException(message, arg1, arg2, arg3);
+            throw new InvalidOperationException(string.Format(message, arg1, arg2, arg3));
 
         [BurstDiscard]
         static void ThrowManagedFormatted<T1, T2, T3, T4>(
@@ -300,7 +304,7 @@ namespace Trecs.Internal
             T2 arg2,
             T3 arg3,
             T4 arg4
-        ) => throw CreateException(message, arg1, arg2, arg3, arg4);
+        ) => throw new InvalidOperationException(string.Format(message, arg1, arg2, arg3, arg4));
 
         [BurstDiscard]
         static void ThrowManagedFormatted<T1, T2, T3, T4, T5>(
@@ -310,11 +314,14 @@ namespace Trecs.Internal
             T3 arg3,
             T4 arg4,
             T5 arg5
-        ) => throw new TrecsException(string.Format(message, arg1, arg2, arg3, arg4, arg5));
+        ) =>
+            throw new InvalidOperationException(
+                string.Format(message, arg1, arg2, arg3, arg4, arg5)
+            );
 
         [BurstDiscard]
         static void ThrowManagedIsEqual<T>(T expected, T actual, string message) =>
-            throw new TrecsException(
+            throw new InvalidOperationException(
                 string.Format(
                     "{0}\nExpected (left): {1}, Actual (right): {2}",
                     message,

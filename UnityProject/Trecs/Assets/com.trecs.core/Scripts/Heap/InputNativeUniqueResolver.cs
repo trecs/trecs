@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -38,21 +39,19 @@ namespace Trecs.Internal
         public unsafe void* Resolve<T>(InputPtrHandle handle)
             where T : unmanaged
         {
-            TrecsAssert.That(!handle.IsNull, "Cannot resolve null InputPtrHandle");
+            CheckNotNull(handle);
             var found = _allocations.TryGetValue(handle, out var alloc);
-            TrecsAssert.That(
-                found,
-                "InputNativeUniqueResolver: handle {0} not found (already-trimmed frame, stale handle, or wrong heap?)",
-                handle.Value
-            );
-            TrecsAssert.That(
-                alloc.TypeHash == TypeId<T>.Value,
-                "InputNativeUniqueResolver: handle {0} type mismatch (allocated as TypeId={1}, read with TypeId={2})",
-                handle.Value,
-                alloc.TypeHash.Value,
-                TypeId<T>.Value.Value
-            );
+            if (!found)
+                ThrowNotFound(handle.Value);
+            HeapChecks.CheckTypeHash(handle.Value, alloc.TypeHash.Value, TypeId<T>.Value.Value);
             return (void*)alloc.Ptr;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckNotNull(InputPtrHandle handle)
+        {
+            if (handle.IsNull)
+                throw new InvalidOperationException("Cannot resolve a null InputPtrHandle");
         }
 
         /// <summary>
@@ -68,19 +67,17 @@ namespace Trecs.Internal
             }
 
             var found = _allocations.TryGetValue(handle, out var alloc);
-            TrecsAssert.That(
-                found,
-                "InputNativeUniqueResolver: handle {0} not found (already-trimmed frame, stale handle, or wrong heap?)",
-                handle.Value
-            );
-            TrecsAssert.That(
-                alloc.TypeHash == ArrayTag<T>(),
-                "InputNativeUniqueResolver: handle {0} is no array of the type read (allocated as TypeId={1})",
-                handle.Value,
-                alloc.TypeHash.Value
-            );
+            if (!found)
+                ThrowNotFound(handle.Value);
+            HeapChecks.CheckTypeHash(handle.Value, alloc.TypeHash.Value, ArrayTag<T>().Value);
             return new ReadOnlySpan<T>((void*)alloc.Ptr, alloc.Size / UnsafeUtility.SizeOf<T>());
         }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowNotFound(long handle) =>
+            throw new InvalidOperationException(
+                $"InputNativeUniqueResolver: handle {handle} not found (already-trimmed frame, stale handle, or wrong heap?)"
+            );
 
         // An array allocation's type tag: the element's TypeId, changed so that a single value of the element type
         // never matches it. Derived, not a TypeId of its own, so explicit type ids need no extra entry.

@@ -112,6 +112,7 @@ namespace Trecs.Internal
             _jobScheduler = jobScheduler;
             Clock.FixedDeltaTime = settings.FixedTimeStep;
             Clock.PoisonFixedTime = (byte)(settings.AssertNoTimeInFixedPhase ? 1 : 0);
+            _jobScheduler.Data.WarnOnJobSyncPoints = (byte)(settings.WarnOnJobSyncPoints ? 1 : 0);
             _entityInputQueue = entityInputQueue;
             _entitySubmitter = entitySubmitter;
 

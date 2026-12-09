@@ -51,20 +51,10 @@ namespace Trecs.Internal
             where T : unmanaged
         {
             bool found = TryResolveEntry(handle, out var entry);
-            TrecsAssert.That(
-                found,
-                "NativeSharedPtrResolver could not resolve handle {0} "
-                    + "(null, out of range, freed, or stale generation)",
-                handle
-            );
+            if (!found)
+                HeapChecks.ThrowNotResolved(handle);
 
-            TrecsAssert.That(
-                entry.TypeHash == TypeId<T>.Value.Value,
-                "Type hash mismatch for handle {0}: stored {1} != requested {2}",
-                handle,
-                entry.TypeHash,
-                TypeId<T>.Value.Value
-            );
+            HeapChecks.CheckTypeHash(handle, entry.TypeHash, TypeId<T>.Value.Value);
 
             return entry;
         }
@@ -106,20 +96,10 @@ namespace Trecs.Internal
             where T : unmanaged
         {
             bool found = TryResolveEntryWithSlotPtr(handle, out var entry, out slotPtr);
-            TrecsAssert.That(
-                found,
-                "NativeSharedPtrResolver could not resolve handle {0} "
-                    + "(null, out of range, freed, or stale generation)",
-                handle
-            );
+            if (!found)
+                HeapChecks.ThrowNotResolved(handle);
 
-            TrecsAssert.That(
-                entry.TypeHash == TypeId<T>.Value.Value,
-                "Type hash mismatch for handle {0}: stored {1} != requested {2}",
-                handle,
-                entry.TypeHash,
-                TypeId<T>.Value.Value
-            );
+            HeapChecks.CheckTypeHash(handle, entry.TypeHash, TypeId<T>.Value.Value);
 
             return entry;
         }
@@ -171,16 +151,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static uint EncodeHandle(uint generation, uint index)
         {
-            TrecsAssert.That(
-                index >= 1 && index <= NativeHeapResolver.MaxIndex,
-                "Side-table index {0} out of range",
-                index
-            );
-            TrecsAssert.That(
-                generation >= 1 && generation <= 0xFF,
-                "Generation {0} out of range",
-                generation
-            );
+            HeapChecks.CheckHandleParts(index, generation);
             return (generation << NativeHeapResolver.GenerationShift)
                 | (index & NativeHeapResolver.IndexMask);
         }

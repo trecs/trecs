@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Unity.Burst;
 using Unity.Collections;
@@ -88,14 +89,9 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly ref UnsafeList<byte> GetCell(int threadIdx, int groupIdx)
         {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            if (_cells == null)
-                throw new TrecsException("using invalid PerGroupAddBags");
-            if ((uint)threadIdx >= (uint)_threadsCount)
-                throw new TrecsException("threadIdx out of range");
-            if ((uint)groupIdx >= (uint)_groupsCount)
-                throw new TrecsException("groupIdx out of range");
-#endif
+            CheckCreated();
+            CollectionChecks.CheckIndexInRange(threadIdx, _threadsCount);
+            CollectionChecks.CheckIndexInRange(groupIdx, _groupsCount);
 
             int linearIndex = threadIdx * _groupsCount + groupIdx;
             return ref Unsafe.AsRef<UnsafeList<byte>>(
@@ -103,13 +99,17 @@ namespace Trecs.Internal
             );
         }
 
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckCreated()
+        {
+            if (_cells == null)
+                throw new InvalidOperationException("The PerGroupAddBags is not created");
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly int SlotSize(int groupIdx)
         {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            if ((uint)groupIdx >= (uint)_groupsCount)
-                throw new TrecsException("groupIdx out of range");
-#endif
+            CollectionChecks.CheckIndexInRange(groupIdx, _groupsCount);
             return _slotSizes[groupIdx];
         }
 
@@ -119,10 +119,7 @@ namespace Trecs.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte* AppendSlot(int threadIdx, int groupIdx)
         {
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            if ((uint)groupIdx >= (uint)_groupsCount)
-                throw new TrecsException("groupIdx out of range");
-#endif
+            CollectionChecks.CheckIndexInRange(groupIdx, _groupsCount);
             int slotSize = _slotSizes[groupIdx];
             ref var cell = ref GetCell(threadIdx, groupIdx);
             int prevLength = cell.Length;
@@ -135,7 +132,7 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_cells == null)
-                throw new TrecsException("using invalid PerGroupAddBags");
+                throw new InvalidOperationException("using invalid PerGroupAddBags");
 #endif
             int cellCount = _threadsCount * _groupsCount;
             for (int i = 0; i < cellCount; i++)
@@ -152,7 +149,7 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (_cells == null)
-                throw new TrecsException("using invalid PerGroupAddBags");
+                throw new InvalidOperationException("using invalid PerGroupAddBags");
 #endif
             int cellCount = _threadsCount * _groupsCount;
             for (int i = 0; i < cellCount; i++)

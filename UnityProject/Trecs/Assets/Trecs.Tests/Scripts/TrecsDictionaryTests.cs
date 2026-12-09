@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Trecs.Internal;
 using NAssert = NUnit.Framework.Assert;
@@ -669,7 +670,7 @@ namespace Trecs.Tests
             for (int i = 0; i < nw.Capacity; i++)
                 nw.AddNoResize(i, i);
 
-            NAssert.Throws<TrecsException>(() => nw.AddNoResize(-1, 0f));
+            NAssert.Throws<InvalidOperationException>(() => nw.AddNoResize(-1, 0f));
 
             dict.Dispose(cs);
             cs.Dispose();

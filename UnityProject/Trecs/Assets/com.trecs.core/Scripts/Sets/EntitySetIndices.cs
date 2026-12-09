@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Collections;
@@ -62,13 +63,10 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly void AssertNotMutatedDuringIteration()
         {
-            TrecsAssert.That(
-                _sourceDict.Count == _count,
-                "Set entry mutated during iteration. Add / Remove / "
-                    + "Clear on the same set + same group is not allowed while iterating that "
-                    + "group. Use the deferred Set<T>().Defer path instead, or stage the mutations "
-                    + "in a separate buffer and apply them after the iteration completes."
-            );
+            if (_sourceDict.Count != _count)
+                throw new InvalidOperationException(
+                    "Set entry mutated during iteration. Add / Remove / Clear on the same set + same group is not allowed while iterating that group. Use the deferred Set<T>().Defer path instead, or stage the mutations in a separate buffer and apply them after the iteration completes."
+                );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -113,14 +111,10 @@ namespace Trecs
             [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
             readonly void AssertNotMutatedDuringIteration()
             {
-                TrecsAssert.That(
-                    _sourceDict.Count == _count,
-                    "Set entry mutated during iteration. Add / Remove / "
-                        + "Clear on the same set + same group is not allowed while iterating "
-                        + "that group. Use the deferred Set<T>().Defer path instead, or stage the "
-                        + "mutations in a separate buffer and apply them after the iteration "
-                        + "completes."
-                );
+                if (_sourceDict.Count != _count)
+                    throw new InvalidOperationException(
+                        "Set entry mutated during iteration. Add / Remove / Clear on the same set + same group is not allowed while iterating that group. Use the deferred Set<T>().Defer path instead, or stage the mutations in a separate buffer and apply them after the iteration completes."
+                    );
             }
         }
     }

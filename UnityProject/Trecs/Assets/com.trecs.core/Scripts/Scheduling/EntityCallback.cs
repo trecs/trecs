@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using Trecs.Internal;
 using Unity.Burst;
 using Unity.Collections;
@@ -250,10 +251,7 @@ namespace Trecs.Internal
 
         public void AddEntry(int channel, int ordinal, int priority, int record)
         {
-            TrecsAssert.That(
-                !_invoking.Contains(channel),
-                "Cannot register a callback for an event during that event"
-            );
+            CheckNotInvoking(channel);
             while (_channels.Length <= channel)
             {
                 _channels.Add(new UnsafeList<EntityCallbackEntry>(0, _allocator));
@@ -268,6 +266,15 @@ namespace Trecs.Internal
                     Ordinal = ordinal,
                 }
             );
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckNotInvoking(int channel)
+        {
+            if (_invoking.Contains(channel))
+                throw new InvalidOperationException(
+                    $"Cannot register a callback for event channel {channel} during that event"
+                );
         }
 
         /// <returns>False: it ended already.</returns>

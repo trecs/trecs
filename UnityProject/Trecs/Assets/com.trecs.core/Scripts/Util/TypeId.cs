@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Burst;
@@ -125,12 +126,18 @@ namespace Trecs
             get
             {
                 var value = _value.Data;
-                TrecsAssert.That(
-                    value != 0,
-                    "TypeId<T>.Value accessed from Burst before the managed-side static ctor ran"
-                );
+                CheckInitialized(value);
                 return new TypeId(value);
             }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckInitialized(int value)
+        {
+            if (value == 0)
+                throw new InvalidOperationException(
+                    "TypeId<T>.Value accessed from Burst before the managed-side static ctor ran"
+                );
         }
 
         static TypeId()

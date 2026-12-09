@@ -170,7 +170,7 @@ namespace Trecs.Tests
                 write.InsertNoResize(0, i);
             }
 
-            NAssert.Throws<TrecsException>(() => write.InsertNoResize(0, -1));
+            NAssert.Throws<InvalidOperationException>(() => write.InsertNoResize(0, -1));
 
             list.Dispose(chunkStore);
             chunkStore.Dispose();
@@ -187,7 +187,7 @@ namespace Trecs.Tests
                 write.AddNoResize(i);
             }
 
-            NAssert.Throws<TrecsException>(() => write.AddNoResize(-1));
+            NAssert.Throws<InvalidOperationException>(() => write.AddNoResize(-1));
 
             list.Dispose(chunkStore);
             chunkStore.Dispose();
@@ -335,7 +335,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var list = TrecsList.Alloc<int>(chunkStore);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new TrecsList<float>(list.Handle);
                 bad.Read(chunkStore.Resolver);
@@ -350,7 +350,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateChunkStore();
             var bogus = new TrecsList<int>(new PtrHandle(12345));
-            NAssert.Throws<TrecsException>(() => bogus.Dispose(chunkStore));
+            NAssert.Throws<InvalidOperationException>(() => bogus.Dispose(chunkStore));
             chunkStore.Dispose();
         }
 
@@ -359,7 +359,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateChunkStore();
             var ptr = default(TrecsList<int>);
-            NAssert.Throws<TrecsException>(() => ptr.Read(chunkStore.Resolver));
+            NAssert.Throws<InvalidOperationException>(() => ptr.Read(chunkStore.Resolver));
             chunkStore.Dispose();
         }
 
@@ -893,7 +893,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var bogus = default(TrecsList<int>);
 
-            NAssert.Throws<TrecsException>(() => bogus.Write(chunkStore.Resolver));
+            NAssert.Throws<InvalidOperationException>(() => bogus.Write(chunkStore.Resolver));
 
             chunkStore.Dispose();
         }
@@ -904,7 +904,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var bogus = default(TrecsList<int>);
 
-            NAssert.Throws<TrecsException>(() => bogus.EnsureCapacity(chunkStore, 10));
+            NAssert.Throws<InvalidOperationException>(() => bogus.EnsureCapacity(chunkStore, 10));
 
             chunkStore.Dispose();
         }
@@ -915,7 +915,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var bogus = default(TrecsList<int>);
 
-            NAssert.Throws<TrecsException>(() => bogus.Dispose(chunkStore));
+            NAssert.Throws<InvalidOperationException>(() => bogus.Dispose(chunkStore));
 
             chunkStore.Dispose();
         }
@@ -983,8 +983,8 @@ namespace Trecs.Tests
             var w = list.Write(chunkStore.Resolver);
             w.Add(1);
 
-            NAssert.Throws<TrecsException>(() => w.RemoveAt(1));
-            NAssert.Throws<TrecsException>(() => w.RemoveAt(-1));
+            NAssert.Throws<InvalidOperationException>(() => w.RemoveAt(1));
+            NAssert.Throws<InvalidOperationException>(() => w.RemoveAt(-1));
 
             list.Dispose(chunkStore);
             chunkStore.Dispose();
@@ -998,11 +998,11 @@ namespace Trecs.Tests
             var w = list.Write(chunkStore.Resolver);
             w.Add(7);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var _ = w[1];
             });
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var _ = w[-1];
             });
@@ -1039,7 +1039,7 @@ namespace Trecs.Tests
 
             var list = TrecsList.Alloc<int>(unrestrictedWorld, 4);
 
-            NAssert.Throws<TrecsException>(() => list.Write(variableWorld));
+            NAssert.Throws<InvalidOperationException>(() => list.Write(variableWorld));
 
             list.Dispose(unrestrictedWorld);
         }
@@ -1063,13 +1063,13 @@ namespace Trecs.Tests
             var nativeVariable = variableAccessor.ToNative();
 
             // World-flag path
-            NAssert.Throws<TrecsException>(() => list.Write(in nativeVariable));
+            NAssert.Throws<InvalidOperationException>(() => list.Write(in nativeVariable));
 
             // Resolver-flag path: the resolver pulled off the same accessor
             // also carries the flag, so a job that holds the resolver alone
             // can't bypass the role check either.
             var resolver = nativeVariable.ChunkStoreResolver;
-            NAssert.Throws<TrecsException>(() => list.Write(in resolver));
+            NAssert.Throws<InvalidOperationException>(() => list.Write(in resolver));
 
             list.Dispose(unrestrictedWorld);
         }
@@ -1110,7 +1110,9 @@ namespace Trecs.Tests
 
             var list = TrecsList.Alloc<int>(unrestrictedWorld, 4);
 
-            NAssert.Throws<TrecsException>(() => list.EnsureCapacity(variableWorld, 100));
+            NAssert.Throws<InvalidOperationException>(() =>
+                list.EnsureCapacity(variableWorld, 100)
+            );
 
             list.Dispose(unrestrictedWorld);
         }
@@ -1118,14 +1120,14 @@ namespace Trecs.Tests
         [Test]
         public void EnsureCapacity_PastIntMaxByteSize_ThrowsClearly()
         {
-            // T = long (8 bytes). int.MaxValue / 8 ~ 268M elements is the cap.
-            // Beyond that, byte size overflows int. ComputeNewCapacity catches it
-            // with a clear "TrecsList capacity overflow" message before the chunk
-            // store sees a negative size.
+            // T = long (8 bytes): past int.MaxValue / 8 elements the byte size overflows int.
             var chunkStore = CreateChunkStore();
             var list = TrecsList.Alloc<long>(chunkStore, 4);
 
-            NAssert.Throws<TrecsException>(() => list.EnsureCapacity(chunkStore, int.MaxValue));
+            var exception = NAssert.Throws<InvalidOperationException>(() =>
+                list.EnsureCapacity(chunkStore, int.MaxValue)
+            );
+            StringAssert.Contains("exceeds int.MaxValue bytes", exception.Message);
 
             list.Dispose(chunkStore);
             chunkStore.Dispose();

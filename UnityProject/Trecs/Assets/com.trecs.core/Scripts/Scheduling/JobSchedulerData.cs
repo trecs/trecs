@@ -130,6 +130,9 @@ namespace Trecs.Internal
         // The rest of it is fixed, or shared with the world.
         public UnsafeList<NativeWorldAccessor> Worlds;
 
+        // [world]: its accessor's debug name, for messages.
+        public UnsafeList<FixedString64Bytes> WorldNames;
+
         public UnsafeList<JobPlan> Plans;
         public UnsafeHashMap<JobPlanKey, int> PlanIndices;
 
@@ -139,6 +142,13 @@ namespace Trecs.Internal
 
         // Of main-thread component access. A world's role rules hold for its life, so a column found once stays allowed.
         public UnsafeHashMap<ColumnKey, int> AccessColumns;
+
+        // Each component access that a world's main-thread code or plans found a column for,
+        // once each. World drains it into the access recorder. Checks only.
+        public UnsafeList<ColumnKey> AccessLog;
+
+        // 1: a main-thread access that completes a job logs a warning. Checks only.
+        public byte WarnOnJobSyncPoints;
 
         public UnsafeList<JobLookup> Lookups;
 
@@ -192,6 +202,9 @@ namespace Trecs.Internal
             InputResolver = default;
             Scheduler = default;
             Worlds = new(64, allocator);
+            WorldNames = new(64, allocator);
+            AccessLog = new(256, allocator);
+            WarnOnJobSyncPoints = 0;
             Tracker = new JobTracker(Table, allocator);
             Plans = new(256, allocator);
             PlanIndices = new(256, allocator);
@@ -225,6 +238,8 @@ namespace Trecs.Internal
             ColumnIndices.Dispose();
             Callbacks.Dispose();
             Worlds.Dispose();
+            WorldNames.Dispose();
+            AccessLog.Dispose();
             Tracker.Dispose();
             if (Table.IsCreated)
             {
@@ -304,15 +319,70 @@ namespace Trecs.Internal
             return column;
         }
 
+        /// <summary>Waits for the jobs that use the column, before main-thread access.</summary>
+        public void CompleteForAccess(int world, int column, bool isWrite)
+        {
+            bool completed = isWrite
+                ? Tracker.CompleteForWrite(column)
+                : Tracker.CompleteForRead(column);
+            if (completed)
+            {
+                WarnSyncPoint(world, column, isWrite);
+            }
+        }
+
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        readonly void WarnSyncPoint(int world, int column, bool isWrite)
+        {
+#if !TRECS_IS_PROFILING
+            if (WarnOnJobSyncPoints == 0)
+            {
+                return;
+            }
+
+            var values = Table[column];
+            var name = WorldNames[world];
+            var component = Facts.GetComponentName(values.Component);
+            var group = Facts.GetName(values.Group);
+            if (isWrite)
+            {
+                Debug.LogWarning(
+                    $"Sync point in '{name}': main-thread write access to {component} in group {group} completed outstanding jobs. Consider reordering systems to avoid this."
+                );
+            }
+            else
+            {
+                Debug.LogWarning(
+                    $"Sync point in '{name}': main-thread read access to {component} in group {group} completed outstanding writer job. Consider reordering systems to avoid this."
+                );
+            }
+#endif
+        }
+
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        public void LogAccess(int world, GroupIndex group, TypeId component, bool isWrite)
+        {
+            AccessLog.Add(
+                new ColumnKey
+                {
+                    World = world,
+                    Group = group,
+                    Component = component,
+                    IsWrite = (byte)(isWrite ? 1 : 0),
+                }
+            );
+        }
+
         [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
         [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
         readonly void CheckIsExecutingAccessor(int world)
         {
-            TrecsAssert.That(
-                ExecutingAccessorId == 0 || Worlds[world].AccessorId == ExecutingAccessorId,
-                "Accessor {0} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state.",
-                Worlds[world].AccessorId
-            );
+            if (!(ExecutingAccessorId == 0 || Worlds[world].AccessorId == ExecutingAccessorId))
+                throw new InvalidOperationException(
+                    $"Accessor {Worlds[world].AccessorId} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state."
+                );
         }
 
         public int AddLookup(int resource, ReadOnlyList<GroupIndex> groups)

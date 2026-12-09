@@ -169,7 +169,7 @@ namespace Trecs.Tests
             var list = TrecsList.Alloc<int>(chunkStore, 8);
             list.Dispose(chunkStore);
 
-            NAssert.Throws<TrecsException>(() => list.Read(chunkStore.Resolver));
+            NAssert.Throws<InvalidOperationException>(() => list.Read(chunkStore.Resolver));
 
             chunkStore.Dispose();
         }
@@ -322,7 +322,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var list = TrecsList.Alloc<int>(chunkStore, 4);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new TrecsList<float>(list.Handle);
                 bad.Read(chunkStore.Resolver);
@@ -338,7 +338,7 @@ namespace Trecs.Tests
             var chunkStore = CreateChunkStore();
             var list = TrecsList.Alloc<int>(chunkStore, 4);
 
-            NAssert.Throws<TrecsException>(() =>
+            NAssert.Throws<InvalidOperationException>(() =>
             {
                 var bad = new TrecsList<float>(list.Handle);
                 bad.Write(chunkStore.Resolver);
