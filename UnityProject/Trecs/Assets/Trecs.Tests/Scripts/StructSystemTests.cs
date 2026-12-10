@@ -91,8 +91,19 @@ namespace Trecs.Tests
             int read = World.Set<AlphaSet>().Read.Count;
             int matches = World.Query().WithTags<TestAlpha>().Matches(group) ? 1 : 0;
             int notMatches = World.Query().WithoutTags<TestAlpha>().Matches(group) ? 1 : 0;
+            var groups = World.Query().WithTags<TestAlpha>().Groups();
+            int groupMatch = groups.Count == 1 && groups[0] == group ? 1 : 0;
+            int iterated = 0;
+            foreach (var g in groups)
+                if (g == group)
+                    iterated++;
             World.GlobalComponent<TestGlobalInt>().Write.Value =
-                inSet * 1000 + read * 100 + matches * 10 + notMatches;
+                iterated * 100000
+                + groupMatch * 10000
+                + inSet * 1000
+                + read * 100
+                + matches * 10
+                + notMatches;
             World.SetSystemPaused(0, true);
         }
     }
@@ -176,7 +187,7 @@ namespace Trecs.Tests
             expected.Fork();
             expected.NextUint();
             NAssert.AreEqual(expected.GetState(), env.Accessor.FixedRng.GetState());
-            NAssert.AreEqual(2210, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
+            NAssert.AreEqual(112210, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
             NAssert.IsTrue(env.Accessor.IsSystemPaused(0));
         }
 

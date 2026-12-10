@@ -123,6 +123,9 @@ namespace Trecs
         public string Role;
         public bool HasPriority;
         public int Priority;
+
+        // Default true so legacy snapshots without this field keep showing the toggle.
+        public bool HasExecute = true;
         public List<string> DependsOnSystemDebugNames = new();
 
         // Inverse of DependsOnSystemDebugNames. Computed at schema build
@@ -838,6 +841,7 @@ namespace Trecs
                             Role = s.Phase.ToAccessorRole().ToString(),
                             HasPriority = s.ExecutionPriority.HasValue,
                             Priority = s.ExecutionPriority ?? 0,
+                            HasExecute = s.HasExecute,
                         };
                         var deps = s.SystemDependencies;
                         if (deps.IsValid)

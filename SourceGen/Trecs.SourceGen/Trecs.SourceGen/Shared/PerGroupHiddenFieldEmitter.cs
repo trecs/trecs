@@ -32,6 +32,7 @@ namespace Trecs.SourceGen.Shared
             if (needsGroupField)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{indent}{GeneratedCodeAttributes.NeverBrowsableLine}");
                 sb.AppendLine($"{indent}{visibility} GroupIndex {f}GroupIndex;");
             }
 
@@ -40,6 +41,7 @@ namespace Trecs.SourceGen.Shared
             if (needsGlobalIndexOffset)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{indent}{GeneratedCodeAttributes.NeverBrowsableLine}");
                 sb.AppendLine($"{indent}{visibility} int {f}GlobalIndexOffset;");
             }
 
@@ -47,6 +49,7 @@ namespace Trecs.SourceGen.Shared
             if (hasNativeWorldAccessor)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{indent}{GeneratedCodeAttributes.NeverBrowsableLine}");
                 sb.AppendLine($"{indent}{visibility} ConcurrentWorld {f}nwa;");
             }
 
@@ -56,6 +59,7 @@ namespace Trecs.SourceGen.Shared
             if (needsEntityHandleBuffer)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{indent}{GeneratedCodeAttributes.NeverBrowsableLine}");
                 sb.AppendLine($"{indent}{visibility} EntityHandleBuffer {f}EntityHandles;");
             }
         }

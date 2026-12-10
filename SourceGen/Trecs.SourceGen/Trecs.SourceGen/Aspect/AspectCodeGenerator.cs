@@ -92,12 +92,14 @@ namespace Trecs.SourceGen.Aspect
         )
         {
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
+            sb.AppendLine(indentLevel, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(indentLevel, "EntityIndex __entityIndex;");
             sb.AppendLine();
 
             foreach (var c in allComponents)
             {
                 sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
+                sb.AppendLine(indentLevel, GeneratedCodeAttributes.NeverBrowsableLine);
                 sb.AppendLine(indentLevel, $"readonly {c.BufferTypeName} {c.BufferFieldName};");
             }
 
@@ -117,6 +119,7 @@ namespace Trecs.SourceGen.Aspect
                 entityIndexParams.Add($"in {c.BufferTypeName} {c.BufferParamName}");
 
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
+            sb.AppendLine(indentLevel, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(indentLevel, $"public {typeName}(");
             sb.AppendParameterList(entityIndexParams, indentLevel);
             sb.AppendLine(0, ")");
@@ -136,6 +139,7 @@ namespace Trecs.SourceGen.Aspect
                 groupParams.Add($"in {c.BufferTypeName} {c.BufferParamName}");
 
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
+            sb.AppendLine(indentLevel, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(indentLevel, $"internal {typeName}(");
             sb.AppendParameterList(groupParams, indentLevel);
             sb.AppendLine(0, ")");
@@ -802,10 +806,7 @@ namespace Trecs.SourceGen.Aspect
             sb.AppendLine();
 
             // Constructor
-            sb.AppendLine(
-                indentLevel + 1,
-                "[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]"
-            );
+            sb.AppendLine(indentLevel + 1, GeneratedCodeAttributes.NeverBrowsableLine);
             {
                 var ctorSig = new StringBuilder("public NativeFactory(");
                 for (int i = 0; i < allComponents.Length; i++)

@@ -133,6 +133,7 @@ namespace {nameSpace}
     [ExecutePriority(-1000)]
     [AllowMultiple]
     {GeneratedCodeAttributes.Line}
+    {GeneratedCodeAttributes.NeverBrowsableLine}
     public class {className} : ISystem, Trecs.Internal.ISystemInternal
     {{
         WorldAccessor __world;
@@ -203,6 +204,7 @@ namespace {nameSpace}
 
         [BurstCompile]
         {GeneratedCodeAttributes.Line}
+        {GeneratedCodeAttributes.NeverBrowsableLine}
         internal struct InterpolateJob : IJobFor
         {{
             public ComponentBufferRead<{componentName}> CurrentValues;

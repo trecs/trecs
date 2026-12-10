@@ -79,20 +79,14 @@ namespace Trecs.Internal
             string debugName
         )
         {
-            var subscription = AddObserver(
-                new ReadOnlyList<GroupIndex>(new List<GroupIndex> { group }),
-                entityEvent,
-                priority,
-                observer,
-                debugName,
-                warnsAtDispose: true
-            );
+            var subscription = AddRecord(observer, debugName, warnsAtDispose: true);
+            Callbacks.AddEntry(entityEvent, group, 0, priority, subscription.Record);
             return new ActionDisposable(() => Callbacks.Remove(subscription));
         }
 
         /// <summary>A C# observer, in the same order as callbacks that run in Burst.</summary>
         internal EntityCallbackSubscription AddObserver(
-            ReadOnlyList<GroupIndex> groups,
+            QueryGroups groups,
             EntityCallbackEvents events,
             int priority,
             Delegate observer,

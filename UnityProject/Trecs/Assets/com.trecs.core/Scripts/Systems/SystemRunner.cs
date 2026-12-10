@@ -503,8 +503,7 @@ namespace Trecs.Internal
 
             _systems.AddRange(loadInfo.Systems);
 
-            List<int> GetRun(List<int> sorted) =>
-                sorted.FindAll(i => _systems[i].System is IExecuteInBurst or IExecuteInCSharp);
+            List<int> GetRun(List<int> sorted) => sorted.FindAll(i => _systems[i].HasExecute);
 
             _inputRun = GetRun(_sortedInputSystems);
             _fixedRun = GetRun(_sortedFixedSystems);

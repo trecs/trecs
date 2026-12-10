@@ -856,6 +856,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(2, $"void {hook}InBurst()");
             GenerateBurstCall(sb, hook);
             GenerateBurstEntry(sb, systemName, hook, burstAttribute);
@@ -880,6 +881,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(2, burstAttribute);
             sb.AppendLine(
                 2,
@@ -903,6 +905,7 @@ namespace Trecs.SourceGen
             var info = model.Info;
             const string worldType = "WorldAccessor";
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, GeneratedCodeAttributes.NeverBrowsableLine);
             sb.AppendLine(2, $"{worldType} __world;");
             sb.AppendLine();
             sb.AppendLine(2, GeneratedCodeAttributes.Line);

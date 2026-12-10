@@ -1624,6 +1624,7 @@ namespace Trecs.SourceGen
             if (model.BurstAttribute.Length > 0)
                 sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine($"{ind}private partial struct {jobStructName} : {jobInterface}");
             sb.AppendLine($"{ind}{{");
 
@@ -2083,6 +2084,7 @@ namespace Trecs.SourceGen
         {
             string body = ind + "    ";
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine(
                 $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(WorldAccessor {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
@@ -2108,6 +2110,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine(
                 $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(WorldAccessor {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
@@ -2146,6 +2149,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine(
                 $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(QueryBuilder {GenPrefix}builder{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
@@ -2325,6 +2329,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine(
                 $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(SparseQueryBuilder {GenPrefix}builder{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
@@ -2523,6 +2528,7 @@ namespace Trecs.SourceGen
             if (model.BurstAttribute.Length > 0)
                 sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine($"{ind}private struct {shimName} : IJobParallelForBatch");
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{innerInd}public {jobStructName} Inner;");

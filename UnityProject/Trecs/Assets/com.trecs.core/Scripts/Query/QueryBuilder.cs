@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using Trecs.Collections;
 using Trecs.Internal;
 using UnityEngine;
 
@@ -83,73 +82,6 @@ namespace Trecs.Internal
             if (_count >= Capacity)
                 throw new InvalidOperationException($"A query has at most {Capacity} terms");
         }
-
-        // The key of the managed query engine. C# only.
-        internal readonly GroupQueryKey ToKey()
-        {
-            TagSet tags = default,
-                noTags = default;
-            ComponentTypeIdSet components = default,
-                noComponents = default;
-            for (int i = 0; i < _count; i++)
-            {
-                int id = _ids[i];
-                switch ((QueryTermKind)_kinds[i])
-                {
-                    case QueryTermKind.Tag:
-                        tags = Merge(tags, TagSet.FromTags(new Tag(id)));
-                        break;
-                    case QueryTermKind.NoTag:
-                        noTags = Merge(noTags, TagSet.FromTags(new Tag(id)));
-                        break;
-                    case QueryTermKind.Tags:
-                        tags = Merge(tags, new TagSet(id));
-                        break;
-                    case QueryTermKind.NoTags:
-                        noTags = Merge(noTags, new TagSet(id));
-                        break;
-                    case QueryTermKind.Component:
-                        components = Merge(components, MakeComponents(id));
-                        break;
-                    case QueryTermKind.NoComponent:
-                        noComponents = Merge(noComponents, MakeComponents(id));
-                        break;
-                    case QueryTermKind.Components:
-                        components = Merge(components, new ComponentTypeIdSet(new TypeIdSet(id)));
-                        break;
-                    default:
-                        noComponents = Merge(
-                            noComponents,
-                            new ComponentTypeIdSet(new TypeIdSet(id))
-                        );
-                        break;
-                }
-            }
-
-            return new GroupQueryKey(tags, noTags, components, noComponents);
-        }
-
-        static TagSet Merge(TagSet existing, TagSet addition) =>
-            existing.IsNull ? addition : existing.CombineWith(addition);
-
-        static ComponentTypeIdSet Merge(ComponentTypeIdSet existing, ComponentTypeIdSet addition)
-        {
-            if (existing.IsNull)
-            {
-                return addition;
-            }
-
-            var components = addition.Components;
-            for (int i = 0; i < components.Count; i++)
-            {
-                existing = existing.Add(components[i]);
-            }
-
-            return existing;
-        }
-
-        static ComponentTypeIdSet MakeComponents(int id) =>
-            new(TypeIdSet.FromMember(new TypeId(id)));
     }
 }
 
@@ -302,14 +234,8 @@ namespace Trecs
         public readonly bool Matches(GroupIndex group) =>
             Contains(ref World.Data, GroupRange(), group);
 
-        /// <summary>The groups that match the criteria. C# only.</summary>
-        public readonly ReadOnlyList<GroupIndex> Groups()
-        {
-            CheckHasCriterion();
-            var groups = World.WorldInfo.QueryEngine.ResolveGroups(Terms.ToKey());
-            World.AssertNoVariableUpdateOnlyGroupsForFixedRole(groups);
-            return groups;
-        }
+        /// <summary>The groups that match the criteria.</summary>
+        public readonly QueryGroups Groups() => new(World, GroupRange());
 
         /// <summary>
         /// Returns a dense group slice iterator for queries without set filters.
@@ -684,7 +610,60 @@ namespace Trecs
         public bool MoveNext() => _indices.MoveNext();
     }
 
-    /// <summary>Like <see cref="IndexQueryIterator"/>, for Burst code on the main thread.</summary>
+    /// <summary>What <see cref="QueryBuilder.Groups"/> returns.</summary>
+    public readonly struct QueryGroups
+    {
+        readonly WorldAccessor _world;
+        readonly RangeInt _groups;
+
+        internal QueryGroups(WorldAccessor world, RangeInt groups)
+        {
+            _world = world;
+            _groups = groups;
+        }
+
+        public int Count => _groups.length;
+
+        public GroupIndex this[int index]
+        {
+            get
+            {
+                CheckBounds(index);
+                return _world.Data.Groups[_groups.start + index].Group;
+            }
+        }
+
+        public Enumerator GetEnumerator() => new(_world, _groups);
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckBounds(int index)
+        {
+            if ((uint)index >= (uint)_groups.length)
+                throw new IndexOutOfRangeException(
+                    $"Index {index} is out of range of QueryGroups length {_groups.length}"
+                );
+        }
+
+        public struct Enumerator
+        {
+            readonly WorldAccessor _world;
+            readonly int _end;
+            int _index;
+
+            internal Enumerator(WorldAccessor world, RangeInt groups)
+            {
+                _world = world;
+                _end = groups.end;
+                _index = groups.start - 1;
+            }
+
+            public readonly GroupIndex Current => _world.Data.Groups[_index].Group;
+
+            public bool MoveNext() => ++_index < _end;
+        }
+    }
+
+    /// <summary>What <see cref="QueryBuilder.Indices"/> returns.</summary>
     public struct IndexQueryIterator
     {
         readonly WorldAccessor _world;
@@ -734,7 +713,7 @@ namespace Trecs
         }
     }
 
-    /// <summary>Like <see cref="DenseGroupSliceIterator"/>, for Burst code on the main thread.</summary>
+    /// <summary>What <see cref="QueryBuilder.GroupSlices"/> returns.</summary>
     public struct DenseGroupSliceIterator
     {
         readonly WorldAccessor _world;
@@ -779,7 +758,7 @@ namespace Trecs
         }
     }
 
-    /// <summary>Like <see cref="HandleQueryIterator"/>, for Burst code on the main thread.</summary>
+    /// <summary>What <see cref="QueryBuilder.Handles"/> returns.</summary>
     public struct HandleQueryIterator
     {
         IndexQueryIterator _indices;

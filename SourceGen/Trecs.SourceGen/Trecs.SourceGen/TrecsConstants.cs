@@ -50,6 +50,8 @@ namespace Trecs.SourceGen
             + "\", \""
             + Version
             + "\")]";
+        public const string NeverBrowsableLine =
+            "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
     }
 
     internal static class TrecsCodeGenConstants

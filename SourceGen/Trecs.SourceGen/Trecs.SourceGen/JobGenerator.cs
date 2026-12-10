@@ -1927,6 +1927,7 @@ namespace Trecs.SourceGen
                     ? $"ComponentBufferRead<{type}>"
                     : $"ComponentBufferWrite<{type}>";
                 sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+                sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
                 sb.AppendLine($"{ind}private {bufferType} {BufferFieldName(i)};");
             }
 
@@ -1941,10 +1942,12 @@ namespace Trecs.SourceGen
             );
 
             sb.AppendLine($"{ind}#if TRECS_IS_PROFILING");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine($"{ind}[Unity.Collections.NativeDisableParallelForRestriction]");
             sb.AppendLine(
                 $"{ind}internal Unity.Collections.NativeArray<long> {FromWorldEmitter.JobFieldPrefix}timing;"
             );
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine($"{ind}[Unity.Collections.LowLevel.Unsafe.NativeSetThreadIndex]");
             sb.AppendLine($"{ind}internal int {FromWorldEmitter.JobFieldPrefix}threadIndex;");
             sb.AppendLine($"{ind}#endif");
@@ -1953,6 +1956,7 @@ namespace Trecs.SourceGen
         static void EmitExecuteShim(StringBuilder sb, in JobModel model, string ind)
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine($"{ind}public void Execute(int i)");
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
@@ -2645,6 +2649,7 @@ namespace Trecs.SourceGen
             if (model.BurstAttribute.Length > 0)
                 sb.AppendLine($"{ind}{model.BurstAttribute}");
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
+            sb.AppendLine($"{ind}{GeneratedCodeAttributes.NeverBrowsableLine}");
             sb.AppendLine(
                 $"{ind}private struct {FromWorldEmitter.JobFieldPrefix}SparseShim : IWorldJobFor"
             );

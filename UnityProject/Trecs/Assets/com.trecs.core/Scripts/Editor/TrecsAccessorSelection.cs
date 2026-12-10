@@ -512,6 +512,7 @@ namespace Trecs
             public string Phase;
             public bool HasPriority;
             public int Priority;
+            public bool HasExecute;
             public List<string> DependsOnSystemDebugNames = new();
             public List<string> DependentSystemDebugNames = new();
 
@@ -539,6 +540,7 @@ namespace Trecs
             entry.Phase = systemInfo.Phase.ToString();
             entry.HasPriority = systemInfo.ExecutionPriority.HasValue;
             entry.Priority = systemInfo.ExecutionPriority ?? 0;
+            entry.HasExecute = systemInfo.HasExecute;
             var deps = systemInfo.SystemDependencies;
             if (deps.IsValid && allSystems != null)
             {
@@ -594,6 +596,7 @@ namespace Trecs
                 Phase = sys.Phase,
                 HasPriority = sys.HasPriority,
                 Priority = sys.Priority,
+                HasExecute = sys.HasExecute,
             };
             if (sys.DependsOnSystemDebugNames != null)
             {
@@ -638,19 +641,28 @@ namespace Trecs
 
             FillSystemFoldout(_dependsOnFoldout, entry.DependsOnSystemDebugNames, linker);
             FillSystemFoldout(_dependentsFoldout, entry.DependentSystemDebugNames, linker);
-            // Cache mode: lock the toggle on (accessor stale; can't drive
-            // runtime). Live mode hands control to UpdateRuntimeFields.
-            if (isCache)
+            if (!entry.HasExecute)
             {
-                _enabledToggle.SetValueWithoutNotify(true);
-                _enabledToggle.SetEnabled(false);
-                _enabledToggle.tooltip =
-                    "Cached schema — system enable state isn't editable from a snapshot.";
+                _enabledToggle.style.display = DisplayStyle.None;
+                _enabledOverrideLabel.style.display = DisplayStyle.None;
             }
             else
             {
-                _enabledToggle.SetEnabled(true);
-                _enabledToggle.tooltip = string.Empty;
+                _enabledToggle.style.display = DisplayStyle.Flex;
+                // Cache mode: lock the toggle on (accessor stale; can't drive
+                // runtime). Live mode hands control to UpdateRuntimeFields.
+                if (isCache)
+                {
+                    _enabledToggle.SetValueWithoutNotify(true);
+                    _enabledToggle.SetEnabled(false);
+                    _enabledToggle.tooltip =
+                        "Cached schema — system enable state isn't editable from a snapshot.";
+                }
+                else
+                {
+                    _enabledToggle.SetEnabled(true);
+                    _enabledToggle.tooltip = string.Empty;
+                }
             }
         }
 
@@ -664,7 +676,13 @@ namespace Trecs
             // Enabled toggle controls (and reflects) the Editor disable channel
             // via the schema source. Other blockers (Playback / User channels,
             // deterministic Paused) are surfaced via _enabledOverrideLabel below.
-            if (src.IsLive && liveSystem != null && liveRunner != null && aref.SystemIndex >= 0)
+            if (
+                src.IsLive
+                && liveSystem != null
+                && liveSystem.HasExecute
+                && liveRunner != null
+                && aref.SystemIndex >= 0
+            )
             {
                 _suppressToggleEvents = true;
                 try

@@ -451,29 +451,6 @@ namespace Trecs
             );
         }
 
-        // A Fixed-role query that resolves to a [VariableUpdateOnly] group leaks render-cadence state
-        // into the simulation: the predicate is wrong, so reject it rather than filter.
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertNoVariableUpdateOnlyGroupsForFixedRole(ReadOnlyList<GroupIndex> groups)
-        {
-            if (!IsFixed)
-            {
-                return;
-            }
-
-            for (int i = 0; i < groups.Count; i++)
-            {
-                var template = WorldInfo.GetResolvedTemplateForGroup(groups[i]);
-                TrecsAssert.That(
-                    !template.VariableUpdateOnly,
-                    "Query from Fixed-role accessor {0} resolved to [VariableUpdateOnly] template {1} (group {2}). VUO templates are render-cadence state and must not be queried from Fixed — narrow the predicate (e.g. add a WithoutTags constraint) or move the query to a Variable / Input system.",
-                    DebugName,
-                    template.DebugName,
-                    groups[i]
-                );
-            }
-        }
-
         // While a Fixed-role system executes, only its own accessor may touch ECS state.
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertIsCurrentlyExecutingAccessor()
