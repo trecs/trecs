@@ -6,19 +6,19 @@ namespace Trecs
     /// <summary>
     /// Read-only view over a single group's entity handle array.
     /// Provides O(1) indexed access to EntityHandles without the per-iteration
-    /// dictionary lookup that <see cref="EntityIndex.ToHandle(NativeWorldAccessor)"/> requires.
-    /// Constructed by source-generated job code for <c>[FromWorld] NativeEntityHandleBuffer</c> fields.
+    /// dictionary lookup that <see cref="EntityIndex.ToHandle(ConcurrentWorld)"/> requires.
+    /// Constructed by source-generated job code for <c>[FromWorld] EntityHandleBuffer</c> fields.
     /// <para>
     /// <see cref="Length"/> equals the group's live entity count. Every index in
     /// <c>[0, Length)</c> returns a valid, non-null <see cref="EntityHandle"/>.
     /// </para>
     /// </summary>
-    public readonly struct NativeEntityHandleBuffer
+    public readonly struct EntityHandleBuffer
     {
         readonly NativeBuffer<int> _ids;
         readonly NativeBuffer<EntityHandleMapElement> _forwardMap;
 
-        internal NativeEntityHandleBuffer(
+        internal EntityHandleBuffer(
             NativeBuffer<int> ids,
             NativeBuffer<EntityHandleMapElement> forwardMap
         )

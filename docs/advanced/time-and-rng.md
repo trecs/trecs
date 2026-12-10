@@ -96,7 +96,7 @@ var settings = new WorldSettings { RandomSeed = 42 };
 
 ## Time in jobs
 
-`NativeWorldAccessor` provides time values in Burst jobs:
+`ConcurrentWorld` provides time values in Burst jobs:
 
 ```csharp
 float dt = nativeWorldAccessor.DeltaTime;

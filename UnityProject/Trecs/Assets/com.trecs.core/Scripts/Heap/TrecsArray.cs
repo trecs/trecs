@@ -56,7 +56,12 @@ namespace Trecs
         }
 
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public static unsafe TrecsArray<T> Alloc<T>(in NativeWorldAccessor world, int length)
+        public static unsafe TrecsArray<T> Alloc<T>(
+            in ConcurrentWorld world,
+            int length,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
+        )
             where T : unmanaged
         {
             CollectionChecks.CheckLength(length);
@@ -72,24 +77,8 @@ namespace Trecs
                 out _
             );
             world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
+            NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsArray<T>(handle, length);
-        }
-
-        public static TrecsArray<T> Alloc<T>(
-            SystemWorld world,
-            int length,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T : unmanaged
-        {
-            var array = Alloc<T>(world.ToNative(), length);
-            if (!array.Handle.IsNull)
-            {
-                NativeHeap.RecordCallerInCSharp(world, array.Handle, callerFile, callerLine);
-            }
-
-            return array;
         }
 
         // The chunk store takes an int size.
@@ -203,13 +192,11 @@ namespace Trecs
             chunkStore.Free(Handle);
         }
 
-        public readonly TrecsArrayRead<T> Read(in NativeWorldAccessor nativeWorld) =>
+        public readonly TrecsArrayRead<T> Read(in ConcurrentWorld nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
-        public readonly TrecsArrayRead<T> Read(SystemWorld world) => Read(world.ToNative());
-
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        public readonly unsafe void Dispose(in ConcurrentWorld world)
         {
             if (Handle.IsNull)
             {
@@ -220,12 +207,10 @@ namespace Trecs
             resolver.MutableHeap.Free(Handle);
         }
 
-        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
-
         /// <summary>
         /// Burst-compatible read view. Pass a resolver obtained via
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or
-        /// <see cref="NativeWorldAccessor.ChunkStoreResolver"/>.
+        /// <see cref="ConcurrentWorld.ChunkStoreResolver"/>.
         /// </summary>
         public readonly unsafe TrecsArrayRead<T> Read(in NativeHeapResolver resolver)
         {
@@ -258,7 +243,7 @@ namespace Trecs
         internal readonly TrecsArrayWrite<T> Write(NativeHeap chunkStore) =>
             Write(chunkStore.Resolver);
 
-        internal readonly TrecsArrayWrite<T> Write(in NativeWorldAccessor nativeWorld) =>
+        internal readonly TrecsArrayWrite<T> Write(in ConcurrentWorld nativeWorld) =>
             Write(nativeWorld.ChunkStoreResolver);
 
         // Resolves the single data slot and validates its TypeId. Used by both Read
@@ -337,16 +322,13 @@ namespace Trecs
         /// </summary>
         public static TrecsArrayWrite<T> Write<T>(
             this ref TrecsArray<T> array,
-            in NativeWorldAccessor nativeWorld
+            in ConcurrentWorld nativeWorld
         )
             where T : unmanaged => array.Write(in nativeWorld);
 
-        public static TrecsArrayWrite<T> Write<T>(this ref TrecsArray<T> array, SystemWorld world)
-            where T : unmanaged => array.Write(world.ToNative());
-
         /// <summary>
         /// Pass a resolver obtained via <see cref="WorldAccessor.NativeHeapResolver"/>
-        /// or <see cref="NativeWorldAccessor.ChunkStoreResolver"/>.
+        /// or <see cref="ConcurrentWorld.ChunkStoreResolver"/>.
         /// </summary>
         public static TrecsArrayWrite<T> Write<T>(
             this ref TrecsArray<T> array,

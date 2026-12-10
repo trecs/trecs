@@ -30,10 +30,10 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct MissingFromWorldJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Marked;
+                    public Trecs.ComponentBufferRead<CPos> Marked;
 
                     // Same container type, no [FromWorld] — should fire TRECS081.
-                    public Trecs.NativeComponentBufferRead<CPos> Forgotten;
+                    public Trecs.ComponentBufferRead<CPos> Forgotten;
 
                     public void Execute() { }
                 }
@@ -46,7 +46,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
     [Test]
     public void TRECS082_FromWorldInlineTagsOnNativeComponentRead()
     {
-        // NativeComponentRead<T> resolves a single component via an EntityIndex,
+        // ComponentRead<T> resolves a single component via an EntityIndex,
         // not via a TagSet. Inline Tag/Tags on the [FromWorld] attribute is
         // therefore meaningless — the EntityIndex is supplied at schedule time.
         const string source = """
@@ -58,7 +58,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct SinglePosJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(typeof(PlayerTag))]
-                    public Trecs.NativeComponentRead<CPos> Pos;
+                    public Trecs.ComponentRead<CPos> Pos;
 
                     public void Execute() { }
                 }
@@ -71,7 +71,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
     [Test]
     public void TRECS082_FromWorldInlineTagsOnNativeComponentWrite()
     {
-        // Same shape as the read-side test above, but for NativeComponentWrite<T>.
+        // Same shape as the read-side test above, but for ComponentWrite<T>.
         const string source = """
             namespace Sample
             {
@@ -81,7 +81,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct SinglePosWriteJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(typeof(PlayerTag))]
-                    public Trecs.NativeComponentWrite<CPos> Pos;
+                    public Trecs.ComponentWrite<CPos> Pos;
 
                     public void Execute() { }
                 }
@@ -110,7 +110,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct ManyTagsJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(typeof(TagA), typeof(TagB), typeof(TagC), typeof(TagD), typeof(TagE))]
-                    public Trecs.NativeComponentBufferRead<CPos> Buffer;
+                    public Trecs.ComponentBufferRead<CPos> Buffer;
 
                     public void Execute() { }
                 }
@@ -123,7 +123,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
     [Test]
     public void TRECS084_FromWorldInlineTagsOnNativeWorldAccessor()
     {
-        // NativeWorldAccessor is constructed via world.ToNative() — there's no
+        // ConcurrentWorld is constructed via world.ToConcurrent() — there's no
         // group resolution to apply tags to.
         const string source = """
             namespace Sample
@@ -134,7 +134,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct NwaJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(typeof(PlayerTag))]
-                    public Trecs.NativeWorldAccessor World;
+                    public Trecs.ConcurrentWorld World;
 
                     public void Execute() { }
                 }
@@ -156,7 +156,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct BufferJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(MatchByComponents = true)]
-                    public Trecs.NativeComponentBufferRead<CPos> Positions;
+                    public Trecs.ComponentBufferRead<CPos> Positions;
 
                     public void Execute() { }
                 }
@@ -178,7 +178,7 @@ public class Diagnostics_TRECS080_to_085_FromWorldFieldTests
                 public partial struct LookupJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(Tag = typeof(PlayerTag), MatchByComponents = true)]
-                    public Trecs.NativeComponentLookupRead<CPos> Positions;
+                    public Trecs.ComponentLookupRead<CPos> Positions;
 
                     public void Execute() { }
                 }

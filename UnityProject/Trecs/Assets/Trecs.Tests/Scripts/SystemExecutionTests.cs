@@ -325,7 +325,7 @@ namespace Trecs.Tests
             env.World.Tick();
             env.World.LateTick();
 
-            NAssert.IsTrue(system.HasAccessor, "System should have SystemWorld during Execute");
+            NAssert.IsTrue(system.HasAccessor, "System should have WorldAccessor during Execute");
         }
 
         #endregion

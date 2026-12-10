@@ -125,7 +125,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
 
         [ForEachEntity(typeof(FrenzyTags.Fish))]
         [WrapAsJob]
-        static void RunWrapAsJobAspect(in Fish fish, in NativeWorldAccessor world)
+        static void RunWrapAsJobAspect(in Fish fish, in ConcurrentWorld world)
         {
             if (!fish.TargetMeal.IsNull)
             {
@@ -139,7 +139,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
             in Velocity velocity,
             in TargetMeal meal,
             ref Position position,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             if (!meal.Value.IsNull)
@@ -188,14 +188,14 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
             public float DeltaTime;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<Velocity> Velocities;
+            public ComponentBufferRead<Velocity> Velocities;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<TargetMeal> TargetMeals;
+            public ComponentBufferRead<TargetMeal> TargetMeals;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<Position> Positions;
+            public ComponentBufferWrite<Position> Positions;
 
             public void Execute(int i)
             {

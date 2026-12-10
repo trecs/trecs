@@ -110,7 +110,7 @@ The chunk model's advantage is per-chunk metadata: change-filter version numbers
 | **Entity-iterating job** | `IJobEntity` | [`[WrapAsJob]`](../performance/jobs-and-burst.md) / `IJobFor` + `[ForEachEntity]` |
 | **Component lookup wiring** | Manual `GetComponentLookup` | [`[FromWorld]`](../advanced/advanced-jobs.md#fromworld-auto-wiring-job-fields) auto-wiring |
 | **`JobHandle` dependency wiring** | Auto-tracked per-system via `state.Dependency` (framework threads input/output based on declared component access). Within a single system, multiple schedules are still hand-threaded through `state.Dependency`, and fan-in across handles uses `JobHandle.CombineDependencies`. Granularity is per component type globally. | Auto-wired per-job from declared component access — the [dependency tracker](../performance/dependency-tracking.md) infers the right input handle at every `ScheduleParallel`, including across multiple schedules in one system. Granularity is per `(component, group)`, so jobs touching the same component on different groups run in parallel. |
-| **Structural ops from a job** | `EntityCommandBuffer.ParallelWriter` | [`NativeWorldAccessor`](../performance/jobs-and-burst.md#nativeworldaccessor) for structural ops |
+| **Structural ops from a job** | `EntityCommandBuffer.ParallelWriter` | [`ConcurrentWorld`](../performance/jobs-and-burst.md#nativeworldaccessor) for structural ops |
 | **Deterministic ordering of parallel ops** | `sortKey` on `EntityCommandBuffer` | [Sort keys](../entity-management/structural-changes.md#deterministic-submission) for deterministic ordering |
 
 ### Determinism & networking

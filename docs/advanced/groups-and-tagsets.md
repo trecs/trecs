@@ -58,7 +58,7 @@ foreach (var slice in accessor.Query().WithTags<GameTags.Player>().GroupSlices()
 }
 ```
 
-`ComponentBuffer<T>(group)` returns a `ComponentBufferAccessor<T>` — use `.Read` or `.Write` to get the native buffer (`NativeComponentBufferRead<T>` / `NativeComponentBufferWrite<T>`). The choice registers the access with the [dependency tracker](../performance/dependency-tracking.md).
+`ComponentBuffer<T>(group)` returns a `ComponentBufferAccessor<T>` — use `.Read` or `.Write` to get the native buffer (`ComponentBufferRead<T>` / `ComponentBufferWrite<T>`). The choice registers the access with the [dependency tracker](../performance/dependency-tracking.md).
 
 ### Sparse GroupSlices (set members)
 

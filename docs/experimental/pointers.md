@@ -179,12 +179,12 @@ See [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) fo
 
 ### Pointers in jobs
 
-Only the **native** variants (`NativeUniquePtr<T>` / `NativeSharedPtr<T>`) work inside Burst jobs. Resolve through the `NativeWorldAccessor`:
+Only the **native** variants (`NativeUniquePtr<T>` / `NativeSharedPtr<T>`) work inside Burst jobs. Resolve through the `ConcurrentWorld`:
 
 ```csharp
 [ForEachEntity(typeof(MyTag))]
 [WrapAsJob]
-static void Execute(ref Trail trail, in NativeWorldAccessor world)
+static void Execute(ref Trail trail, in ConcurrentWorld world)
 {
     ref var trailData = ref trail.Value.Write(world.ChunkStoreResolver).Value;
     // ... mutate trailData ...
@@ -233,7 +233,7 @@ var ptr = InputNativeArrayPtr.Alloc<Command>(World, pendingCommands);
 foreach (var command in input.Commands.Read(World)) { /* ... */ }
 ```
 
-Input pointers have **no `Dispose`** — storage is bulk-released when the input frame retires. Reading works the same as persistent siblings: `ptr.Read(world)` on the main thread, with a `SystemWorld` in Burst too, or `ptr.Read(in resolver)` from a job.
+Input pointers have **no `Dispose`** — storage is bulk-released when the input frame retires. Reading works the same as persistent siblings: `ptr.Read(world)` on the main thread, with a `WorldAccessor` in Burst too, or `ptr.Read(in resolver)` from a job.
 
 ### Source-generator rules
 

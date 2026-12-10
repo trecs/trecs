@@ -337,7 +337,8 @@ namespace Trecs.Internal
         {
             var found = data.Plans[plan];
             Resolve(ref data, found);
-            FillShared(ref data, found, callback, isRun: false);
+            // A callback runs on the main thread, as a job that runs through Run does.
+            FillShared(ref data, found, callback, isRun: true);
             FillGroup(ref data, found, group, 0, callback);
         }
 
@@ -564,26 +565,29 @@ namespace Trecs.Internal
                 {
                     case JobFieldKind.BufferRead:
                     case JobFieldKind.BufferWrite:
-                        job.Field<NativeComponentBufferWrite<byte>>(field.Offset) =
-                            MakeBuffer<byte>(ref data, field, GetColumn(ref data, field));
+                        job.Field<ComponentBufferWrite<byte>>(field.Offset) = MakeBuffer<byte>(
+                            ref data,
+                            field,
+                            GetColumn(ref data, field)
+                        );
                         break;
                     case JobFieldKind.Group:
                         job.Field<GroupIndex>(field.Offset) = field.Group;
                         break;
                     case JobFieldKind.Handles:
-                        job.Field<NativeEntityHandleBuffer>(field.Offset) = data.GetHandleBuffer(
+                        job.Field<EntityHandleBuffer>(field.Offset) = data.GetHandleBuffer(
                             field.Group
                         );
                         break;
                     case JobFieldKind.SingleRead:
                     case JobFieldKind.SingleWrite:
-                        job.Field<NativeComponentWrite<AnyComponent>>(field.Offset) = new(
+                        job.Field<ComponentWrite<AnyComponent>>(field.Offset) = new(
                             MakeBuffer<AnyComponent>(ref data, field, field.Found),
                             0
                         );
                         break;
                     case JobFieldKind.World:
-                        ref var filled = ref job.Field<NativeWorldAccessor>(field.Offset);
+                        ref var filled = ref job.Field<ConcurrentWorld>(field.Offset);
                         filled = data.Worlds[plan.World];
 
                         if (isRun)
@@ -611,8 +615,11 @@ namespace Trecs.Internal
                 {
                     case JobFieldKind.IterationRead:
                     case JobFieldKind.IterationWrite:
-                        job.Field<NativeComponentBufferWrite<byte>>(field.Offset) =
-                            MakeBuffer<byte>(ref data, field, GetColumn(ref data, field, group));
+                        job.Field<ComponentBufferWrite<byte>>(field.Offset) = MakeBuffer<byte>(
+                            ref data,
+                            field,
+                            GetColumn(ref data, field, group)
+                        );
                         break;
                     case JobFieldKind.IterationGroup:
                         job.Field<GroupIndex>(field.Offset) = data.Groups[
@@ -620,7 +627,7 @@ namespace Trecs.Internal
                         ].Group;
                         break;
                     case JobFieldKind.IterationHandles:
-                        job.Field<NativeEntityHandleBuffer>(field.Offset) = data.GetHandleBuffer(
+                        job.Field<EntityHandleBuffer>(field.Offset) = data.GetHandleBuffer(
                             data.Groups[plan.Groups.start + group].Group
                         );
                         break;
@@ -641,7 +648,7 @@ namespace Trecs.Internal
                 ref var field = ref data.Fields.ElementAt(f);
                 if (field.Kind is JobFieldKind.LookupRead or JobFieldKind.LookupWrite)
                 {
-                    job.Field<NativeComponentLookupWrite<AnyComponent>>(field.Offset) = new(
+                    job.Field<ComponentLookupWrite<AnyComponent>>(field.Offset) = new(
                         data.GetLookup(field.Lookup)
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                         ,
@@ -655,7 +662,7 @@ namespace Trecs.Internal
             }
         }
 
-        static NativeComponentBufferWrite<T> MakeBuffer<T>(
+        static ComponentBufferWrite<T> MakeBuffer<T>(
             ref JobSchedulerData data,
             in JobField field,
             int columnIndex
@@ -665,9 +672,9 @@ namespace Trecs.Internal
             ref var column = ref data.Table[columnIndex];
             var values = column.Values.Reinterpret<T>();
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeComponentBufferWrite<T>(values, column.Safety, field.StaticSafetyId);
+            return new ComponentBufferWrite<T>(values, column.Safety, field.StaticSafetyId);
 #else
-            return new NativeComponentBufferWrite<T>(values);
+            return new ComponentBufferWrite<T>(values);
 #endif
         }
     }

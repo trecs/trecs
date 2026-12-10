@@ -80,8 +80,8 @@ namespace Trecs.SourceGen.Shared
         }
 
         static bool IsLookup(in FromWorldFieldEmitModel e) =>
-            e.Kind == FromWorldFieldKind.NativeComponentLookupRead
-            || e.Kind == FromWorldFieldKind.NativeComponentLookupWrite;
+            e.Kind == FromWorldFieldKind.ComponentLookupRead
+            || e.Kind == FromWorldFieldKind.ComponentLookupWrite;
 
         static string LookupLocal(in FromWorldFieldEmitModel e) => e.HoistedGroupsLocal + "_lookup";
 
@@ -135,8 +135,7 @@ namespace Trecs.SourceGen.Shared
             bool isTracking
         )
         {
-            string isRead =
-                e.Kind == FromWorldFieldKind.NativeComponentLookupRead ? "true" : "false";
+            string isRead = e.Kind == FromWorldFieldKind.ComponentLookupRead ? "true" : "false";
             sb.AppendLine(
                 isTracking
                     ? $"{body}{GenPrefix}scheduler.TrackLookup({depsOrHandle}, {LookupLocal(e)}, {isRead}, {GenPrefix}jobName);"
@@ -157,12 +156,12 @@ namespace Trecs.SourceGen.Shared
                 var t = e.GenericArgDisplay;
                 switch (e.Kind)
                 {
-                    case FromWorldFieldKind.NativeComponentBufferRead:
-                    case FromWorldFieldKind.NativeComponentBufferWrite:
+                    case FromWorldFieldKind.ComponentBufferRead:
+                    case FromWorldFieldKind.ComponentBufferWrite:
                     {
                         var rid = $"ResourceId.Component<{t}>()";
                         var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentBufferRead
+                            e.Kind == FromWorldFieldKind.ComponentBufferRead
                                 ? "IncludeReadDep"
                                 : "IncludeWriteDep";
                         sb.AppendLine(
@@ -170,12 +169,12 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeComponentRead:
-                    case FromWorldFieldKind.NativeComponentWrite:
+                    case FromWorldFieldKind.ComponentRead:
+                    case FromWorldFieldKind.ComponentWrite:
                     {
                         var rid = $"ResourceId.Component<{t}>()";
                         var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentRead
+                            e.Kind == FromWorldFieldKind.ComponentRead
                                 ? "IncludeReadDep"
                                 : "IncludeWriteDep";
                         sb.AppendLine(
@@ -183,8 +182,8 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeComponentLookupRead:
-                    case FromWorldFieldKind.NativeComponentLookupWrite:
+                    case FromWorldFieldKind.ComponentLookupRead:
+                    case FromWorldFieldKind.ComponentLookupWrite:
                     {
                         if (lookups)
                             EmitLookupDeps(sb, body, e, $"{GenPrefix}deps", isTracking: false);
@@ -195,14 +194,14 @@ namespace Trecs.SourceGen.Shared
                         EmitNativeFactoryDeps(sb, body, e, isTracking: false);
                         break;
                     }
-                    case FromWorldFieldKind.NativeSetCommandBuffer:
+                    case FromWorldFieldKind.SetCommandBuffer:
                     {
                         sb.AppendLine(
                             $"{body}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetCommandBufferDepsForJob<{t}>({GenPrefix}deps);"
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeEntitySetIndices:
+                    case FromWorldFieldKind.JobSetIndices:
                     {
                         var rid = $"ResourceId.Set(EntitySet<{t}>.Value.Id)";
                         sb.AppendLine(
@@ -210,16 +209,16 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeSetRead:
+                    case FromWorldFieldKind.JobSetRead:
                     {
                         sb.AppendLine(
                             $"{body}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetReadDepsForJob<{t}>({GenPrefix}deps);"
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeWorldAccessor:
+                    case FromWorldFieldKind.ConcurrentWorld:
                     case FromWorldFieldKind.GroupIndex:
-                    case FromWorldFieldKind.NativeEntityHandleBuffer:
+                    case FromWorldFieldKind.EntityHandleBuffer:
                         break;
                 }
             }
@@ -320,32 +319,32 @@ namespace Trecs.SourceGen.Shared
                 var t = e.GenericArgDisplay;
                 switch (e.Kind)
                 {
-                    case FromWorldFieldKind.NativeComponentBufferRead:
+                    case FromWorldFieldKind.ComponentBufferRead:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetBufferReadForJob<{t}>({e.HoistedSingleGroupLocal}).buffer;"
                         );
                         break;
-                    case FromWorldFieldKind.NativeComponentBufferWrite:
+                    case FromWorldFieldKind.ComponentBufferWrite:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetBufferWriteForJob<{t}>({e.HoistedSingleGroupLocal}).buffer;"
                         );
                         break;
-                    case FromWorldFieldKind.NativeComponentRead:
+                    case FromWorldFieldKind.ComponentRead:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetNativeComponentReadForJob<{t}>({e.ScheduleParamName});"
                         );
                         break;
-                    case FromWorldFieldKind.NativeComponentWrite:
+                    case FromWorldFieldKind.ComponentWrite:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetNativeComponentWriteForJob<{t}>({e.ScheduleParamName});"
                         );
                         break;
-                    case FromWorldFieldKind.NativeComponentLookupRead:
+                    case FromWorldFieldKind.ComponentLookupRead:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupReadForJob<{t}>({LookupLocal(e)});"
                         );
                         break;
-                    case FromWorldFieldKind.NativeComponentLookupWrite:
+                    case FromWorldFieldKind.ComponentLookupWrite:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeComponentLookupWriteForJob<{t}>({LookupLocal(e)});"
                         );
@@ -355,24 +354,24 @@ namespace Trecs.SourceGen.Shared
                         EmitNativeFactoryFieldAssignment(sb, body, e);
                         break;
                     }
-                    case FromWorldFieldKind.NativeSetCommandBuffer:
+                    case FromWorldFieldKind.SetCommandBuffer:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeSetCommandBufferForJob<{t}>();"
                         );
                         break;
-                    case FromWorldFieldKind.NativeEntitySetIndices:
+                    case FromWorldFieldKind.JobSetIndices:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetSetIndicesForJob<{t}>({e.HoistedSingleGroupLocal});"
                         );
                         break;
-                    case FromWorldFieldKind.NativeSetRead:
+                    case FromWorldFieldKind.JobSetRead:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.CreateNativeSetReadForJob<{t}>();"
                         );
                         break;
-                    case FromWorldFieldKind.NativeWorldAccessor:
+                    case FromWorldFieldKind.ConcurrentWorld:
                         sb.AppendLine(
-                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.ToNative();"
+                            $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.ToConcurrent();"
                         );
                         break;
                     case FromWorldFieldKind.GroupIndex:
@@ -380,7 +379,7 @@ namespace Trecs.SourceGen.Shared
                             $"{body}{GenPrefix}job.{e.FieldName} = {e.HoistedSingleGroupLocal};"
                         );
                         break;
-                    case FromWorldFieldKind.NativeEntityHandleBuffer:
+                    case FromWorldFieldKind.EntityHandleBuffer:
                         sb.AppendLine(
                             $"{body}{GenPrefix}job.{e.FieldName} = {GenPrefix}world.GetEntityHandleBufferForJob({e.HoistedSingleGroupLocal});"
                         );
@@ -402,12 +401,12 @@ namespace Trecs.SourceGen.Shared
                 var t = e.GenericArgDisplay;
                 switch (e.Kind)
                 {
-                    case FromWorldFieldKind.NativeComponentBufferRead:
-                    case FromWorldFieldKind.NativeComponentBufferWrite:
+                    case FromWorldFieldKind.ComponentBufferRead:
+                    case FromWorldFieldKind.ComponentBufferWrite:
                     {
                         var rid = $"ResourceId.Component<{t}>()";
                         var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentBufferRead
+                            e.Kind == FromWorldFieldKind.ComponentBufferRead
                                 ? "TrackJobRead"
                                 : "TrackJobWrite";
                         sb.AppendLine(
@@ -415,12 +414,12 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeComponentRead:
-                    case FromWorldFieldKind.NativeComponentWrite:
+                    case FromWorldFieldKind.ComponentRead:
+                    case FromWorldFieldKind.ComponentWrite:
                     {
                         var rid = $"ResourceId.Component<{t}>()";
                         var method =
-                            e.Kind == FromWorldFieldKind.NativeComponentRead
+                            e.Kind == FromWorldFieldKind.ComponentRead
                                 ? "TrackJobRead"
                                 : "TrackJobWrite";
                         sb.AppendLine(
@@ -428,8 +427,8 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeComponentLookupRead:
-                    case FromWorldFieldKind.NativeComponentLookupWrite:
+                    case FromWorldFieldKind.ComponentLookupRead:
+                    case FromWorldFieldKind.ComponentLookupWrite:
                     {
                         if (lookups)
                             EmitLookupDeps(sb, body, e, $"{GenPrefix}handle", isTracking: true);
@@ -440,12 +439,12 @@ namespace Trecs.SourceGen.Shared
                         EmitNativeFactoryDeps(sb, body, e, isTracking: true);
                         break;
                     }
-                    case FromWorldFieldKind.NativeSetCommandBuffer:
+                    case FromWorldFieldKind.SetCommandBuffer:
                         sb.AppendLine(
                             $"{body}{GenPrefix}world.TrackNativeSetCommandBufferDepsForJob<{t}>({GenPrefix}handle);"
                         );
                         break;
-                    case FromWorldFieldKind.NativeEntitySetIndices:
+                    case FromWorldFieldKind.JobSetIndices:
                     {
                         var rid = $"ResourceId.Set(EntitySet<{t}>.Value.Id)";
                         sb.AppendLine(
@@ -453,18 +452,18 @@ namespace Trecs.SourceGen.Shared
                         );
                         break;
                     }
-                    case FromWorldFieldKind.NativeSetRead:
+                    case FromWorldFieldKind.JobSetRead:
                         sb.AppendLine(
                             $"{body}{GenPrefix}world.TrackNativeSetReadDepsForJob<{t}>({GenPrefix}handle);"
                         );
                         break;
-                    case FromWorldFieldKind.NativeWorldAccessor:
+                    case FromWorldFieldKind.ConcurrentWorld:
                         sb.AppendLine(
                             $"{body}{GenPrefix}scheduler.TrackJob({GenPrefix}handle, {GenPrefix}jobName);"
                         );
                         break;
                     case FromWorldFieldKind.GroupIndex:
-                    case FromWorldFieldKind.NativeEntityHandleBuffer:
+                    case FromWorldFieldKind.EntityHandleBuffer:
                         break;
                 }
             }

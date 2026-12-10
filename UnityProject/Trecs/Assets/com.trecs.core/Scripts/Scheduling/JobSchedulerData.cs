@@ -128,7 +128,7 @@ namespace Trecs.Internal
 
         // One per accessor that schedules or runs a struct system, and keeps its time up to date.
         // The rest of it is fixed, or shared with the world.
-        public UnsafeList<NativeWorldAccessor> Worlds;
+        public UnsafeList<ConcurrentWorld> Worlds;
 
         // [world]: its accessor's debug name, for messages.
         public UnsafeList<FixedString64Bytes> WorldNames;
@@ -219,7 +219,7 @@ namespace Trecs.Internal
             Callbacks = new EntityCallbackRegistry(allocator);
         }
 
-        public void Dispose()
+        public unsafe void Dispose()
         {
             for (int i = 0; i < Lookups.Length; i++)
             {
@@ -237,6 +237,11 @@ namespace Trecs.Internal
             Groups.Dispose();
             ColumnIndices.Dispose();
             Callbacks.Dispose();
+            for (int i = 0; i < Worlds.Length; i++)
+            {
+                AllocatorManager.Free(Worlds.Allocator, Worlds[i].State);
+            }
+
             Worlds.Dispose();
             WorldNames.Dispose();
             AccessLog.Dispose();
@@ -502,11 +507,11 @@ namespace Trecs.Internal
         // An empty group has nothing for a lookup to reach.
         bool IsReachable(int column) => Table[column].ReadableCount > 0;
 
-        public unsafe NativeEntityHandleBuffer GetHandleBuffer(GroupIndex group)
+        public unsafe EntityHandleBuffer GetHandleBuffer(GroupIndex group)
         {
             var ids = HandleIdsByGroup[group.Index];
             return ids.IsCreated
-                ? new NativeEntityHandleBuffer(
+                ? new EntityHandleBuffer(
                     new NativeBuffer<int>(ids.Ptr, ids.Length),
                     NativeBuffer<EntityHandleMapElement>.FromNativeList(HandleMap)
                 )

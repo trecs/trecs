@@ -47,7 +47,7 @@ namespace Trecs.SourceGen.Aspect
     /// for that component. All of these are derived from the component's <see cref="Microsoft.CodeAnalysis.ITypeSymbol"/>
     /// at transform time; once built, the symbol is dropped.
     /// </summary>
-    /// <param name="DisplayString">Fully-qualified type name, e.g. <c>"MyNs.CMyComp"</c>. Used inside generic instantiations like <c>NativeComponentBufferRead&lt;T&gt;</c>, <c>WithComponents&lt;T&gt;</c>, <c>ComponentBuffer&lt;T&gt;</c>.</param>
+    /// <param name="DisplayString">Fully-qualified type name, e.g. <c>"MyNs.CMyComp"</c>. Used inside generic instantiations like <c>ComponentBufferRead&lt;T&gt;</c>, <c>WithComponents&lt;T&gt;</c>, <c>ComponentBuffer&lt;T&gt;</c>.</param>
     /// <param name="PropertyName">Prefix-stripped pascal-case property name, e.g. <c>"MyComp"</c> from <c>"CMyComp"</c>. Used to name properties and as a stem for field/variable names.</param>
     /// <param name="CamelPropertyName">Camel-case form of <see cref="PropertyName"/>, e.g. <c>"myComp"</c>. Used for internal field names (<c>__myCompBuffer</c>) and constructor parameter names (<c>myCompBuffer</c>).</param>
     /// <param name="IsReadOnly">True iff the component is in the aspect's read set but not its write set. Determines Read vs Write buffer/lookup types and access expressions.</param>
@@ -66,13 +66,13 @@ namespace Trecs.SourceGen.Aspect
     {
         public string BufferTypeName =>
             IsReadOnly
-                ? $"NativeComponentBufferRead<{DisplayString}>"
-                : $"NativeComponentBufferWrite<{DisplayString}>";
+                ? $"ComponentBufferRead<{DisplayString}>"
+                : $"ComponentBufferWrite<{DisplayString}>";
 
         public string LookupTypeName =>
             IsReadOnly
-                ? $"NativeComponentLookupRead<{DisplayString}>"
-                : $"NativeComponentLookupWrite<{DisplayString}>";
+                ? $"ComponentLookupRead<{DisplayString}>"
+                : $"ComponentLookupWrite<{DisplayString}>";
 
         public string ComponentBufferSuffix => IsReadOnly ? "Read" : "Write";
 

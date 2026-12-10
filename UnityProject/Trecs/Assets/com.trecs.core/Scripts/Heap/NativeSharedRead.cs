@@ -12,7 +12,7 @@ namespace Trecs
     /// <summary>
     /// Read-only safety-checked view over a <see cref="NativeSharedPtr{T}"/> allocation.
     /// Obtain via <see cref="NativeSharedPtr{T}.Read(WorldAccessor)"/> on the main thread,
-    /// or <see cref="NativeSharedPtr{T}.Read(in NativeWorldAccessor)"/> in Burst jobs.
+    /// or <see cref="NativeSharedPtr{T}.Read(in ConcurrentWorld)"/> in Burst jobs.
     ///
     /// <para><b>Shipping-build use-after-dispose guard.</b> The wrapper captures the
     /// slot's <c>NativeSharedHeapSideTableEntry.Generation</c> at Open and re-checks on

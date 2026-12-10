@@ -30,10 +30,11 @@ namespace Trecs.SourceGen.Shared
         EntityIndex,
         EntityHandle,
         GlobalIndex,
-        NativeWorldAccessor,
+        ConcurrentWorld,
+        MainThreadWorld,
         PassThrough,
-        NativeSetRead,
-        NativeSetCommandBuffer,
+        JobSetRead,
+        SetCommandBuffer,
         FromWorld,
         FromSingleEntityAspect,
         FromSingleEntityComponentRead,
@@ -154,7 +155,11 @@ namespace Trecs.SourceGen.Shared
             get
             {
                 foreach (var p in Params)
-                    if (p.Role == AutoJobParamRoleKind.NativeWorldAccessor)
+                    if (
+                        p.Role
+                        is AutoJobParamRoleKind.ConcurrentWorld
+                            or AutoJobParamRoleKind.MainThreadWorld
+                    )
                         return true;
                 return false;
             }
@@ -185,8 +190,8 @@ namespace Trecs.SourceGen.Shared
                 {
                     bool canPlan = p.Role switch
                     {
-                        AutoJobParamRoleKind.NativeSetRead
-                        or AutoJobParamRoleKind.NativeSetCommandBuffer
+                        AutoJobParamRoleKind.JobSetRead
+                        or AutoJobParamRoleKind.SetCommandBuffer
                         or AutoJobParamRoleKind.FromSingleEntityAspect => false,
                         AutoJobParamRoleKind.FromWorld => JobPlanEmitter.CanPlan(
                             FromWorldFields[p.FromWorldIndex].Kind

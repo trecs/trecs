@@ -408,7 +408,7 @@ namespace Trecs
             TrecsInspectorLinks.PreviewClearRequested -= OnPreviewClear;
             TrecsSchemaCache.SchemaSaved -= OnSchemaSaved;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChangedForExpansion;
-            _selectedAccessor = null;
+            _selectedAccessor = default;
 
             // Flush any in-flight expansion state into SessionState so a
             // window-close-then-reopen during the same editor session
@@ -1159,7 +1159,7 @@ namespace Trecs
                 return;
             }
             _selectedWorld = world;
-            _selectedAccessor = null;
+            _selectedAccessor = default;
             // Live source needs both world + accessor. Accessor is created
             // lazily by TryGetAccessor on the next refresh tick — we'll
             // (re)build the live source then, inside RefreshTick.
@@ -1213,7 +1213,7 @@ namespace Trecs
             int n = 0;
             foreach (var entry in _selectedWorld.GetAccessorsById())
             {
-                var dbg = entry.Value?.DebugName;
+                var dbg = entry.Value.DebugName;
                 if (dbg == null || !TrecsEditorAccessorNames.Contains(dbg))
                 {
                     n++;
@@ -1224,19 +1224,20 @@ namespace Trecs
 
         bool TryGetAccessor(out WorldAccessor accessor)
         {
-            accessor = null;
+            accessor = default;
             if (_selectedWorld == null || _selectedWorld.IsDisposed)
             {
                 return false;
             }
             try
             {
-                _selectedAccessor ??= _selectedWorld.CreateAccessor(
-                    AccessorRole.Unrestricted,
-                    "TrecsHierarchyWindow"
-                );
+                if (!_selectedAccessor.IsCreated)
+                    _selectedAccessor = _selectedWorld.CreateAccessor(
+                        AccessorRole.Unrestricted,
+                        "TrecsHierarchyWindow"
+                    );
                 accessor = _selectedAccessor;
-                return accessor != null;
+                return accessor.IsCreated;
             }
             catch (Exception)
             {
@@ -2108,7 +2109,7 @@ namespace Trecs
                 {
                     return false;
                 }
-                if (totalCount > 0 && _selectedAccessor != null)
+                if (totalCount > 0 && _selectedAccessor.IsCreated)
                 {
                     tplChildren = new List<TreeViewItemData<RowData>>();
                     var hasPartitions = rt.Partitions.Count > 0;
@@ -2480,7 +2481,7 @@ namespace Trecs
                 // cache rows have no count (entities aren't snapshotted).
                 int count = 0;
                 bool showCount = false;
-                if (src.SupportsEntityIteration && sref.HasLiveSet && _selectedAccessor != null)
+                if (src.SupportsEntityIteration && sref.HasLiveSet && _selectedAccessor.IsCreated)
                 {
                     try
                     {

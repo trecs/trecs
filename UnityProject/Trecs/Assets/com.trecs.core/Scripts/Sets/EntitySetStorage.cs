@@ -14,7 +14,7 @@ namespace Trecs.Internal
     /// Supports immediate structural mutations via <see cref="AddUnchecked"/>/<see cref="RemoveUnchecked"/>
     /// (main thread only, used during submission). User-facing immediate mutations go through
     /// <see cref="SetWrite{T}"/>; deferred mutations are handled externally via
-    /// <see cref="SetAccessor{T}.Defer"/> / <see cref="NativeWorldAccessor.SetAdd{TSet}"/>.
+    /// <see cref="SetAccessor{T}.Defer"/> / <see cref="ConcurrentWorld.SetAdd{TSet}"/>.
     ///
     /// Storage layout: <see cref="_entriesPerGroup"/> is a full-size array indexed
     /// directly by <see cref="GroupIndex.Index"/>. Slots for groups that don't
@@ -32,7 +32,7 @@ namespace Trecs.Internal
         internal readonly AtomicNativeBags _jobAddQueue;
         internal readonly AtomicNativeBags _jobRemoveQueue;
 
-        // Set by NativeSetCommandBuffer.Clear() (race-write of 1 — idempotent across
+        // Set by SetCommandBuffer.Clear() (race-write of 1 — idempotent across
         // threads), consumed and reset by SetFlushJob. Lives on the storage rather
         // than per-writer because writer jobs of the same set are serialized via
         // the scheduler — exactly one writer-job-cycle is in flight at a time, so
@@ -135,7 +135,7 @@ namespace Trecs.Internal
 
         // ── Job write support ──────────────────────────────────────────
 
-        internal NativeSetCommandBuffer<TSet> CreateWriter<TSet>()
+        internal SetCommandBuffer<TSet> CreateWriter<TSet>()
             where TSet : struct, IEntitySet =>
             new(_jobAddQueue, _jobRemoveQueue, _jobClearRequested);
 

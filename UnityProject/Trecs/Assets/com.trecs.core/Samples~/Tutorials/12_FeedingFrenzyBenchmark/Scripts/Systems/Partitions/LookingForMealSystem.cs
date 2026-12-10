@@ -105,8 +105,8 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
                 .GroupSlices()
                 .GetEnumerator();
 
-            var mealPositions = default(NativeComponentBufferRead<Position>);
-            var mealApproachingFish = default(NativeComponentBufferWrite<ApproachingFish>);
+            var mealPositions = default(ComponentBufferRead<Position>);
+            var mealApproachingFish = default(ComponentBufferWrite<ApproachingFish>);
             var mealGroup = default(GroupIndex);
             int mi = 0;
             int mealGroupCount = 0;
@@ -172,44 +172,44 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
         partial struct RawComponentBuffersJob : IJobFor
         {
             [FromWorld(typeof(FrenzyTags.Meal), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferRead<Position> MealPositions;
+            public ComponentBufferRead<Position> MealPositions;
 
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferRead<Position> FishPositions;
+            public ComponentBufferRead<Position> FishPositions;
 
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferRead<Speed> FishSpeeds;
-
-            [NativeDisableParallelForRestriction]
-            [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferWrite<TargetMeal> Meals;
+            public ComponentBufferRead<Speed> FishSpeeds;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferWrite<Velocity> Velocities;
+            public ComponentBufferWrite<TargetMeal> Meals;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferWrite<DestinationPosition> DestinationPositions;
+            public ComponentBufferWrite<Velocity> Velocities;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferWrite<Rotation> Rotations;
+            public ComponentBufferWrite<DestinationPosition> DestinationPositions;
+
+            [NativeDisableParallelForRestriction]
+            [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
+            public ComponentBufferWrite<Rotation> Rotations;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Meal), typeof(FrenzyTags.NotEating))]
-            public NativeComponentBufferWrite<ApproachingFish> MealApproachingFish;
+            public ComponentBufferWrite<ApproachingFish> MealApproachingFish;
 
-            // We could also call World.GetEntityHandle instead but by injecting the NativeEntityHandleBuffer
+            // We could also call World.GetEntityHandle instead but by injecting the EntityHandleBuffer
             // we save a dictionary lookup per entity
             [FromWorld(typeof(FrenzyTags.Meal), typeof(FrenzyTags.NotEating))]
-            public NativeEntityHandleBuffer MealEntityHandles;
+            public EntityHandleBuffer MealEntityHandles;
 
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-            public NativeEntityHandleBuffer FishEntityHandles;
+            public EntityHandleBuffer FishEntityHandles;
 
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [FromWorld(typeof(FrenzyTags.Meal), typeof(FrenzyTags.NotEating))]
             public GroupIndex MealGroup;

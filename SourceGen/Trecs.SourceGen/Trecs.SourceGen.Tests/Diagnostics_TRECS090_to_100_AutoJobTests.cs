@@ -44,7 +44,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
     public void TRECS091_WrapAsJobWorldAccessorParam()
     {
         // [WrapAsJob] methods can't take WorldAccessor — jobs run off-thread and
-        // need NativeWorldAccessor for structural ops.
+        // need ConcurrentWorld for structural ops.
         const string source = """
             namespace Sample
             {
@@ -58,7 +58,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     [Trecs.WrapAsJob]
-                    static void BadJob(in PlayerView player, in Trecs.SystemWorld world) { }
+                    static void BadJob(in PlayerView player, in Trecs.WorldAccessor world) { }
                 }
             }
             """;
@@ -171,7 +171,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
     public void TRECS098_SetAccessorInWrapAsJob()
     {
         // SetAccessor / SetRead / SetWrite are main-thread only. Inside a
-        // [WrapAsJob] method, you need the job-side NativeSetRead / NativeSetCommandBuffer.
+        // [WrapAsJob] method, you need the job-side JobSetRead / SetCommandBuffer.
         const string source = """
             namespace Sample
             {
@@ -197,7 +197,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
     [Test]
     public void TRECS099_NativeSetReadOnMainThread()
     {
-        // NativeSetRead<T> / NativeSetCommandBuffer<T> are job-only — using one in a
+        // JobSetRead<T> / SetCommandBuffer<T> are job-only — using one in a
         // main-thread [ForEachEntity] (no [WrapAsJob]) trips TRECS099 from
         // ParameterClassifier. Routes through ForEachEntityAspectGenerator for the
         // aspect-shaped parameter; the diagnostic itself is parameter-shape only.
@@ -214,7 +214,7 @@ public class Diagnostics_TRECS090_to_100_AutoJobTests
                     public void Execute() { }
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
-                    void DoStuff(in PlayerView player, in Trecs.NativeSetRead<PlayerSet> set) { }
+                    void DoStuff(in PlayerView player, in Trecs.JobSetRead<PlayerSet> set) { }
                 }
             }
             """;

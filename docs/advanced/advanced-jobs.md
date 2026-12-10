@@ -11,17 +11,17 @@ This page covers advanced job APIs for manual job scheduling and low-level compo
 partial struct MyJob : IJobFor
 {
     [FromWorld(typeof(GameTags.Player))]
-    public NativeComponentBufferRead<Position> Positions;
+    public ComponentBufferRead<Position> Positions;
 
     [FromWorld(typeof(GameTags.Player))]
-    public NativeComponentBufferWrite<Velocity> Velocities;
+    public ComponentBufferWrite<Velocity> Velocities;
 
     [FromWorld]
-    public NativeWorldAccessor NativeWorld;
+    public ConcurrentWorld World;
 
     public void Execute(int index)
     {
-        Velocities[index].Value += new float3(0, -9.8f, 0) * NativeWorld.DeltaTime;
+        Velocities[index].Value += new float3(0, -9.8f, 0) * World.DeltaTime;
     }
 }
 ```
@@ -30,19 +30,19 @@ partial struct MyJob : IJobFor
 
 | Field Type | Purpose | Requires Tag? |
 |-----------|---------|---------------|
-| `NativeComponentBufferRead<T>` | Read-only component buffer for a group | Yes |
-| `NativeComponentBufferWrite<T>` | Writable component buffer for a group | Yes |
-| `NativeComponentLookupRead<T>` | Read-only lookup across multiple groups | Yes |
-| `NativeComponentLookupWrite<T>` | Writable lookup across multiple groups | Yes |
-| `NativeSetRead<TSet>` | Read-only set access | No |
-| `NativeSetCommandBuffer<TSet>` | Writable set access (deferred until job completion) | No |
-| `NativeEntitySetIndices<TSet>` | Per-group entity indices of a set | Yes |
-| `NativeWorldAccessor` | Job-safe world operations | No |
+| `ComponentBufferRead<T>` | Read-only component buffer for a group | Yes |
+| `ComponentBufferWrite<T>` | Writable component buffer for a group | Yes |
+| `ComponentLookupRead<T>` | Read-only lookup across multiple groups | Yes |
+| `ComponentLookupWrite<T>` | Writable lookup across multiple groups | Yes |
+| `JobSetRead<TSet>` | Read-only set access | No |
+| `SetCommandBuffer<TSet>` | Writable set access (deferred until job completion) | No |
+| `JobSetIndices<TSet>` | Per-group entity indices of a set | Yes |
+| `ConcurrentWorld` | Job-safe world operations | No |
 | `GroupIndex` | Runtime handle for the resolved group | Yes |
 
 ### Tag resolution
 
-Fields that require a tag scope (buffers, lookups, `GroupIndex`, `NativeEntitySetIndices`) can get their tags two ways:
+Fields that require a tag scope (buffers, lookups, `GroupIndex`, `JobSetIndices`) can get their tags two ways:
 
 - **Inline** — pass tag types to the attribute constructor: `[FromWorld(typeof(GameTags.Player))]`, or use the named properties `Tag`/`Tags` for the same effect. The tags are baked into the generated code. When an inline tag is present, the generated schedule method still accepts an optional `TagSet?` parameter for that field, allowing the caller to combine extra tags (e.g., a partition tag) at schedule time.
 - **At schedule time** — omit the tag entirely, and the generated `ScheduleParallel` includes a mandatory `TagSet` parameter the caller must provide:
@@ -52,7 +52,7 @@ Fields that require a tag scope (buffers, lookups, `GroupIndex`, `NativeEntitySe
 partial struct FlexibleJob : IJobFor
 {
     [FromWorld]  // No inline tag — becomes a schedule parameter
-    public NativeComponentBufferWrite<Position> Positions;
+    public ComponentBufferWrite<Position> Positions;
 
     public void Execute(int index) { ... }
 }
@@ -63,16 +63,16 @@ new FlexibleJob().ScheduleParallel(accessor, TagSet<GameTags.Player>.Value);
 
 Useful when the tag set is not known until runtime, or when reusing the same job struct for multiple tag scopes. `ScheduleParallel` gets one `TagSet` parameter per `[FromWorld]` field that lacks an inline tag.
 
-- **By component** — lookups only: `[FromWorld(MatchByComponents = true)]` scopes a `NativeComponentLookupRead/Write` to every group that holds its component. It has no tags and no schedule parameter. Use it when no tag would narrow the lookup:
+- **By component** — lookups only: `[FromWorld(MatchByComponents = true)]` scopes a `ComponentLookupRead/Write` to every group that holds its component. It has no tags and no schedule parameter. Use it when no tag would narrow the lookup:
 
 ```csharp
 [FromWorld(MatchByComponents = true)]
-public NativeComponentLookupRead<Health> Healths;
+public ComponentLookupRead<Health> Healths;
 ```
 
 A lookup adds a job dependency for each group with entities. Keep a tag when the component is on more groups than the job reads.
 
-Fields that do not require tags (`NativeSetRead`, `NativeSetCommandBuffer`, `NativeWorldAccessor`) are populated automatically and never generate schedule parameters.
+Fields that do not require tags (`JobSetRead`, `SetCommandBuffer`, `ConcurrentWorld`) are populated automatically and never generate schedule parameters.
 
 ## Native component access
 
@@ -81,8 +81,8 @@ Fields that do not require tags (`NativeSetRead`, `NativeSetCommandBuffer`, `Nat
 For iterating all entities in one group:
 
 ```csharp
-NativeComponentBufferRead<Position> positions;   // Read-only
-NativeComponentBufferWrite<Velocity> velocities;  // Read-write
+ComponentBufferRead<Position> positions;   // Read-only
+ComponentBufferWrite<Velocity> velocities;  // Read-write
 
 // Access by index
 ref readonly Position pos = ref positions[i];
@@ -95,10 +95,10 @@ For accessing components on arbitrary entities across groups. Lookups are wired 
 
 ```csharp
 [FromWorld(typeof(GameTags.Fish))]
-NativeComponentLookupRead<Position> posLookup;
+ComponentLookupRead<Position> posLookup;
 
 [FromWorld(typeof(GameTags.Fish))]
-NativeComponentLookupWrite<Velocity> velLookup;
+ComponentLookupWrite<Velocity> velLookup;
 
 // Read by EntityIndex (throws if the entity's group is not in the lookup)
 ref readonly Position pos = ref posLookup[entityIndex];
@@ -121,10 +121,10 @@ Sets can be read and modified from jobs:
 
 ```csharp
 [FromWorld]
-NativeSetRead<HighlightedParticle> highlightedRead;
+JobSetRead<HighlightedParticle> highlightedRead;
 
 [FromWorld]
-NativeSetCommandBuffer<HighlightedParticle> highlightedWrite;
+SetCommandBuffer<HighlightedParticle> highlightedWrite;
 
 // Modify (queued, applied after the writer's SetFlushJob — same frame, before any
 // reader job that depends on the set)
@@ -170,7 +170,7 @@ accessor.TrackExternalJob(handle)
     .Reads<Velocity>(TagSet<GameTags.Player>.Value);
 ```
 
-A struct system's `SystemWorld` declares global components only: `World.TrackExternalJob(handle).WritesGlobal<NavMesh>()`.
+A struct system's `WorldAccessor` declares global components only: `World.TrackExternalJob(handle).WritesGlobal<NavMesh>()`.
 
 To force-complete tracked jobs before main-thread access:
 
@@ -202,11 +202,11 @@ Place a kick from a measurement, not by default. It pays when the workers would 
 
 | Operation | Main thread | Jobs |
 |-----------|-------------|------|
-| Read a single component | `handle.Component<T>(world).Read` | `NativeComponentRead<T>` (single entity), `NativeComponentBufferRead<T>` (one group), `NativeComponentLookupRead<T>` (across groups) |
-| Write a single component | `handle.Component<T>(world).Write` | `NativeComponentWrite<T>`, `NativeComponentBufferWrite<T>`, `NativeComponentLookupWrite<T>` |
-| Add / remove / partition-transition entity | `world.AddEntity<T>()` / `handle.Remove(world)` / `handle.SetTag<T>(world)` / `handle.UnsetTag<T>(world)` | `NativeWorldAccessor` (queued until next submission; `AddEntity` takes a `sortKey` for deterministic ordering) |
-| Read a set | `world.Set<T>().Read` | `NativeSetRead<T>` |
-| Mutate a set | `world.Set<T>().Write` | `NativeSetCommandBuffer<T>` (deferred; flushed by a `SetFlushJob` after the writer job completes) |
+| Read a single component | `handle.Component<T>(world).Read` | `ComponentRead<T>` (single entity), `ComponentBufferRead<T>` (one group), `ComponentLookupRead<T>` (across groups) |
+| Write a single component | `handle.Component<T>(world).Write` | `ComponentWrite<T>`, `ComponentBufferWrite<T>`, `ComponentLookupWrite<T>` |
+| Add / remove / partition-transition entity | `world.AddEntity<T>()` / `handle.Remove(world)` / `handle.SetTag<T>(world)` / `handle.UnsetTag<T>(world)` | `ConcurrentWorld` (queued until next submission; `AddEntity` takes a `sortKey` for deterministic ordering) |
+| Read a set | `world.Set<T>().Read` | `JobSetRead<T>` |
+| Mutate a set | `world.Set<T>().Write` | `SetCommandBuffer<T>` (deferred; flushed by a `SetFlushJob` after the writer job completes) |
 
 ## See also
 

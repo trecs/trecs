@@ -87,7 +87,7 @@ namespace Trecs
         /// When true, accessing <see cref="WorldAccessor.DeltaTime"/>, <see cref="WorldAccessor.ElapsedTime"/>,
         /// <see cref="WorldAccessor.FixedDeltaTime"/>, or <see cref="WorldAccessor.FixedElapsedTime"/> during
         /// the fixed-update phase throws. In Burst jobs (where exceptions are unavailable),
-        /// <see cref="NativeWorldAccessor.DeltaTime"/> and <see cref="NativeWorldAccessor.ElapsedTime"/> are
+        /// <see cref="ConcurrentWorld.DeltaTime"/> and <see cref="ConcurrentWorld.ElapsedTime"/> are
         /// populated with <see cref="float.NaN"/> instead, so any arithmetic that reads them produces
         /// visibly broken output.
         ///

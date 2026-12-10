@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Trecs.Collections;
 using Trecs.Internal;
 using Unity.Collections.LowLevel.Unsafe;
@@ -8,7 +7,8 @@ namespace Trecs
     /// <summary>
     /// Provides a fluent interface for setting initial component values on a newly created entity before submission.
     /// </summary>
-    public readonly ref struct EntityInitializer
+    // Adds through the managed submitter: the global entity only.
+    internal readonly ref struct ManagedEntityInitializer
     {
         readonly GroupIndex _group;
         readonly IterableDictionary<TypeId, IComponentArray> _groupDictionary;
@@ -26,7 +26,7 @@ namespace Trecs
         /// <summary>
         /// Creates a new initializer targeting a specific entity in a transient component buffer.
         /// </summary>
-        public EntityInitializer(
+        public ManagedEntityInitializer(
             GroupIndex group,
             IterableDictionary<TypeId, IComponentArray> groupDictionary,
             in EntityHandle id,
@@ -52,7 +52,7 @@ namespace Trecs
         /// <summary>
         /// Validates that all required components have been set on this entity (debug builds only).
         /// </summary>
-        public EntityInitializer AssertComplete()
+        public ManagedEntityInitializer AssertComplete()
         {
 #if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             _tracker?.ValidateEntry(_trackingId);
@@ -65,7 +65,7 @@ namespace Trecs
         /// Sets the initial value of component <typeparamref name="T"/> on this entity.
         /// </summary>
         /// <param name="component">The component value to assign.</param>
-        public EntityInitializer Set<T>(in T component)
+        public ManagedEntityInitializer Set<T>(in T component)
             where T : unmanaged, IEntityComponent
         {
             bool found = _groupDictionary.TryGetValue(TypeId<T>.Value, out var typeSafeDictionary);
@@ -92,7 +92,7 @@ namespace Trecs
         /// Type-erased version of Set for runtime-determined component types.
         /// Copies raw bytes from <paramref name="valuePtr"/> into the component buffer.
         /// </summary>
-        internal unsafe EntityInitializer SetRawImpl(TypeId componentId, void* valuePtr)
+        internal unsafe ManagedEntityInitializer SetRawImpl(TypeId componentId, void* valuePtr)
         {
             bool found = _groupDictionary.TryGetValue(componentId, out var componentArray);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
@@ -114,22 +114,6 @@ namespace Trecs
             UnsafeUtility.MemCpy(destPtr, valuePtr, elementSize);
 
             return this;
-        }
-    }
-}
-
-namespace Trecs.Internal
-{
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class EntityInitializerExtensions
-    {
-        public static unsafe EntityInitializer SetRaw(
-            this EntityInitializer initializer,
-            TypeId componentId,
-            void* valuePtr
-        )
-        {
-            return initializer.SetRawImpl(componentId, valuePtr);
         }
     }
 }

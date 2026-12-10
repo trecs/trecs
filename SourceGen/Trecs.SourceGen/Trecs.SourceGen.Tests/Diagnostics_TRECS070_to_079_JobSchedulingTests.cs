@@ -21,7 +21,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
     [Test]
     public void TRECS070_RawScheduleParallelOnJobWithTrecsField()
     {
-        // A job struct with a Trecs typed field (NativeComponentBufferRead<T>)
+        // A job struct with a Trecs typed field (ComponentBufferRead<T>)
         // calling Unity's IJobForExtensions.ScheduleParallel directly should fire
         // TRECS070. The user must call the JobGenerator-emitted ScheduleParallel
         // member overload (which threads the world's dep tracking) instead.
@@ -35,7 +35,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct MyJob : Unity.Jobs.IJobFor
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Positions;
+                    public Trecs.ComponentBufferRead<CPos> Positions;
 
                     public void Execute(int index) { }
                 }
@@ -75,7 +75,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct MyJob : Unity.Jobs.IJobParallelForDefer
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Positions;
+                    public Trecs.ComponentBufferRead<CPos> Positions;
 
                     public void Execute(int index) { }
                 }
@@ -184,7 +184,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct MultiJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> A, B;
+                    public Trecs.ComponentBufferRead<CPos> A, B;
 
                     public void Execute() { }
                 }
@@ -207,7 +207,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct NoExecJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Buffer;
+                    public Trecs.ComponentBufferRead<CPos> Buffer;
                 }
             }
             """;
@@ -228,7 +228,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct BadExecJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Buffer;
+                    public Trecs.ComponentBufferRead<CPos> Buffer;
 
                     public void Execute(float dt) { }
                 }
@@ -251,7 +251,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct PrivateExecJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Buffer;
+                    public Trecs.ComponentBufferRead<CPos> Buffer;
 
                     void Execute() { }
                 }
@@ -278,7 +278,7 @@ public class Diagnostics_TRECS070_to_079_JobSchedulingTests
                 public partial struct ParallelWriteJob : Unity.Jobs.IJobFor
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferWrite<CVel> Velocities;
+                    public Trecs.ComponentBufferWrite<CVel> Velocities;
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     public void Execute(in PlayerView player) { }

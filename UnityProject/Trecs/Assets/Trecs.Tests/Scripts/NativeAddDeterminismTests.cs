@@ -17,7 +17,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
             // Add 5 entities with scrambled sort keys (reverse order)
@@ -54,7 +54,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
             var refs = a.ReserveEntityHandles(4, Allocator.Temp);
@@ -95,7 +95,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
             var refs = a.ReserveEntityHandles(5, Allocator.Temp);
@@ -125,7 +125,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
             // Add 2 entities via managed path first
@@ -165,7 +165,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var refs = a.ReserveEntityHandles(3, Allocator.Temp);
 
@@ -201,7 +201,7 @@ namespace Trecs.Tests
                     TestTemplates.SimpleAlpha
                 );
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
                 var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
                 var refs = a.ReserveEntityHandles(3, Allocator.Temp);

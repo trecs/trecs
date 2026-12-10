@@ -16,42 +16,36 @@ namespace Trecs
     public readonly ref struct SetAccessor<T>
         where T : struct, IEntitySet
     {
-        readonly SystemWorld _world;
+        readonly WorldAccessor _world;
+        readonly DeferredSetAccessor<T> _deferred;
 
-        internal SetAccessor(SystemWorld world)
+        internal SetAccessor(WorldAccessor world)
         {
             _world = world;
+            _deferred = new DeferredSetAccessor<T>(world);
         }
 
-        /// <summary>
-        /// Queues adding the entity for the next submission.
-        /// </summary>
+        /// <inheritdoc cref="DeferredSetAccessor{T}.DeferredAdd(EntityIndex)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredAdd(EntityIndex entityIndex) =>
-            _world.ToNative().DeferredSetAdd<T>(entityIndex);
+        public void DeferredAdd(EntityIndex entityIndex) => _deferred.DeferredAdd(entityIndex);
 
-        /// <inheritdoc cref="DeferredAdd(EntityIndex)"/>
+        /// <inheritdoc cref="DeferredSetAccessor{T}.DeferredAdd(EntityHandle)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredAdd(EntityHandle entityHandle) =>
-            _world.ToNative().DeferredSetAdd<T>(entityHandle);
+        public void DeferredAdd(EntityHandle entityHandle) => _deferred.DeferredAdd(entityHandle);
 
-        /// <summary>
-        /// Queues removing the entity for the next submission.
-        /// </summary>
+        /// <inheritdoc cref="DeferredSetAccessor{T}.DeferredRemove(EntityIndex)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void DeferredRemove(EntityIndex entityIndex) =>
-            _world.ToNative().DeferredSetRemove<T>(entityIndex);
+            _deferred.DeferredRemove(entityIndex);
 
-        /// <inheritdoc cref="DeferredRemove(EntityIndex)"/>
+        /// <inheritdoc cref="DeferredSetAccessor{T}.DeferredRemove(EntityHandle)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void DeferredRemove(EntityHandle entityHandle) =>
-            _world.ToNative().DeferredSetRemove<T>(entityHandle);
+            _deferred.DeferredRemove(entityHandle);
 
-        /// <summary>
-        /// Queues clearing the set for the next submission.
-        /// </summary>
+        /// <inheritdoc cref="DeferredSetAccessor{T}.DeferredClear"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DeferredClear() => _world.ToNative().DeferredSetClear<T>();
+        public void DeferredClear() => _deferred.DeferredClear();
 
         /// <summary>
         /// Synchronous read view. Waits for the jobs that write the set, once.
@@ -59,7 +53,7 @@ namespace Trecs
         public SetRead<T> Read
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => new(_world.ToNative(), _world.SyncSetForRead(SetId<T>.Value));
+            get => new(_world.ToConcurrent(), _world.SyncSetForRead(SetId<T>.Value));
         }
 
         /// <summary>
@@ -68,7 +62,7 @@ namespace Trecs
         public SetWrite<T> Write
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => new(_world.ToNative(), _world.SyncSetForWrite(SetId<T>.Value));
+            get => new(_world.ToConcurrent(), _world.SyncSetForWrite(SetId<T>.Value));
         }
     }
 }

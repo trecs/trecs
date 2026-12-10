@@ -95,15 +95,15 @@ namespace Trecs.SourceGen
         // Semantic validation (namespace check) happens later in FromWorldClassifier.Classify.
         static readonly string[] ContainerTypePrefixes =
         {
-            "NativeComponentBufferRead",
-            "NativeComponentBufferWrite",
-            "NativeComponentRead",
-            "NativeComponentWrite",
-            "NativeComponentLookupRead",
-            "NativeComponentLookupWrite",
-            "NativeSetCommandBuffer",
-            "NativeEntitySetIndices",
-            "NativeSetRead",
+            "ComponentBufferRead",
+            "ComponentBufferWrite",
+            "ComponentRead",
+            "ComponentWrite",
+            "ComponentLookupRead",
+            "ComponentLookupWrite",
+            "SetCommandBuffer",
+            "JobSetIndices",
+            "JobSetRead",
         };
 
         // A field the generator wires at schedule time: [FromWorld], or a singleton via
@@ -170,7 +170,7 @@ namespace Trecs.SourceGen
         static bool HasContainerTypeName(TypeSyntax typeSyntax)
         {
             // Extract the identifier from the type syntax (handles both simple and
-            // generic names, e.g. "NativeComponentBufferRead<CPosition>").
+            // generic names, e.g. "ComponentBufferRead<CPosition>").
             string typeName;
             if (typeSyntax is GenericNameSyntax gns)
                 typeName = gns.Identifier.Text;
@@ -1187,7 +1187,7 @@ namespace Trecs.SourceGen
                 );
 
                 // Generic [FromWorld] types have exactly one type parameter.
-                // Non-generic types (NativeWorldAccessor, GroupIndex) have no generic argument.
+                // Non-generic types (ConcurrentWorld, GroupIndex) have no generic argument.
                 ITypeSymbol? genericArg = typeSymbol.IsGenericType
                     ? typeSymbol.TypeArguments[0]
                     : null;
@@ -1228,13 +1228,13 @@ namespace Trecs.SourceGen
                         if (tagTypes == null)
                             return null;
 
-                        // Validate: inline tags not supported on NativeComponentRead/Write
+                        // Validate: inline tags not supported on ComponentRead/Write
                         // (these require an EntityIndex, not a TagSet).
                         if (
                             tagTypes.Count > 0
                             && (
-                                kind == FromWorldFieldKind.NativeComponentRead
-                                || kind == FromWorldFieldKind.NativeComponentWrite
+                                kind == FromWorldFieldKind.ComponentRead
+                                || kind == FromWorldFieldKind.ComponentWrite
                             )
                         )
                         {
@@ -1248,9 +1248,9 @@ namespace Trecs.SourceGen
                             return null;
                         }
 
-                        // Validate: inline tags not supported on NativeWorldAccessor
-                        // (it's just world.ToNative(), no group resolution).
-                        if (tagTypes.Count > 0 && kind == FromWorldFieldKind.NativeWorldAccessor)
+                        // Validate: inline tags not supported on ConcurrentWorld
+                        // (it's just world.ToConcurrent(), no group resolution).
+                        if (tagTypes.Count > 0 && kind == FromWorldFieldKind.ConcurrentWorld)
                         {
                             diagnostics(
                                 DiagnosticInfo.Create(
@@ -1308,7 +1308,7 @@ namespace Trecs.SourceGen
         /// <summary>
         /// Scans the job struct for fields decorated with <c>[FromSingleEntity(Tag/Tags)]</c> or <c>[FromGlobalEntity]</c>.
         /// Each entry becomes a hidden hoist + assignment in the generated <c>ScheduleParallel</c>
-        /// path. Validates: type is an <c>IAspect</c> or a <c>NativeComponentRead/Write&lt;T&gt;</c>;
+        /// path. Validates: type is an <c>IAspect</c> or a <c>ComponentRead/Write&lt;T&gt;</c>;
         /// inline tags are present; not stacked with <c>[FromWorld]</c>.
         /// </summary>
         static List<FromSingleEntityFieldEntry>? ScanFromSingleEntityFields(
@@ -1413,19 +1413,19 @@ namespace Trecs.SourceGen
                 }
 
                 // Classify the field type. Aspect → store the materialized aspect.
-                // NativeComponentRead<T> / NativeComponentWrite<T> → store the wrapper.
+                // ComponentRead<T> / ComponentWrite<T> → store the wrapper.
                 bool isAspect = SymbolAnalyzer.ImplementsInterface(
                     typeSymbol,
                     "IAspect",
                     TrecsNamespaces.Trecs
                 );
                 bool isComponentRead =
-                    typeSymbol.Name == "NativeComponentRead"
+                    typeSymbol.Name == "ComponentRead"
                     && typeSymbol.IsGenericType
                     && typeSymbol.TypeArguments.Length == 1
                     && PerformanceCache.GetDisplayString(typeSymbol.ContainingNamespace) == "Trecs";
                 bool isComponentWrite =
-                    typeSymbol.Name == "NativeComponentWrite"
+                    typeSymbol.Name == "ComponentWrite"
                     && typeSymbol.IsGenericType
                     && typeSymbol.TypeArguments.Length == 1
                     && PerformanceCache.GetDisplayString(typeSymbol.ContainingNamespace) == "Trecs";
@@ -1484,7 +1484,7 @@ namespace Trecs.SourceGen
 
         /// <summary>
         /// Emits TRECS081 for any field on a Trecs job struct whose type is a recognized
-        /// Trecs container (NativeComponentBufferRead, NativeComponentLookupWrite, etc.) but
+        /// Trecs container (ComponentBufferRead, ComponentLookupWrite, etc.) but
         /// is NOT marked [FromWorld]. Such fields bypass the scheduler's dependency
         /// tracking and can cause race conditions.
         /// </summary>
@@ -1524,13 +1524,13 @@ namespace Trecs.SourceGen
                 if (kind == FromWorldFieldKind.Unsupported)
                     continue;
 
-                // NativeWorldAccessor, GroupIndex, and NativeEntityHandleBuffer have no dependency
+                // ConcurrentWorld, GroupIndex, and EntityHandleBuffer have no dependency
                 // tracking — omitting [FromWorld] on them is less convenient but not a
                 // race-condition risk.
                 if (
-                    kind == FromWorldFieldKind.NativeWorldAccessor
+                    kind == FromWorldFieldKind.ConcurrentWorld
                     || kind == FromWorldFieldKind.GroupIndex
-                    || kind == FromWorldFieldKind.NativeEntityHandleBuffer
+                    || kind == FromWorldFieldKind.EntityHandleBuffer
                 )
                     continue;
 
@@ -1550,7 +1550,7 @@ namespace Trecs.SourceGen
             }
         }
 
-        // Write-side [NativeContainer] fields (NativeComponentBufferWrite, NativeComponentLookupWrite)
+        // Write-side [NativeContainer] fields (ComponentBufferWrite, ComponentLookupWrite)
         // need [NativeDisableParallelForRestriction] on parallel jobs.
         // Read-side containers do NOT need [ReadOnly] — their [NativeContainerIsReadOnly] type
         // attribute is sufficient for IJobFor.
@@ -1565,8 +1565,8 @@ namespace Trecs.SourceGen
         {
             bool isWriteContainer = kind switch
             {
-                FromWorldFieldKind.NativeComponentBufferWrite => true,
-                FromWorldFieldKind.NativeComponentLookupWrite => true,
+                FromWorldFieldKind.ComponentBufferWrite => true,
+                FromWorldFieldKind.ComponentLookupWrite => true,
                 _ => false,
             };
             if (!isParallelJob || !isWriteContainer)
@@ -1602,7 +1602,7 @@ namespace Trecs.SourceGen
 
         // Mirror of CheckFromWorldFieldWriteAttributes for hand-written
         // [FromSingleEntity] aspect fields. If the aspect carries IWrite
-        // components the materialized aspect stores a NativeComponentBufferWrite,
+        // components the materialized aspect stores a ComponentBufferWrite,
         // which Unity's parallel-job safety walker rejects on a field without
         // [NativeDisableParallelForRestriction]. Auto-generated [WrapAsJob]
         // wrappers add the attribute themselves; hand-written job structs need
@@ -1924,8 +1924,8 @@ namespace Trecs.SourceGen
                 if (!readOnly)
                     sb.AppendLine($"{ind}[Unity.Collections.NativeDisableParallelForRestriction]");
                 var bufferType = readOnly
-                    ? $"NativeComponentBufferRead<{type}>"
-                    : $"NativeComponentBufferWrite<{type}>";
+                    ? $"ComponentBufferRead<{type}>"
+                    : $"ComponentBufferWrite<{type}>";
                 sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
                 sb.AppendLine($"{ind}private {bufferType} {BufferFieldName(i)};");
             }
@@ -2081,10 +2081,10 @@ namespace Trecs.SourceGen
             {
                 sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
                 sb.AppendLine(
-                    $"{ind}public JobHandle ScheduleParallel(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
+                    $"{ind}public JobHandle ScheduleParallel(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default, int innerloopBatchCount = 0)"
                 );
                 sb.AppendLine($"{ind}{{");
-                var builderExpr = new StringBuilder("world.Accessor.Query()");
+                var builderExpr = new StringBuilder("world.Query()");
                 if (hasSets)
                 {
                     foreach (var st in crit.SetTypeDisplays)
@@ -2466,7 +2466,7 @@ namespace Trecs.SourceGen
                     sb,
                     model,
                     ind,
-                    $"JobHandle Schedule(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default)",
+                    $"JobHandle Schedule(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default)",
                     earlyOut: null,
                     "Schedule(ref {0}, extraDeps)"
                 );
@@ -2474,7 +2474,7 @@ namespace Trecs.SourceGen
                     sb,
                     model,
                     ind,
-                    $"void Run(SystemWorld world{fromWorldParamDecl})",
+                    $"void Run(WorldAccessor world{fromWorldParamDecl})",
                     earlyOut: null,
                     "Run(ref {0})"
                 );
@@ -2483,7 +2483,7 @@ namespace Trecs.SourceGen
 
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}public JobHandle Schedule(SystemWorld world{fromWorldParamDecl}, JobHandle extraDeps = default)"
+                $"{ind}public JobHandle Schedule(WorldAccessor world{fromWorldParamDecl}, JobHandle extraDeps = default)"
             );
             EmitCustomScheduleBody(
                 sb,
@@ -2508,7 +2508,7 @@ namespace Trecs.SourceGen
             var paramFields = orderedEmits.Where(e => e.HasScheduleParam).ToList();
             var fromWorldParamDecl = FormatFromWorldParamDecl(paramFields);
             bool isPlanned = JobPlanEmitter.CanPlan(model);
-            const string world = "SystemWorld";
+            const string world = "WorldAccessor";
             EmitAddFields(sb, model, ind, isPlanned);
             sb.AppendLine();
 
@@ -2541,7 +2541,7 @@ namespace Trecs.SourceGen
                     sb,
                     model,
                     ind,
-                    $"void Run(SystemWorld world, int count{fromWorldParamDecl})",
+                    $"void Run(WorldAccessor world, int count{fromWorldParamDecl})",
                     "if (count <= 0) return;",
                     "Run(ref {0}, count)"
                 );
@@ -2594,7 +2594,7 @@ namespace Trecs.SourceGen
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
 
-            sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}world = world.Accessor;");
+            sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}world = world;");
             sb.AppendLine($"{body}var {FromWorldEmitter.GenPrefix}extraDeps = extraDeps;");
 
             if (earlyOutCondition != null)
@@ -2698,7 +2698,7 @@ namespace Trecs.SourceGen
             /// <c>Query().WithTags&lt;...&gt;().SingleIndex()</c> and assigned into the
             /// per-group job instance. Aspect-typed fields are constructed from the
             /// singleton's group buffers; component fields use
-            /// <c>NativeComponentRead/Write&lt;T&gt;</c>.
+            /// <c>ComponentRead/Write&lt;T&gt;</c>.
             /// </summary>
             public List<FromSingleEntityFieldEntry> FromSingleEntityFields { get; }
 
@@ -2723,7 +2723,7 @@ namespace Trecs.SourceGen
             public bool NeedsGlobalIndexOffset =>
                 Kind == JobKind.Components && Components!.HasGlobalIndexParameter;
 
-            // True if the generated job needs a `_trecs_EntityHandles` NativeEntityHandleBuffer
+            // True if the generated job needs a `_trecs_EntityHandles` EntityHandleBuffer
             // field. Set when the user took an EntityHandle iteration parameter (in either
             // aspect or components mode); the field is populated per-group at schedule time
             // and dereferenced as `__EntityHandles[i]` in the Execute shim.
@@ -2770,7 +2770,7 @@ namespace Trecs.SourceGen
             /// </summary>
             public Aspect.AspectAttributeData? AspectData { get; }
 
-            // Component (the field type is NativeComponentRead<T> or NativeComponentWrite<T>;
+            // Component (the field type is ComponentRead<T> or ComponentWrite<T>;
             // ComponentTypeSymbol is the inner T, ComponentTypeDisplay is its display string):
             public string? ComponentTypeDisplay { get; }
             public ITypeSymbol? ComponentTypeSymbol { get; }

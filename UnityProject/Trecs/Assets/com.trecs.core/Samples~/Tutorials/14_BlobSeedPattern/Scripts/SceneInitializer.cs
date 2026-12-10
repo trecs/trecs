@@ -14,7 +14,7 @@ namespace Trecs.Samples.BlobSeedPattern
         readonly World _world;
         readonly RenderableGameObjectManager _goManager;
         readonly DisposeCollection _subscriptions = new();
-        SystemWorld _accessor;
+        WorldAccessor _accessor;
 
         public SceneInitializer(World world, RenderableGameObjectManager goManager)
         {

@@ -32,18 +32,19 @@ namespace Trecs.SourceGen
         // Generic Trecs types whose presence on a job struct field signals that the job
         // needs source-generator-managed scheduling. Stored as the open-generic name (no
         // arity suffix) — Roslyn's `IsGenericType ? ConstructedFrom.Name` strips the suffix
-        // for us. We deliberately match prefixes (`StartsWith`) so e.g. `NativeComponentBufferRead`
-        // and `NativeComponentBufferWrite` both light up under "NativeComponentBuffer".
+        // for us. Matched as prefixes (`StartsWith`).
         private static readonly string[] TrecsTypedFieldPrefixes =
         {
-            "NativeComponentBuffer", // NativeComponentBufferRead<T>, NativeComponentBufferWrite<T>
+            "ComponentBufferRead",
+            "ComponentBufferWrite",
             "ComponentAccessor", // ComponentAccessor<T>
-            "NativeComponentRead", // NativeComponentRead<T>
-            "NativeComponentWrite", // NativeComponentWrite<T>
-            "NativeComponentLookup", // NativeComponentLookupRead<T>, NativeComponentLookupWrite<T>
-            "NativeSetCommandBuffer", // NativeSetCommandBuffer<TSet>
-            "NativeSetRead", // NativeSetRead<TSet>
-            "NativeEntitySetIndices", // NativeEntitySetIndices<TSet>
+            "ComponentRead", // ComponentRead<T>
+            "ComponentWrite", // ComponentWrite<T>
+            "ComponentLookupRead",
+            "ComponentLookupWrite",
+            "SetCommandBuffer", // SetCommandBuffer<TSet>
+            "JobSetRead", // JobSetRead<TSet>
+            "JobSetIndices", // JobSetIndices<TSet>
         };
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -118,7 +119,7 @@ namespace Trecs.SourceGen
                     continue;
 
                 // Restrict to types in the Trecs namespace so a user struct named
-                // (e.g.) `MyApp.NativeComponentBufferRead` doesn't accidentally trip the analyzer.
+                // (e.g.) `MyApp.ComponentBufferRead` doesn't accidentally trip the analyzer.
                 var ns = fieldType.ContainingNamespace?.ToDisplayString();
                 if (ns != "Trecs")
                     continue;

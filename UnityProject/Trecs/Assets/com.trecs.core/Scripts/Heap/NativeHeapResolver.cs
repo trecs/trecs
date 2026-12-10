@@ -119,7 +119,7 @@ namespace Trecs.Internal
 
         // 1 if this resolver may be passed to a heap-mutating Write open
         // (TrecsList, NativeUniquePtr); 0 if Read-only. Stamped from the role
-        // when WorldAccessor / NativeWorldAccessor hand the resolver out. The
+        // when WorldAccessor / ConcurrentWorld hand the resolver out. The
         // raw resolver owned by NativeHeap itself is permissive (1)
         // because it's only consumed by already-gated internal paths.
         readonly byte _canMutateHeap;
@@ -135,14 +135,14 @@ namespace Trecs.Internal
             NativeHeapDetachLog* detachLog
         )
         {
-            _chunkDirectory = chunkDirectory;
+            _chunkDirectory = WithFreeSafety(chunkDirectory);
             _detachLog = detachLog;
             _canMutateHeap = 1;
             _isOnMainThread = 0;
         }
 
         // Role-aware copy: same backing directory, override the mutation bit.
-        // Used by WorldAccessor and NativeWorldAccessor to produce a Variable-role
+        // Used by WorldAccessor and ConcurrentWorld to produce a Variable-role
         // resolver that fails fast at Write-open time inside Burst jobs.
         internal unsafe NativeHeapResolver(
             in NativeHeapResolver source,
@@ -154,6 +154,19 @@ namespace Trecs.Internal
             _detachLog = source._detachLog;
             _canMutateHeap = canMutateHeap ? (byte)1 : (byte)0;
             _isOnMainThread = isOnMainThread ? (byte)1 : (byte)0;
+        }
+
+        // A resolver copy lives also behind pointers (the accessor block), where the job safety walker
+        // does not reach: the directory takes a handle that no job locks.
+        internal static NativeArray<IntPtr> WithFreeSafety(NativeArray<IntPtr> chunkDirectory)
+        {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+            NativeArrayUnsafeUtility.SetAtomicSafetyHandle(
+                ref chunkDirectory,
+                AtomicSafetyHandle.GetTempUnsafePtrSliceHandle()
+            );
+#endif
+            return chunkDirectory;
         }
 
         internal NativeHeapResolver OnMainThread() =>

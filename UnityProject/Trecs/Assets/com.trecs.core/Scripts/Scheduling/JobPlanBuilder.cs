@@ -24,9 +24,9 @@ namespace Trecs.Internal
         internal QueryTerms OwnQuery => _ownQuery;
 
         /// <summary>The start of the job's own query, without a world.</summary>
-        public SystemQuery Query() => default;
+        public QueryBuilder Query() => default;
 
-        public void Iterate(SystemQuery own) => _ownQuery = own.Terms;
+        public void Iterate(QueryBuilder own) => _ownQuery = own.Terms;
 
         /// <param name="parameter">Among the tag parameters of the schedule call.</param>
         /// <param name="own">Of the field itself.</param>
@@ -36,10 +36,10 @@ namespace Trecs.Internal
             return own;
         }
 
-        public void IterationRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field)
+        public void IterationRead<TJob, T>(ref TJob job, ref ComponentBufferRead<T> field)
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentBufferRead<T>, T>(
+            Add<TJob, ComponentBufferRead<T>, T>(
                 JobFieldKind.IterationRead,
                 ref job,
                 ref field,
@@ -47,10 +47,10 @@ namespace Trecs.Internal
                 GetBufferSafetyId<T>(isWrite: false)
             );
 
-        public void IterationWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field)
+        public void IterationWrite<TJob, T>(ref TJob job, ref ComponentBufferWrite<T> field)
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentBufferWrite<T>, T>(
+            Add<TJob, ComponentBufferWrite<T>, T>(
                 JobFieldKind.IterationWrite,
                 ref job,
                 ref field,
@@ -61,20 +61,16 @@ namespace Trecs.Internal
         public void IterationGroup<TJob>(ref TJob job, ref GroupIndex field)
             where TJob : struct => Add(JobFieldKind.IterationGroup, ref job, ref field);
 
-        public void IterationHandles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field)
+        public void IterationHandles<TJob>(ref TJob job, ref EntityHandleBuffer field)
             where TJob : struct => Add(JobFieldKind.IterationHandles, ref job, ref field);
 
         public void IterationOffset<TJob>(ref TJob job, ref int field)
             where TJob : struct => Add(JobFieldKind.IterationOffset, ref job, ref field);
 
-        public void BufferRead<TJob, T>(
-            ref TJob job,
-            ref NativeComponentBufferRead<T> field,
-            TagSet tags
-        )
+        public void BufferRead<TJob, T>(ref TJob job, ref ComponentBufferRead<T> field, TagSet tags)
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentBufferRead<T>, T>(
+            Add<TJob, ComponentBufferRead<T>, T>(
                 JobFieldKind.BufferRead,
                 ref job,
                 ref field,
@@ -84,12 +80,12 @@ namespace Trecs.Internal
 
         public void BufferWrite<TJob, T>(
             ref TJob job,
-            ref NativeComponentBufferWrite<T> field,
+            ref ComponentBufferWrite<T> field,
             TagSet tags
         )
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentBufferWrite<T>, T>(
+            Add<TJob, ComponentBufferWrite<T>, T>(
                 JobFieldKind.BufferWrite,
                 ref job,
                 ref field,
@@ -100,13 +96,13 @@ namespace Trecs.Internal
         public void Group<TJob>(ref TJob job, ref GroupIndex field, TagSet tags)
             where TJob : struct => Add(JobFieldKind.Group, ref job, ref field, tags);
 
-        public void Handles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field, TagSet tags)
+        public void Handles<TJob>(ref TJob job, ref EntityHandleBuffer field, TagSet tags)
             where TJob : struct => Add(JobFieldKind.Handles, ref job, ref field, tags);
 
-        public void SingleRead<TJob, T>(ref TJob job, ref NativeComponentRead<T> field, TagSet tags)
+        public void SingleRead<TJob, T>(ref TJob job, ref ComponentRead<T> field, TagSet tags)
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentRead<T>, T>(
+            Add<TJob, ComponentRead<T>, T>(
                 JobFieldKind.SingleRead,
                 ref job,
                 ref field,
@@ -114,14 +110,10 @@ namespace Trecs.Internal
                 GetBufferSafetyId<T>(isWrite: false)
             );
 
-        public void SingleWrite<TJob, T>(
-            ref TJob job,
-            ref NativeComponentWrite<T> field,
-            TagSet tags
-        )
+        public void SingleWrite<TJob, T>(ref TJob job, ref ComponentWrite<T> field, TagSet tags)
             where TJob : struct
             where T : unmanaged, IEntityComponent =>
-            Add<TJob, NativeComponentWrite<T>, T>(
+            Add<TJob, ComponentWrite<T>, T>(
                 JobFieldKind.SingleWrite,
                 ref job,
                 ref field,
@@ -129,19 +121,15 @@ namespace Trecs.Internal
                 GetBufferSafetyId<T>(isWrite: true)
             );
 
-        public void LookupRead<TJob, T>(
-            ref TJob job,
-            ref NativeComponentLookupRead<T> field,
-            TagSet tags
-        )
+        public void LookupRead<TJob, T>(ref TJob job, ref ComponentLookupRead<T> field, TagSet tags)
             where TJob : struct
             where T : unmanaged, IEntityComponent
         {
             int staticSafetyId = 0;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            staticSafetyId = NativeComponentLookupRead<T>.StaticSafetyId;
+            staticSafetyId = ComponentLookupRead<T>.StaticSafetyId;
 #endif
-            Add<TJob, NativeComponentLookupRead<T>, T>(
+            Add<TJob, ComponentLookupRead<T>, T>(
                 JobFieldKind.LookupRead,
                 ref job,
                 ref field,
@@ -152,7 +140,7 @@ namespace Trecs.Internal
 
         public void LookupWrite<TJob, T>(
             ref TJob job,
-            ref NativeComponentLookupWrite<T> field,
+            ref ComponentLookupWrite<T> field,
             TagSet tags
         )
             where TJob : struct
@@ -160,9 +148,9 @@ namespace Trecs.Internal
         {
             int staticSafetyId = 0;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            staticSafetyId = NativeComponentLookupWrite<T>.StaticSafetyId;
+            staticSafetyId = ComponentLookupWrite<T>.StaticSafetyId;
 #endif
-            Add<TJob, NativeComponentLookupWrite<T>, T>(
+            Add<TJob, ComponentLookupWrite<T>, T>(
                 JobFieldKind.LookupWrite,
                 ref job,
                 ref field,
@@ -171,7 +159,7 @@ namespace Trecs.Internal
             );
         }
 
-        public void NativeWorld<TJob>(ref TJob job, ref NativeWorldAccessor field)
+        public void World<TJob>(ref TJob job, ref ConcurrentWorld field)
             where TJob : struct => Add(JobFieldKind.World, ref job, ref field);
 
         void Add<TJob, TField, T>(
@@ -219,8 +207,8 @@ namespace Trecs.Internal
         {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return isWrite
-                ? NativeComponentBufferWrite<T>.StaticSafetyId
-                : NativeComponentBufferRead<T>.StaticSafetyId;
+                ? ComponentBufferWrite<T>.StaticSafetyId
+                : ComponentBufferRead<T>.StaticSafetyId;
 #else
             return 0;
 #endif

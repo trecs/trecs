@@ -15,7 +15,7 @@ namespace Trecs
     public readonly ref struct SetWrite<T>
         where T : struct, IEntitySet
     {
-        readonly NativeWorldAccessor _world;
+        readonly ConcurrentWorld _world;
         readonly EntitySetStorage _set;
 
         [NativeDisableContainerSafetyRestriction]
@@ -23,7 +23,7 @@ namespace Trecs
 
         readonly NativeList<GroupIndex> _registeredGroups;
 
-        internal SetWrite(in NativeWorldAccessor world, in EntitySetStorage set)
+        internal SetWrite(in ConcurrentWorld world, in EntitySetStorage set)
         {
             _world = world;
             _set = set;

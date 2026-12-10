@@ -155,8 +155,10 @@ namespace Trecs
 
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public static unsafe TrecsList<T> Alloc<T>(
-            in NativeWorldAccessor world,
-            int initialCapacity = 0
+            in ConcurrentWorld world,
+            int initialCapacity = 0,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
@@ -169,20 +171,8 @@ namespace Trecs
             );
             world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
             ((TrecsListHeader*)address.ToPointer())->Capacity = TrecsListLayout<T>.CapacityOf(size);
+            NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsList<T>(handle);
-        }
-
-        public static TrecsList<T> Alloc<T>(
-            SystemWorld world,
-            int initialCapacity = 0,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T : unmanaged
-        {
-            var list = Alloc<T>(world.ToNative(), initialCapacity);
-            NativeHeap.RecordCallerInCSharp(world, list.Handle, callerFile, callerLine);
-            return list;
         }
 
         static int GetBlockSize<T>(int capacity)
@@ -232,14 +222,12 @@ namespace Trecs
         }
 
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        public readonly unsafe void Dispose(in ConcurrentWorld world)
         {
             var resolver = world.ChunkStoreResolver;
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }
-
-        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
@@ -251,13 +239,10 @@ namespace Trecs
             }
         }
 
-        public readonly TrecsListRead<T> Read(in NativeWorldAccessor nativeWorld) =>
+        public readonly TrecsListRead<T> Read(in ConcurrentWorld nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
-        /// <summary>Opens a read view for Burst code on the main thread.</summary>
-        public readonly TrecsListRead<T> Read(SystemWorld world) => Read(world.ToNative());
-
-        internal readonly TrecsListWrite<T> Write(in NativeWorldAccessor nativeWorld)
+        internal readonly TrecsListWrite<T> Write(in ConcurrentWorld nativeWorld)
         {
             nativeWorld.AssertCanMutateHeap();
             return Write(nativeWorld.ChunkStoreResolver);
@@ -266,7 +251,7 @@ namespace Trecs
         /// <summary>
         /// Burst-compatible read view. Pass a resolver from
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or
-        /// <see cref="NativeWorldAccessor.ChunkStoreResolver"/>. Throws if the handle is
+        /// <see cref="ConcurrentWorld.ChunkStoreResolver"/>. Throws if the handle is
         /// stale or not a <c>TrecsList&lt;T&gt;</c>.
         /// </summary>
         public readonly unsafe TrecsListRead<T> Read(in NativeHeapResolver resolver)
@@ -328,12 +313,9 @@ namespace Trecs
     {
         public static TrecsListWrite<T> Write<T>(
             this ref TrecsList<T> list,
-            in NativeWorldAccessor nativeWorld
+            in ConcurrentWorld nativeWorld
         )
             where T : unmanaged => list.Write(in nativeWorld);
-
-        public static TrecsListWrite<T> Write<T>(this ref TrecsList<T> list, SystemWorld world)
-            where T : unmanaged => list.Write(world.ToNative());
 
         public static TrecsListWrite<T> Write<T>(
             this ref TrecsList<T> list,
@@ -347,13 +329,13 @@ namespace Trecs
         /// </summary>
         public static void EnsureCapacity<T>(
             this ref TrecsList<T> list,
-            SystemWorld world,
+            WorldAccessor world,
             int minCapacity
         )
             where T : unmanaged
         {
-            world.Accessor.AssertCanMutateHeap();
-            list.EnsureCapacity(world.Accessor.NativeUniqueChunkStore, minCapacity);
+            world.AssertCanMutateHeap();
+            list.EnsureCapacity(world.NativeUniqueChunkStore, minCapacity);
         }
     }
 }

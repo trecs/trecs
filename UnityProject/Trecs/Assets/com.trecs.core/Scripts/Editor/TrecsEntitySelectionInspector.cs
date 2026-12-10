@@ -179,10 +179,11 @@ namespace Trecs
 
             try
             {
-                _accessor ??= world.CreateAccessor(
-                    AccessorRole.Unrestricted,
-                    "TrecsEntitySelectionInspector"
-                );
+                if (!_accessor.IsCreated)
+                    _accessor = world.CreateAccessor(
+                        AccessorRole.Unrestricted,
+                        "TrecsEntitySelectionInspector"
+                    );
             }
             catch (Exception e)
             {
@@ -1034,7 +1035,7 @@ namespace Trecs
                 return;
             }
             var world = selection.GetWorld();
-            if (world == null || world.IsDisposed || _accessor == null)
+            if (world == null || world.IsDisposed || !_accessor.IsCreated)
             {
                 return;
             }

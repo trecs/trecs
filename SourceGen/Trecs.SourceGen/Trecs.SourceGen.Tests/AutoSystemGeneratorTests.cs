@@ -94,7 +94,7 @@ public class AutoSystemGeneratorTests
                 {
                     public int Count;
 
-                    public void OnReady() => Count = World.Accessor == null ? 0 : 1;
+                    public void OnReady() => Count = World.IsCreated ? 1 : 0;
 
                     public void Execute() => Count++;
                 }
@@ -406,7 +406,7 @@ public class AutoSystemGeneratorTests
                     public void Execute() => Sum(default, new Pair(), out _);
 
                     [Unity.Burst.BurstCompile]
-                    static void Sum(in Trecs.SystemWorld world, in Pair pair, out int sum) => sum = pair.A;
+                    static void Sum(in Trecs.WorldAccessor world, in Pair pair, out int sum) => sum = pair.A;
                 }
 
                 public partial class Wrapped : Trecs.ISystem

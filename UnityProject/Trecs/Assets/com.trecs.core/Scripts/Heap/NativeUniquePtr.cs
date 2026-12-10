@@ -20,15 +20,14 @@ namespace Trecs
     public static class NativeUniquePtr
     {
         public static unsafe NativeUniquePtr<T> Alloc<T>(
-            SystemWorld world,
+            in ConcurrentWorld world,
             in T value,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            var native = world.ToNative();
-            var resolver = native.ChunkStoreResolver;
+            var resolver = world.ChunkStoreResolver;
             ref var heap = ref resolver.MutableHeap;
             var handle = heap.Alloc(
                 UnsafeUtility.SizeOf<T>(),
@@ -36,14 +35,14 @@ namespace Trecs
                 TypeId<NativeUniquePtr<T>>.Value.Value,
                 out var address
             );
-            heap.RecordSite(handle, native.AccessorId);
+            heap.RecordSite(handle, world.AccessorId);
             UnsafeUtility.WriteArrayElement(address.ToPointer(), 0, value);
             NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new NativeUniquePtr<T>(handle);
         }
 
         public static NativeUniquePtr<T> Alloc<T>(
-            SystemWorld world,
+            in ConcurrentWorld world,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
@@ -74,16 +73,16 @@ namespace Trecs
         /// See <see cref="NativeUniquePtr{T}"/> docs for the ownership contract.
         /// </summary>
         public static NativeUniquePtr<T> AllocTakingOwnership<T>(
-            SystemWorld world,
+            WorldAccessor world,
             NativeBlobAllocation alloc,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.Accessor.AssertCanMutateHeap();
+            world.AssertCanMutateHeap();
             return AllocTakingOwnership<T>(
-                world.Accessor.NativeUniqueChunkStore,
+                world.NativeUniqueChunkStore,
                 alloc,
                 callerFile,
                 callerLine
@@ -153,10 +152,10 @@ namespace Trecs
             Handle = handle;
         }
 
-        public readonly void Dispose(SystemWorld world)
+        public readonly void Dispose(in ConcurrentWorld world)
         {
             CheckNotNull();
-            var resolver = world.ToNative().ChunkStoreResolver;
+            var resolver = world.ChunkStoreResolver;
             AssertPersistentTypeHash(resolver.ResolveEntry(Handle).TypeHash);
             resolver.MutableHeap.Free(Handle);
         }
@@ -180,8 +179,8 @@ namespace Trecs
         }
 
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
-        public readonly NativeUniqueRead<T> Read(SystemWorld world) =>
-            Read(world.ToNative().ChunkStoreResolver);
+        public readonly NativeUniqueRead<T> Read(in ConcurrentWorld world) =>
+            Read(world.ChunkStoreResolver);
 
         // Public Write overloads live on NativeUniquePtrExtensions as
         // `this ref NativeUniquePtr<T>` extension methods (bottom of file). The
@@ -199,7 +198,7 @@ namespace Trecs
         /// <summary>
         /// Burst-compatible read view. Pass a resolver obtained via
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or
-        /// <see cref="NativeWorldAccessor.ChunkStoreResolver"/>.
+        /// <see cref="ConcurrentWorld.ChunkStoreResolver"/>.
         /// </summary>
         public readonly unsafe NativeUniqueRead<T> Read(in NativeHeapResolver resolver)
         {
@@ -312,14 +311,14 @@ namespace Trecs
         /// </summary>
         public static NativeUniqueWrite<T> Write<T>(
             this ref NativeUniquePtr<T> ptr,
-            SystemWorld world
+            WorldAccessor world
         )
             where T : unmanaged => ptr.Write(world);
 
         /// <summary>
         /// Burst-compatible write view. Pass a resolver obtained via
         /// <see cref="WorldAccessor.NativeHeapResolver"/> or
-        /// <see cref="NativeWorldAccessor.ChunkStoreResolver"/>.
+        /// <see cref="ConcurrentWorld.ChunkStoreResolver"/>.
         /// </summary>
         public static NativeUniqueWrite<T> Write<T>(
             this ref NativeUniquePtr<T> ptr,

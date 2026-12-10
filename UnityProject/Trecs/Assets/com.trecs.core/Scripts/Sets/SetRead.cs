@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
@@ -13,63 +12,38 @@ namespace Trecs
     public readonly ref struct SetRead<T>
         where T : struct, IEntitySet
     {
-        readonly NativeWorldAccessor _world;
-
-        [NativeDisableContainerSafetyRestriction]
-        readonly NativeList<SetGroupEntry> _entriesPerGroup;
-
+        readonly ConcurrentWorld _world;
+        readonly JobSetRead<T> _entries;
         readonly NativeList<GroupIndex> _registeredGroups;
 
-        internal SetRead(in NativeWorldAccessor world, in EntitySetStorage set)
+        internal SetRead(in ConcurrentWorld world, in EntitySetStorage set)
         {
             _world = world;
-            _entriesPerGroup = set._entriesPerGroup;
+            _entries = new JobSetRead<T>(set);
             _registeredGroups = set._registeredGroups;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(EntityIndex entityIndex)
-        {
-            var group = entityIndex.GroupIndex;
-            if (group.IsNull)
-                return false;
-            var entry = _entriesPerGroup[group.Index];
-            return entry.IsValid && entry.Contains(entityIndex.Index);
-        }
+        public bool Contains(EntityIndex entityIndex) => _entries.Contains(entityIndex);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Contains(EntityHandle entityHandle)
-        {
-            return Contains(entityHandle.ToIndex(_world));
-        }
+        public bool Contains(EntityHandle entityHandle) =>
+            _entries.Contains(entityHandle.ToIndex(_world));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryGetGroupEntry(GroupIndex group, out SetGroupEntryRead groupEntry)
-        {
-            if (group.IsNull)
-            {
-                groupEntry = default;
-                return false;
-            }
-            var entry = _entriesPerGroup[group.Index];
-            if (entry.IsValid)
-            {
-                groupEntry = new SetGroupEntryRead(entry);
-                return true;
-            }
-            groupEntry = default;
-            return false;
-        }
+        public bool TryGetGroupEntry(GroupIndex group, out SetGroupEntryRead groupEntry) =>
+            _entries.TryGetGroupEntry(group, out groupEntry);
 
         public int Count
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
+                var entriesPerGroup = _entries.EntriesPerGroup;
                 int count = 0;
                 for (int i = 0; i < _registeredGroups.Length; i++)
                 {
-                    count += _entriesPerGroup[_registeredGroups[i].Index].Count;
+                    count += entriesPerGroup[_registeredGroups[i].Index].Count;
                 }
                 return count;
             }
@@ -78,7 +52,7 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public EntitySetIterator GetEnumerator()
         {
-            return new EntitySetIterator(_entriesPerGroup, _registeredGroups);
+            return new EntitySetIterator(_entries.EntriesPerGroup, _registeredGroups);
         }
     }
 }

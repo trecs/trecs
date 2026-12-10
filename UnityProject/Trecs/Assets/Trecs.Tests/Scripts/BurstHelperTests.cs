@@ -17,7 +17,7 @@ namespace Trecs.Tests
         }
 
         [BurstCompile(CompileSynchronously = true)]
-        static void Add(in SystemWorld world, int amount, out int result, out int isInBurst)
+        static void Add(in WorldAccessor world, int amount, out int result, out int isInBurst)
         {
             bool flag = true;
             ClearInCSharp(ref flag);

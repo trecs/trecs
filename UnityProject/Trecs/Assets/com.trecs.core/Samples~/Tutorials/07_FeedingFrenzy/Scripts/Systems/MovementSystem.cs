@@ -17,7 +17,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     {
         [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
         [WrapAsJob]
-        static void Execute(in Fish fish, in NativeWorldAccessor world)
+        static void Execute(in Fish fish, in ConcurrentWorld world)
         {
             fish.SimPosition += world.DeltaTime * fish.Velocity;
         }

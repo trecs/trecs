@@ -169,10 +169,10 @@ namespace Trecs.Internal
         }
     }
 
-    readonly struct NativeTagOpComparer : IComparer<NativeTagOp>
+    readonly struct NativeTagOpComparer : IComparer<TagOp>
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Compare(NativeTagOp x, NativeTagOp y)
+        public int Compare(TagOp x, TagOp y)
         {
             return x.EntityIndex.CompareTo(y.EntityIndex);
         }
@@ -189,7 +189,7 @@ namespace Trecs.Internal
         {
             unsafe
             {
-                NativeSortExtension.Sort((NativeTagOp*)Ptr, Count, new NativeTagOpComparer());
+                NativeSortExtension.Sort((TagOp*)Ptr, Count, new NativeTagOpComparer());
             }
         }
     }

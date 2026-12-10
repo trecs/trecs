@@ -9,7 +9,7 @@ namespace Trecs.SourceGen.Tests;
 /// <c>[WrapAsJob]</c> + <c>[ForEachEntity]</c> static methods into auto-generated
 /// IJobFor structs marked <c>[BurstCompile]</c>, plus a ScheduleParallel(WorldAccessor, ...)
 /// shim on the containing class. Tests cover the canonical user shapes (read-only aspect,
-/// read+write, with [FromWorld] for cross-entity lookup, and with NativeWorldAccessor).
+/// read+write, with [FromWorld] for cross-entity lookup, and with ConcurrentWorld).
 /// </summary>
 [TestFixture]
 public class AutoJobGeneratorTests
@@ -53,7 +53,7 @@ public class AutoJobGeneratorTests
     [Test]
     public void AutoJob_WithNativeWorldAccessor_CompilesCleanly()
     {
-        // [WrapAsJob] methods commonly take `in NativeWorldAccessor world` for
+        // [WrapAsJob] methods commonly take `in ConcurrentWorld world` for
         // Burst-compatible world access (e.g. world.DeltaTime).
         const string source = """
             namespace Sample
@@ -71,7 +71,7 @@ public class AutoJobGeneratorTests
 
                     [Trecs.ForEachEntity(Tag = typeof(MoverTag))]
                     [Trecs.WrapAsJob]
-                    static void Update(in MoverView mover, in Trecs.NativeWorldAccessor world) { }
+                    static void Update(in MoverView mover, in Trecs.ConcurrentWorld world) { }
                 }
             }
             """;
@@ -94,7 +94,7 @@ public class AutoJobGeneratorTests
     public void AutoJob_ComponentsModeWithEntityHandle_CompilesCleanly()
     {
         // Components-mode [WrapAsJob] takes an EntityHandle. AutoJobGenerator should
-        // emit a hidden `__EntityHandles` NativeEntityHandleBuffer field on the
+        // emit a hidden `__EntityHandles` EntityHandleBuffer field on the
         // generated job struct, populated per-group at schedule time.
         const string source = """
             namespace Sample
@@ -190,7 +190,7 @@ public class AutoJobGeneratorTests
                     [Trecs.WrapAsJob]
                     static void Eat(
                         in PlayerView player,
-                        in Trecs.NativeWorldAccessor world,
+                        in Trecs.ConcurrentWorld world,
                         [Trecs.FromWorld(Tag = typeof(MealTag))] in MealView.NativeFactory mealLookup
                     ) { }
                 }
@@ -343,7 +343,7 @@ public class AutoJobGeneratorTests
                 {
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     [Trecs.WrapAsJob]
-                    static void Execute(ref CPos pos, Trecs.EntityIndex entity, in Trecs.NativeWorldAccessor world) => pos.X += 1;
+                    static void Execute(ref CPos pos, Trecs.EntityIndex entity, in Trecs.ConcurrentWorld world) => pos.X += 1;
                 }
             }
             """;

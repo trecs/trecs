@@ -128,14 +128,10 @@ namespace Trecs
         /// Resolves this transient index to a stable <see cref="EntityHandle"/> using a native accessor.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public EntityHandle ToHandle(NativeWorldAccessor accessor)
+        public EntityHandle ToHandle(ConcurrentWorld accessor)
         {
             return accessor.GetEntityHandle(this);
         }
-
-        /// <inheritdoc cref="ToHandle(WorldAccessor)"/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public EntityHandle ToHandle(SystemWorld world) => ToHandle(world.ToNative());
 
         /// <inheritdoc/>
         public int CompareTo(object obj)
@@ -156,23 +152,23 @@ namespace Trecs
         // converting via handle.ToIndex(world) once.
 
         /// <summary>
-        /// Burst-safe variant of <see cref="Remove(WorldAccessor)"/>.
+        /// Removes the entity at the next submission.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Remove(in NativeWorldAccessor world) => world.RemoveEntity(this);
+        public void Remove(in ConcurrentWorld world) => world.RemoveEntity(this);
 
         /// <summary>
-        /// Burst-safe variant of <see cref="SetTag{T}(WorldAccessor)"/>.
+        /// Adds tag <typeparamref name="T"/> at the next submission, which moves the entity to the matching group.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void SetTag<T>(in NativeWorldAccessor world)
+        public void SetTag<T>(in ConcurrentWorld world)
             where T : struct, ITag => world.SetTag<T>(this);
 
         /// <summary>
-        /// Burst-safe variant of <see cref="UnsetTag{T}(WorldAccessor)"/>.
+        /// Removes tag <typeparamref name="T"/> at the next submission, which moves the entity to the matching group.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void UnsetTag<T>(in NativeWorldAccessor world)
+        public void UnsetTag<T>(in ConcurrentWorld world)
             where T : struct, ITag => world.UnsetTag<T>(this);
 
         /// <summary>
@@ -180,31 +176,17 @@ namespace Trecs
         /// Only callable from <see cref="SystemPhase.Input"/> systems.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void AddInput<T>(SystemWorld world, in T value)
-            where T : unmanaged, IEntityComponent => world.Accessor.AddInput(this, value);
+        public void AddInput<T>(WorldAccessor world, in T value)
+            where T : unmanaged, IEntityComponent => world.AddInput(this, value);
 
         /// <inheritdoc cref="Component{T}(WorldAccessor)"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public SystemComponent<T> Component<T>(SystemWorld world)
+        public ComponentAccessor<T> Component<T>(WorldAccessor world)
             where T : unmanaged, IEntityComponent => world.Component<T>(this);
-
-        /// <inheritdoc cref="Remove(WorldAccessor)"/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Remove(SystemWorld world) => world.ToNative().RemoveEntity(this);
-
-        /// <inheritdoc cref="SetTag{T}(WorldAccessor)"/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void SetTag<T>(SystemWorld world)
-            where T : struct, ITag => world.ToNative().SetTag<T>(this);
-
-        /// <inheritdoc cref="UnsetTag{T}(WorldAccessor)"/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void UnsetTag<T>(SystemWorld world)
-            where T : struct, ITag => world.ToNative().UnsetTag<T>(this);
 
         /// <inheritdoc cref="TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryComponent<T>(SystemWorld world, out SystemComponent<T> component)
+        public bool TryComponent<T>(WorldAccessor world, out ComponentAccessor<T> component)
             where T : unmanaged, IEntityComponent => world.TryComponent(this, out component);
     }
 }

@@ -188,10 +188,7 @@ namespace Trecs.Tests
 
         public void OnShutdown()
         {
-            World.Accessor.AddInput(
-                World.GlobalEntityHandle,
-                new WritePhaseInputComp { Value = 42 }
-            );
+            World.AddInput(World.GlobalEntityHandle, new WritePhaseInputComp { Value = 42 });
             TestShutdownLog.AddInputFromShutdownCompleted = true;
         }
     }

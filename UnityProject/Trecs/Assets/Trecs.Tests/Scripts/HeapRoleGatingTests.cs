@@ -292,7 +292,7 @@ namespace Trecs.Tests
             // Burst-job-side gate, mirroring TrecsList's
             // NativeWrite_FromVariableRoleNativeWorldAccessor_Throws. The
             // NativeHeapResolver pulled off a Variable-role accessor's
-            // ToNative() carries _canMutateHeap = 0, so a job that holds only
+            // ToConcurrent() carries _canMutateHeap = 0, so a job that holds only
             // the resolver can't bypass the role check either.
             using var env = CreateEnv();
             var unrestricted = env.Accessor;
@@ -302,7 +302,7 @@ namespace Trecs.Tests
             );
 
             var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 9);
-            var nativeVariable = variableAccessor.ToNative();
+            var nativeVariable = variableAccessor.ToConcurrent();
             var resolver = nativeVariable.ChunkStoreResolver;
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Write(in resolver));

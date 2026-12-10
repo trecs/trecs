@@ -107,7 +107,7 @@ namespace Trecs
     /// </summary>
     [NativeContainer]
     [NativeContainerIsReadOnly]
-    public readonly struct NativeComponentLookupRead<T>
+    public readonly struct ComponentLookupRead<T>
         where T : unmanaged, IEntityComponent
     {
         readonly ComponentLookup _lookup;
@@ -117,7 +117,7 @@ namespace Trecs
 
         // Names the container in the messages of the safety system.
         static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
-            NativeComponentLookupRead<T>
+            ComponentLookupRead<T>
         >();
 
         internal static int StaticSafetyId
@@ -127,7 +127,7 @@ namespace Trecs
                 if (s_staticSafetyId.Data == 0)
                 {
                     s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
-                        NativeComponentLookupRead<T>
+                        ComponentLookupRead<T>
                     >();
                 }
 
@@ -136,7 +136,7 @@ namespace Trecs
         }
 #endif
 
-        internal NativeComponentLookupRead(
+        internal ComponentLookupRead(
             in ComponentLookup lookup
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             ,
@@ -183,7 +183,7 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal NativeComponentBufferRead<T> GetBufferForGroupInternal(GroupIndex group)
+        internal ComponentBufferRead<T> GetBufferForGroupInternal(GroupIndex group)
         {
             CheckAccess();
             return new(_lookup.GetValues<T>(group)
@@ -203,10 +203,10 @@ namespace Trecs
     }
 
     /// <summary>
-    /// As <see cref="NativeComponentLookupRead{T}"/>, and also writes.
+    /// As <see cref="ComponentLookupRead{T}"/>, and also writes.
     /// </summary>
     [NativeContainer]
-    public readonly struct NativeComponentLookupWrite<T>
+    public readonly struct ComponentLookupWrite<T>
         where T : unmanaged, IEntityComponent
     {
         readonly ComponentLookup _lookup;
@@ -216,7 +216,7 @@ namespace Trecs
 
         // Names the container in the messages of the safety system.
         static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
-            NativeComponentLookupWrite<T>
+            ComponentLookupWrite<T>
         >();
 
         internal static int StaticSafetyId
@@ -226,7 +226,7 @@ namespace Trecs
                 if (s_staticSafetyId.Data == 0)
                 {
                     s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
-                        NativeComponentLookupWrite<T>
+                        ComponentLookupWrite<T>
                     >();
                 }
 
@@ -235,7 +235,7 @@ namespace Trecs
         }
 #endif
 
-        internal NativeComponentLookupWrite(
+        internal ComponentLookupWrite(
             in ComponentLookup lookup
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             ,
@@ -282,7 +282,7 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal NativeComponentBufferWrite<T> GetBufferForGroupInternal(GroupIndex group)
+        internal ComponentBufferWrite<T> GetBufferForGroupInternal(GroupIndex group)
         {
             CheckAccess();
             return new(_lookup.GetValues<T>(group)

@@ -11,19 +11,19 @@ namespace Trecs.SourceGen.Shared
     internal enum FromWorldFieldKind
     {
         Unsupported,
-        NativeComponentBufferRead,
-        NativeComponentBufferWrite,
-        NativeComponentRead,
-        NativeComponentWrite,
-        NativeComponentLookupRead,
-        NativeComponentLookupWrite,
-        NativeSetCommandBuffer,
-        NativeEntitySetIndices,
-        NativeSetRead,
+        ComponentBufferRead,
+        ComponentBufferWrite,
+        ComponentRead,
+        ComponentWrite,
+        ComponentLookupRead,
+        ComponentLookupWrite,
+        SetCommandBuffer,
+        JobSetIndices,
+        JobSetRead,
         NativeFactory,
-        NativeWorldAccessor,
+        ConcurrentWorld,
         GroupIndex,
-        NativeEntityHandleBuffer,
+        EntityHandleBuffer,
     }
 
     internal class FromWorldFieldInfo
@@ -31,7 +31,7 @@ namespace Trecs.SourceGen.Shared
         public string FieldName { get; }
         public FromWorldFieldKind Kind { get; }
         public INamedTypeSymbol FieldType { get; }
-        public ITypeSymbol? GenericArgument { get; } // null for non-generic types (NativeWorldAccessor, GroupIndex)
+        public ITypeSymbol? GenericArgument { get; } // null for non-generic types (ConcurrentWorld, GroupIndex)
 
         /// <summary>
         /// Pre-parsed aspect data, populated only for <see cref="FromWorldFieldKind.NativeFactory"/>
@@ -105,7 +105,7 @@ namespace Trecs.SourceGen.Shared
         /// The expression that resolves to the final TagSet for this field's group(s).
         /// For fields with inline tags, this is a local variable that holds the combined result.
         /// For runtime-only fields, this is the schedule parameter name.
-        /// Empty for fields that don't use TagSets (NativeComponentRead/Write, NativeSetCommandBuffer, NativeSetRead).
+        /// Empty for fields that don't use TagSets (ComponentRead/Write, SetCommandBuffer, JobSetRead).
         /// </summary>
         public string TagSetExpression { get; }
 
@@ -203,8 +203,8 @@ namespace Trecs.SourceGen.Shared
                 : lower + "Tags";
             switch (info.Kind)
             {
-                case FromWorldFieldKind.NativeComponentBufferRead:
-                case FromWorldFieldKind.NativeComponentBufferWrite:
+                case FromWorldFieldKind.ComponentBufferRead:
+                case FromWorldFieldKind.ComponentBufferWrite:
                     return new(
                         info.Kind,
                         info.FieldName,
@@ -220,8 +220,8 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: inlineExpr,
                         tagSetExpression: resolvedTagsLocal
                     );
-                case FromWorldFieldKind.NativeComponentRead:
-                case FromWorldFieldKind.NativeComponentWrite:
+                case FromWorldFieldKind.ComponentRead:
+                case FromWorldFieldKind.ComponentWrite:
                     // Always requires a schedule param (EntityIndex, not TagSet).
                     // Inline tags are rejected by ScanFromWorldFields (TRECS082).
                     return new(
@@ -239,8 +239,8 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: "",
                         tagSetExpression: ""
                     );
-                case FromWorldFieldKind.NativeComponentLookupRead:
-                case FromWorldFieldKind.NativeComponentLookupWrite:
+                case FromWorldFieldKind.ComponentLookupRead:
+                case FromWorldFieldKind.ComponentLookupWrite:
                     // TagSet.Null matches every group, so GetGroupsWithTagsAndComponents keeps
                     // its cached path: GetGroupsWithComponents builds a type list per call.
                     if (info.MatchByComponents)
@@ -292,7 +292,7 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: inlineExpr,
                         tagSetExpression: resolvedTagsLocal
                     );
-                case FromWorldFieldKind.NativeEntitySetIndices:
+                case FromWorldFieldKind.JobSetIndices:
                     return new(
                         info.Kind,
                         info.FieldName,
@@ -308,7 +308,7 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: inlineExpr,
                         tagSetExpression: resolvedTagsLocal
                     );
-                case FromWorldFieldKind.NativeSetCommandBuffer:
+                case FromWorldFieldKind.SetCommandBuffer:
                     // No schedule param: set type is on the field's generic arg, the writer
                     // is constructed unconditionally from the world.
                     return new(
@@ -326,7 +326,7 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: "",
                         tagSetExpression: ""
                     );
-                case FromWorldFieldKind.NativeSetRead:
+                case FromWorldFieldKind.JobSetRead:
                     // No schedule param: set type is on the field's generic arg.
                     // Read-only lookup constructed from the set's entriesPerGroup.
                     return new(
@@ -344,9 +344,9 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: "",
                         tagSetExpression: ""
                     );
-                case FromWorldFieldKind.NativeWorldAccessor:
+                case FromWorldFieldKind.ConcurrentWorld:
                     // No schedule param, no groups, no deps, no tracking.
-                    // Emits: __trecs_job.{field} = __trecs_world.ToNative();
+                    // Emits: __trecs_job.{field} = __trecs_world.ToConcurrent();
                     return new(
                         info.Kind,
                         info.FieldName,
@@ -381,7 +381,7 @@ namespace Trecs.SourceGen.Shared
                         inlineTagSetExpression: inlineExpr,
                         tagSetExpression: resolvedTagsLocal
                     );
-                case FromWorldFieldKind.NativeEntityHandleBuffer:
+                case FromWorldFieldKind.EntityHandleBuffer:
                     // Resolves to a single group's entity handle buffer.
                     // Same tag resolution pattern as GroupIndex/ComponentBuffer.
                     return new(
@@ -426,8 +426,8 @@ namespace Trecs.SourceGen.Shared
         }
 
         public static bool IsLookup(FromWorldFieldKind kind) =>
-            kind == FromWorldFieldKind.NativeComponentLookupRead
-            || kind == FromWorldFieldKind.NativeComponentLookupWrite;
+            kind == FromWorldFieldKind.ComponentLookupRead
+            || kind == FromWorldFieldKind.ComponentLookupWrite;
 
         public static FromWorldFieldKind Classify(INamedTypeSymbol typeSymbol)
         {
@@ -443,7 +443,7 @@ namespace Trecs.SourceGen.Shared
             }
 
             // Namespace must be `Trecs`. Without this check, a user type with a colliding
-            // name (e.g. `MyApp.NativeComponentBufferRead`) would be misclassified.
+            // name (e.g. `MyApp.ComponentBufferRead`) would be misclassified.
             var ns = PerformanceCache.GetDisplayString(typeSymbol.ContainingNamespace);
             if (ns != TrecsNamespaces.Trecs)
                 return FromWorldFieldKind.Unsupported;
@@ -453,9 +453,9 @@ namespace Trecs.SourceGen.Shared
             {
                 return typeSymbol.Name switch
                 {
-                    "NativeWorldAccessor" => FromWorldFieldKind.NativeWorldAccessor,
+                    "ConcurrentWorld" => FromWorldFieldKind.ConcurrentWorld,
                     "GroupIndex" => FromWorldFieldKind.GroupIndex,
-                    "NativeEntityHandleBuffer" => FromWorldFieldKind.NativeEntityHandleBuffer,
+                    "EntityHandleBuffer" => FromWorldFieldKind.EntityHandleBuffer,
                     _ => FromWorldFieldKind.Unsupported,
                 };
             }
@@ -466,15 +466,15 @@ namespace Trecs.SourceGen.Shared
 
             return typeSymbol.Name switch
             {
-                "NativeComponentBufferRead" => FromWorldFieldKind.NativeComponentBufferRead,
-                "NativeComponentBufferWrite" => FromWorldFieldKind.NativeComponentBufferWrite,
-                "NativeComponentRead" => FromWorldFieldKind.NativeComponentRead,
-                "NativeComponentWrite" => FromWorldFieldKind.NativeComponentWrite,
-                "NativeComponentLookupRead" => FromWorldFieldKind.NativeComponentLookupRead,
-                "NativeComponentLookupWrite" => FromWorldFieldKind.NativeComponentLookupWrite,
-                "NativeSetCommandBuffer" => FromWorldFieldKind.NativeSetCommandBuffer,
-                "NativeEntitySetIndices" => FromWorldFieldKind.NativeEntitySetIndices,
-                "NativeSetRead" => FromWorldFieldKind.NativeSetRead,
+                "ComponentBufferRead" => FromWorldFieldKind.ComponentBufferRead,
+                "ComponentBufferWrite" => FromWorldFieldKind.ComponentBufferWrite,
+                "ComponentRead" => FromWorldFieldKind.ComponentRead,
+                "ComponentWrite" => FromWorldFieldKind.ComponentWrite,
+                "ComponentLookupRead" => FromWorldFieldKind.ComponentLookupRead,
+                "ComponentLookupWrite" => FromWorldFieldKind.ComponentLookupWrite,
+                "SetCommandBuffer" => FromWorldFieldKind.SetCommandBuffer,
+                "JobSetIndices" => FromWorldFieldKind.JobSetIndices,
+                "JobSetRead" => FromWorldFieldKind.JobSetRead,
                 _ => FromWorldFieldKind.Unsupported,
             };
         }

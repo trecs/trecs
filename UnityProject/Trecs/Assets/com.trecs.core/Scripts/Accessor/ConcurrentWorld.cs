@@ -8,7 +8,7 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs
 {
     [Flags]
-    internal enum NativeWorldAccessorFlags : byte
+    internal enum AccessorFlags : byte
     {
         None = 0,
 
@@ -25,143 +25,119 @@ namespace Trecs
         AllowVariableData = 1 << 1,
     }
 
-    // What the AddEntity fast path needs. Built at world init. Constructor-only passthrough —
-    // NativeWorldAccessor splits it into fields, so that Unity's job-safety attributes attach.
-    internal readonly unsafe struct FastAddNativeInfo
+    /// <summary>
+    /// State of one accessor. <see cref="RuntimeJobScheduler"/> allocates it in a native block
+    /// that does not move, and frees it at world dispose. All copies of the accessor share it.
+    /// </summary>
+    internal unsafe struct AccessorState
     {
-        public readonly PerGroupAddBags Bags;
-        public readonly NativeHashMap<int, GroupIndex> TagSetToGroup;
-        public readonly NativeTemplateLayoutHeader* LayoutHeadersPtr;
-        public readonly NativeComponentLayoutEntry* LayoutEntriesPtr;
-        public readonly UnsafeHashMap<long, int> TypeIdToCi;
+        public AtomicNativeBags MoveQueue;
+        public AtomicNativeBags RemoveQueue;
+        public int AccessorId;
 
-        public FastAddNativeInfo(
-            PerGroupAddBags bags,
-            NativeHashMap<int, GroupIndex> tagSetToGroup,
-            NativeTemplateLayoutHeader* layoutHeadersPtr,
-            NativeComponentLayoutEntry* layoutEntriesPtr,
-            UnsafeHashMap<long, int> typeIdToCi
-        )
-        {
-            Bags = bags;
-            TagSetToGroup = tagSetToGroup;
-            LayoutHeadersPtr = layoutHeadersPtr;
-            LayoutEntriesPtr = layoutEntriesPtr;
-            TypeIdToCi = typeIdToCi;
-        }
+        // Of the accessor among the worlds of the scheduler.
+        public int SchedulerIndex;
+        public EntityHandleMap EntityIds;
+        public AccessorFlags Flags;
+        public NativeSharedPtrResolver SharedPtrResolver;
+        public InputNativeSharedPtrResolver InputSharedPtrResolver;
+        public NativeHeapResolver ChunkStoreResolver;
+        public NativeHashMap<SetId, NativeSetDeferredQueues> DeferredQueues;
+
+        // The (thread, group) staging slots that the returned EntityInitializer writes into.
+        public PerGroupAddBags FastAddBags;
+        public NativeHashMap<int, GroupIndex> TagSetToGroup;
+        public NativeTemplateLayoutHeader* LayoutHeadersPtr;
+        public NativeComponentLayoutEntry* LayoutEntriesPtr;
+
+        // (groupIndex << 32 | typeIdValue) -> component index, for the AddEntity Set<T> path.
+        public UnsafeHashMap<long, int> TypeIdToCi;
+
+        // [group]: the first row of a removed entity, which still has a handle while remove
+        // callbacks run.
+        public UnsafeList<int> RemovedStarts;
+        public WorldTime* Time;
+
+        // Of the role: picks the clock while systems execute.
+        public byte IsFixed;
+
+        // Group facts and the executing accessor, for the structural-change rule.
+        public JobSchedulerData* Scheduler;
     }
 
     /// <summary>
-    /// Burst-compatible struct providing all non-generic ECS operations for use in parallel jobs.
-    /// This is the native counterpart to <see cref="WorldAccessor"/> — obtain one via
-    /// <see cref="WorldAccessor.ToNative"/>.
-    ///
-    /// Bundles entity lifecycle operations (add/remove/move), set mutations, entity
-    /// reference resolution, and shared pointer resolution into a single struct.
-    /// The thread index required for parallel-safe enqueueing is managed internally
-    /// via [NativeSetThreadIndex].
+    /// Burst-compatible handle for all non-generic ECS operations, on any thread, also in parallel
+    /// jobs. Main-thread code gets one from <see cref="WorldAccessor.ToConcurrent"/>.
     /// <para>
-    /// <b>Thread Safety:</b> NativeWorldAccessor is <b>job-safe</b>. All methods can be called
-    /// from parallel jobs. Operations are buffered with sort keys to ensure deterministic
-    /// ordering when multiple jobs write concurrently. Buffered operations are applied during
-    /// the next <c>Submit()</c> call on the main thread.
+    /// Structural and set operations from jobs are buffered with sort keys, so that concurrent jobs
+    /// give a deterministic order. The next <c>Submit()</c> applies them on the main thread.
     /// </para>
     /// </summary>
-    public struct NativeWorldAccessor
+    public unsafe struct ConcurrentWorld
     {
-        readonly AtomicNativeBags _moveQueue;
-        readonly AtomicNativeBags _removeQueue;
-        readonly int _accessorId;
-
-        readonly EntityHandleMap _entityIds;
-        readonly NativeWorldAccessorFlags _flags;
-        readonly NativeSharedPtrResolver _sharedPtrResolver;
-        readonly InputNativeSharedPtrResolver _inputSharedPtrResolver;
-        NativeHeapResolver _chunkStoreResolver;
-
-        [NativeDisableContainerSafetyRestriction]
-        readonly NativeHashMap<SetId, NativeSetDeferredQueues> _deferredQueues;
-
-        // Fast-path AddEntity infrastructure. Build-once-at-world-init, read-only on the
-        // hot path. _fastAddBags holds the (thread, group) staging slots that the
-        // returned NativeEntityInitializer writes into. The native pointers into the
-        // layout arrays are taken once on the main thread in WorldAccessor.ToNative and
-        // captured here so Burst code can read offsets without going through NativeArray's
-        // safety machinery.
-        readonly PerGroupAddBags _fastAddBags;
-
-        [ReadOnly]
-        readonly NativeHashMap<int, GroupIndex> _tagSetToGroup;
-
+        // Behind a pointer, so the job safety walker does not see its containers: jobs complete at
+        // phase boundaries, and the world writes these containers only between phases.
         [NativeDisableUnsafePtrRestriction]
-        readonly unsafe NativeTemplateLayoutHeader* _layoutHeadersPtr;
-
-        [NativeDisableUnsafePtrRestriction]
-        readonly unsafe NativeComponentLayoutEntry* _layoutEntriesPtr;
-
-        // Composite-keyed (groupIndex << 32 | typeIdValue -> ci) map for the
-        // Burst-friendly AddEntity Set<T> hot path. Lets each .Set call do a
-        // single hashmap lookup instead of linear-scanning the group's
-        // _layoutEntriesPtr slice, which matters when callers .Set many (or
-        // every) component on wide templates.
-        [ReadOnly]
-        readonly UnsafeHashMap<long, int> _typeIdToCi;
-
-        // [group]: the first row of a removed entity, which still has a handle while remove
-        // callbacks run. Not a native container: the safety system would walk it in every scheduled job.
-        readonly UnsafeList<int> _removedStarts;
-
-        [NativeDisableUnsafePtrRestriction]
-        readonly unsafe WorldTime* _time;
-
-        // Of the role: picks the clock while systems execute.
-        readonly byte _isFixed;
-
-        /// <summary>
-        /// The time step for the current phase (fixed or variable), in seconds.
-        /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
-        /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
-        /// </summary>
-        public readonly unsafe float DeltaTime => _time->DeltaTime(_isFixed != 0);
-
-        /// <summary>
-        /// The total elapsed simulation time for the current phase, in seconds.
-        /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
-        /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
-        /// </summary>
-        public readonly unsafe float ElapsedTime => _time->ElapsedTime(_isFixed != 0);
-
-        /// <summary>
-        /// The frame count of the phase: <see cref="FixedFrame"/> for a fixed accessor, the
-        /// variable frame for any other, while systems execute. Outside systems,
-        /// <see cref="FixedFrame"/>.
-        /// </summary>
-        public readonly unsafe int Frame => _time->Frame(_isFixed != 0);
-
-        /// <summary>
-        /// Number of fixed-update frames the simulation has executed. Deterministic
-        /// across record/replay; safe to read regardless of the scheduling phase, so
-        /// use this as a stable time axis inside jobs. Mirrors
-        /// <see cref="WorldAccessor.FixedFrame"/>.
-        /// </summary>
-        public readonly unsafe int FixedFrame => _time->FixedFrame;
+        readonly AccessorState* _state;
 
 #pragma warning disable 649
         [NativeSetThreadIndex]
         int _threadIndex;
 #pragma warning restore 649
 
+        // Main-thread code, or a job that runs on the main thread (Run). Not thread index 0: the
+        // main thread also runs stolen jobs, with thread index 0.
+        byte _isOnMainThread;
+
+        internal ConcurrentWorld(AccessorState* state, bool isOnMainThread = false)
+        {
+            _state = state;
+            _threadIndex = 0;
+            _isOnMainThread = isOnMainThread ? (byte)1 : (byte)0;
+        }
+
+        internal readonly AccessorState* State => _state;
+
+        /// <summary>
+        /// The time step for the current phase (fixed or variable), in seconds.
+        /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
+        /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
+        /// </summary>
+        public readonly float DeltaTime => _state->Time->DeltaTime(_state->IsFixed != 0);
+
+        /// <summary>
+        /// The total elapsed simulation time for the current phase, in seconds.
+        /// Will be <see cref="float.NaN"/> in fixed-phase jobs when
+        /// <see cref="WorldSettings.AssertNoTimeInFixedPhase"/> is enabled.
+        /// </summary>
+        public readonly float ElapsedTime => _state->Time->ElapsedTime(_state->IsFixed != 0);
+
+        /// <summary>
+        /// The frame count of the phase: <see cref="FixedFrame"/> for a fixed accessor, the
+        /// variable frame for any other, while systems execute. Outside systems,
+        /// <see cref="FixedFrame"/>.
+        /// </summary>
+        public readonly int Frame => _state->Time->Frame(_state->IsFixed != 0);
+
+        /// <summary>
+        /// Number of fixed-update frames the simulation has executed. Deterministic
+        /// across record/replay; safe to read regardless of the scheduling phase, so
+        /// use this as a stable time axis inside jobs.
+        /// </summary>
+        public readonly int FixedFrame => _state->Time->FixedFrame;
+
         /// <summary>
         /// Provides read-only shared pointer resolution for use in Burst jobs.
         /// Only resolves entries flushed to the native heap (not pending adds from the current frame).
         /// </summary>
-        internal NativeSharedPtrResolver SharedPtrResolver => _sharedPtrResolver;
+        internal readonly NativeSharedPtrResolver SharedPtrResolver => _state->SharedPtrResolver;
 
-        internal readonly int AccessorId => _accessorId;
+        internal readonly int AccessorId => _state->AccessorId;
 
-        internal readonly bool IsFixed => _isFixed != 0;
+        internal readonly bool IsFixed => _state->IsFixed != 0;
 
-        internal InputNativeSharedPtrResolver InputSharedPtrResolver => _inputSharedPtrResolver;
+        internal readonly InputNativeSharedPtrResolver InputSharedPtrResolver =>
+            _state->InputSharedPtrResolver;
 
         /// <summary>
         /// Job-safe resolver for both <see cref="NativeUniquePtr{T}"/> and
@@ -169,53 +145,28 @@ namespace Trecs
         /// shared <see cref="NativeHeap"/> distinguishes which heap owns each slot,
         /// so a single resolver covers every native-heap pointer type.
         /// </summary>
-        public NativeHeapResolver ChunkStoreResolver => _chunkStoreResolver;
+        public readonly NativeHeapResolver ChunkStoreResolver =>
+            _isOnMainThread != 0
+                ? _state->ChunkStoreResolver.OnMainThread()
+                : _state->ChunkStoreResolver;
 
-        internal unsafe NativeWorldAccessor(
-            AtomicNativeBags moveQueue,
-            AtomicNativeBags removeQueue,
-            int accessorId,
-            EntityHandleMap entityIds,
-            NativeWorldAccessorFlags flags,
-            NativeSharedPtrResolver sharedPtrResolver,
-            InputNativeSharedPtrResolver inputSharedPtrResolver,
-            NativeHeapResolver chunkStoreResolver,
-            NativeHashMap<SetId, NativeSetDeferredQueues> deferredQueues,
-            FastAddNativeInfo fastAdd,
-            WorldTime* time,
-            UnsafeList<int> removedStarts,
-            bool isFixed
-        )
+        internal void MarkOnMainThread() => _isOnMainThread = 1;
+
+        internal readonly bool IsOnMainThread => _isOnMainThread != 0;
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        internal readonly void CheckOnMainThread()
         {
-            _moveQueue = moveQueue;
-            _removeQueue = removeQueue;
-            _accessorId = accessorId;
-            _entityIds = entityIds;
-            _flags = flags;
-            _sharedPtrResolver = sharedPtrResolver;
-            _inputSharedPtrResolver = inputSharedPtrResolver;
-            _chunkStoreResolver = chunkStoreResolver;
-            _deferredQueues = deferredQueues;
-            _fastAddBags = fastAdd.Bags;
-            _tagSetToGroup = fastAdd.TagSetToGroup;
-            _layoutHeadersPtr = fastAdd.LayoutHeadersPtr;
-            _layoutEntriesPtr = fastAdd.LayoutEntriesPtr;
-            _typeIdToCi = fastAdd.TypeIdToCi;
-            _threadIndex = 0;
-            _removedStarts = removedStarts;
-            _time = time;
-            _isFixed = (byte)(isFixed ? 1 : 0);
+            if (_isOnMainThread == 0)
+                throw new InvalidOperationException("A WorldAccessor is for the main thread only");
         }
-
-        internal void MarkOnMainThread() =>
-            _chunkStoreResolver = _chunkStoreResolver.OnMainThread();
 
         // ── Entity Add ──────────────────────────────────────────────
         //
         // Resolves TagSet → GroupIndex natively (no managed bounce), reserves a
         // fixed-size slot in a per-(thread, group) staging buffer, writes the
         // slot header (entity handle, sortKey, accessorId, setMask=0), and
-        // returns a NativeEntityInitializer whose .Set<T> writes each component
+        // returns a EntityInitializer whose .Set<T> writes each component
         // at its template-defined offset within the slot's component-bytes
         // region. Drained by the parallel-fill pipeline in EntitySubmitter.
 
@@ -224,39 +175,40 @@ namespace Trecs
         /// Obtain handles via <see cref="WorldAccessor.ReserveEntityHandles"/> on the main thread
         /// before scheduling the job.
         /// </summary>
-        public readonly NativeEntityInitializer AddEntity(
+        public readonly EntityInitializer AddEntity(
             TagSet tags,
             uint sortKey,
             EntityHandle reservedRef
         )
         {
-            AssertStructuralChangesAllowed();
-            return AppendAdd(GroupOf(tags), sortKey, reservedRef, inCallOrder: false);
+            int group = GroupOf(tags);
+            CheckCanChangeStructure(group);
+            return AppendAdd(group, sortKey, reservedRef, inCallOrder: false);
         }
 
-        readonly unsafe NativeEntityInitializer AppendAdd(
+        readonly EntityInitializer AppendAdd(
             int gIdx,
             uint sortKey,
             EntityHandle reservedRef,
             bool inCallOrder
         )
         {
-            byte* slotPtr = _fastAddBags.AppendSlot(_threadIndex, gIdx);
+            byte* slotPtr = _state->FastAddBags.AppendSlot(_threadIndex, gIdx);
 
             var hdr = (FastAddSlotHeader*)slotPtr;
             hdr->ReservedRef = reservedRef;
             hdr->SortKey = sortKey;
-            hdr->AccessorId = _accessorId;
+            hdr->AccessorId = _state->AccessorId;
             hdr->SetMask = default;
             hdr->InCallOrder = inCallOrder ? 1 : 0;
 
             byte* componentBytes = slotPtr + sizeof(FastAddSlotHeader);
-            return new NativeEntityInitializer(
+            return new EntityInitializer(
                 componentBytes,
                 &hdr->SetMask,
-                _layoutEntriesPtr,
-                in _layoutHeadersPtr[gIdx],
-                _typeIdToCi,
+                _state->LayoutEntriesPtr,
+                in _state->LayoutHeadersPtr[gIdx],
+                _state->TypeIdToCi,
                 (long)gIdx << 32,
                 reservedRef
             );
@@ -269,24 +221,18 @@ namespace Trecs
         // TagSet.BurstableFromTags for the contract.
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1>(
-            uint sortKey,
-            EntityHandle reservedRef
-        )
+        public readonly EntityInitializer AddEntity<T1>(uint sortKey, EntityHandle reservedRef)
             where T1 : struct, ITag =>
             AddEntity(TagSet.BurstableFromTags<T1>(), sortKey, reservedRef);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2>(
-            uint sortKey,
-            EntityHandle reservedRef
-        )
+        public readonly EntityInitializer AddEntity<T1, T2>(uint sortKey, EntityHandle reservedRef)
             where T1 : struct, ITag
             where T2 : struct, ITag =>
             AddEntity(TagSet.BurstableFromTags<T1, T2>(), sortKey, reservedRef);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2, T3>(
+        public readonly EntityInitializer AddEntity<T1, T2, T3>(
             uint sortKey,
             EntityHandle reservedRef
         )
@@ -296,7 +242,7 @@ namespace Trecs
             AddEntity(TagSet.BurstableFromTags<T1, T2, T3>(), sortKey, reservedRef);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2, T3, T4>(
+        public readonly EntityInitializer AddEntity<T1, T2, T3, T4>(
             uint sortKey,
             EntityHandle reservedRef
         )
@@ -313,28 +259,28 @@ namespace Trecs
         /// thread arrival. The returned initializer has no .Handle property
         /// since the handle isn't known yet at the call site.
         /// </summary>
-        public readonly unsafe NativeAnonymousEntityInitializer AddEntity(TagSet tags, uint sortKey)
+        public readonly AnonymousEntityInitializer AddEntity(TagSet tags, uint sortKey)
         {
-            AssertStructuralChangesAllowed();
             int gIdx = GroupOf(tags);
-            var layoutHeader = _layoutHeadersPtr[gIdx];
+            CheckCanChangeStructure(gIdx);
+            var layoutHeader = _state->LayoutHeadersPtr[gIdx];
 
-            byte* slotPtr = _fastAddBags.AppendSlot(_threadIndex, gIdx);
+            byte* slotPtr = _state->FastAddBags.AppendSlot(_threadIndex, gIdx);
 
             var hdr = (FastAddSlotHeader*)slotPtr;
             hdr->ReservedRef = EntityHandle.Null;
             hdr->SortKey = sortKey;
-            hdr->AccessorId = _accessorId;
+            hdr->AccessorId = _state->AccessorId;
             hdr->SetMask = default;
             hdr->InCallOrder = 0;
 
             byte* componentBytes = slotPtr + sizeof(FastAddSlotHeader);
-            return new NativeAnonymousEntityInitializer(
+            return new AnonymousEntityInitializer(
                 componentBytes,
                 &hdr->SetMask,
-                _layoutEntriesPtr,
+                _state->LayoutEntriesPtr,
                 layoutHeader.FirstComponentIndex,
-                _typeIdToCi,
+                _state->TypeIdToCi,
                 (long)gIdx << 32
             );
         }
@@ -343,22 +289,22 @@ namespace Trecs
         // the pre-reserved variants above.
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeAnonymousEntityInitializer AddEntity<T1>(uint sortKey)
+        public readonly AnonymousEntityInitializer AddEntity<T1>(uint sortKey)
             where T1 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1>(), sortKey);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeAnonymousEntityInitializer AddEntity<T1, T2>(uint sortKey)
+        public readonly AnonymousEntityInitializer AddEntity<T1, T2>(uint sortKey)
             where T1 : struct, ITag
             where T2 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2>(), sortKey);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeAnonymousEntityInitializer AddEntity<T1, T2, T3>(uint sortKey)
+        public readonly AnonymousEntityInitializer AddEntity<T1, T2, T3>(uint sortKey)
             where T1 : struct, ITag
             where T2 : struct, ITag
             where T3 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3>(), sortKey);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeAnonymousEntityInitializer AddEntity<T1, T2, T3, T4>(uint sortKey)
+        public readonly AnonymousEntityInitializer AddEntity<T1, T2, T3, T4>(uint sortKey)
             where T1 : struct, ITag
             where T2 : struct, ITag
             where T3 : struct, ITag
@@ -370,18 +316,25 @@ namespace Trecs
         /// entity callback. Claims the handle now. These adds keep the order of the calls, across
         /// accessors, and go before the adds with a sort key.
         /// </summary>
-        public readonly NativeEntityInitializer AddEntity(TagSet tags)
+        public readonly EntityInitializer AddEntity(TagSet tags)
         {
-            AssertStructuralChangesAllowed();
-            return AddEntityOnMainThread(GroupOf(tags));
+            int group = GroupOf(tags);
+            CheckCanChangeStructure(group);
+            return AddEntityOnMainThread(group);
         }
 
-        // The caller checks the role.
-        internal readonly NativeEntityInitializer AddEntityOnMainThread(int group)
+        // The caller checks the rule.
+        internal readonly EntityInitializer AddEntityOnMainThread(int group)
         {
             CheckMainThread();
-            int callOrder = _fastAddBags.GetCell(0, group).Length / _fastAddBags.SlotSize(group);
-            return AppendAdd(group, (uint)callOrder, _entityIds.ClaimId(), inCallOrder: true);
+            int callOrder =
+                _state->FastAddBags.GetCell(0, group).Length / _state->FastAddBags.SlotSize(group);
+            return AppendAdd(
+                group,
+                (uint)callOrder,
+                _state->EntityIds.ClaimId(),
+                inCallOrder: true
+            );
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
@@ -394,22 +347,22 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1>()
+        public readonly EntityInitializer AddEntity<T1>()
             where T1 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1>());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2>()
+        public readonly EntityInitializer AddEntity<T1, T2>()
             where T1 : struct, ITag
             where T2 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2>());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2, T3>()
+        public readonly EntityInitializer AddEntity<T1, T2, T3>()
             where T1 : struct, ITag
             where T2 : struct, ITag
             where T3 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3>());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly NativeEntityInitializer AddEntity<T1, T2, T3, T4>()
+        public readonly EntityInitializer AddEntity<T1, T2, T3, T4>()
             where T1 : struct, ITag
             where T2 : struct, ITag
             where T3 : struct, ITag
@@ -417,7 +370,7 @@ namespace Trecs
 
         internal readonly int GroupOf(TagSet tags)
         {
-            bool found = _tagSetToGroup.TryGetValue(tags.Id, out var group);
+            bool found = _state->TagSetToGroup.TryGetValue(tags.Id, out var group);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             if (!found)
             {
@@ -429,20 +382,52 @@ namespace Trecs
             return group.Index;
         }
 
+        // Adds, removes and moves. Only main-thread code is bound to the executing accessor: a job
+        // of an earlier system can still run while another system executes.
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        internal readonly void CheckCanChangeStructure(int group)
+        {
+            var scheduler = _state->Scheduler;
+            if (
+                _isOnMainThread != 0
+                && scheduler->ExecutingAccessorId != 0
+                && scheduler->ExecutingAccessorId != _state->AccessorId
+            )
+                throw new InvalidOperationException(
+                    $"Accessor {_state->AccessorId} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state."
+                );
+            if (CanMutateSimulation && CanUseVariableData)
+                return;
+
+            if (scheduler->Facts.IsVariableUpdateOnly(GroupIndex.FromIndex(group)))
+            {
+                if (IsFixed)
+                    throw new InvalidOperationException(
+                        "Cannot modify a [VariableUpdateOnly] template from a Fixed-role accessor. Structural changes (add/remove/move) on it must come from Variable-role, input-system or Unrestricted-role accessors."
+                    );
+                return;
+            }
+
+            if (!IsFixed)
+                throw new InvalidOperationException(
+                    "Structural changes on templates that are not [VariableUpdateOnly] require a Fixed-role or Unrestricted-role accessor."
+                );
+        }
+
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertStructuralChangesAllowed()
         {
-            if ((_flags & NativeWorldAccessorFlags.AllowSimulationMutation) == 0)
+            if ((_state->Flags & AccessorFlags.AllowSimulationMutation) == 0)
                 throw new InvalidOperationException(
                     "Attempted structural change (add/remove/move) from a non-fixed context. Structural changes are only allowed from Fixed-role and Unrestricted-role accessors."
                 );
         }
 
         internal readonly bool CanMutateSimulation =>
-            (_flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0;
+            (_state->Flags & AccessorFlags.AllowSimulationMutation) != 0;
 
         internal readonly bool CanUseVariableData =>
-            (_flags & NativeWorldAccessorFlags.AllowVariableData) != 0;
+            (_state->Flags & AccessorFlags.AllowVariableData) != 0;
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanUseVariableData()
@@ -462,7 +447,7 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanMutateHeap()
         {
-            if ((_flags & NativeWorldAccessorFlags.AllowSimulationMutation) == 0)
+            if ((_state->Flags & AccessorFlags.AllowSimulationMutation) == 0)
                 throw new InvalidOperationException(
                     "Attempted heap mutation (Write / Set / Clone / Dispose) on a heap pointer from a non-fixed Burst job. Heap mutation is only allowed from Fixed-role and Unrestricted-role accessors."
                 );
@@ -473,11 +458,11 @@ namespace Trecs
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly void RemoveEntity(EntityIndex entityIndex)
         {
-            AssertStructuralChangesAllowed();
             EntityChecks.CheckNotNull(entityIndex);
+            CheckCanChangeStructure(entityIndex.GroupIndex.Index);
 
-            var simpleNativeBag = _removeQueue.GetBag(_threadIndex);
-            simpleNativeBag.Enqueue(_accessorId);
+            var simpleNativeBag = _state->RemoveQueue.GetBag(_threadIndex);
+            simpleNativeBag.Enqueue(_state->AccessorId);
             simpleNativeBag.Enqueue(entityIndex);
         }
 
@@ -490,21 +475,21 @@ namespace Trecs
         // ── Entity Tag Changes ──────────────────────────────────────
 
         /// <summary>
-        /// Burst-side equivalent of <see cref="EntityIndex.SetTag{T}(in NativeWorldAccessor)"/>.
-        /// Enqueues a single NativeTagOp; the submitter resolves the destination
+        /// Burst-side equivalent of <see cref="EntityIndex.SetTag{T}(in ConcurrentWorld)"/>.
+        /// Enqueues a single TagOp; the submitter resolves the destination
         /// partition (using the source group's template dimensions) on the main thread.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly void SetTag<T>(EntityIndex entityIndex)
             where T : struct, ITag
         {
-            AssertStructuralChangesAllowed();
-            _moveQueue
-                .GetBag(_threadIndex)
+            CheckCanChangeStructure(entityIndex.GroupIndex.Index);
+            _state
+                ->MoveQueue.GetBag(_threadIndex)
                 .Enqueue(
-                    new NativeTagOp
+                    new TagOp
                     {
-                        AccessorId = _accessorId,
+                        AccessorId = _state->AccessorId,
                         EntityIndex = entityIndex,
                         TagId = TypeId<T>.Value.Value,
                         IsSet = true,
@@ -517,19 +502,19 @@ namespace Trecs
             where T : struct, ITag => SetTag<T>(GetEntityIndex(entityHandle));
 
         /// <summary>
-        /// Burst-side equivalent of <see cref="EntityIndex.UnsetTag{T}(in NativeWorldAccessor)"/>.
+        /// Burst-side equivalent of <see cref="EntityIndex.UnsetTag{T}(in ConcurrentWorld)"/>.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly void UnsetTag<T>(EntityIndex entityIndex)
             where T : struct, ITag
         {
-            AssertStructuralChangesAllowed();
-            _moveQueue
-                .GetBag(_threadIndex)
+            CheckCanChangeStructure(entityIndex.GroupIndex.Index);
+            _state
+                ->MoveQueue.GetBag(_threadIndex)
                 .Enqueue(
-                    new NativeTagOp
+                    new TagOp
                     {
-                        AccessorId = _accessorId,
+                        AccessorId = _state->AccessorId,
                         EntityIndex = entityIndex,
                         TagId = TypeId<T>.Value.Value,
                         IsSet = false,
@@ -550,10 +535,10 @@ namespace Trecs
         )
         {
             if (
-                _entityIds.TryGetEntityIndex(entityHandle, out entityIndex)
+                _state->EntityIds.TryGetEntityIndex(entityHandle, out entityIndex)
                 && (
-                    !_removedStarts.IsCreated
-                    || entityIndex.Index < _removedStarts[entityIndex.GroupIndex.Index]
+                    !_state->RemovedStarts.IsCreated
+                    || entityIndex.Index < _state->RemovedStarts[entityIndex.GroupIndex.Index]
                 )
             )
             {
@@ -566,11 +551,11 @@ namespace Trecs
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly EntityIndex GetEntityIndex(EntityHandle entityHandle) =>
-            _entityIds.GetEntityIndex(entityHandle);
+            _state->EntityIds.GetEntityIndex(entityHandle);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly EntityHandle GetEntityHandle(EntityIndex entityIndex) =>
-            _entityIds.GetEntityHandle(entityIndex);
+            _state->EntityIds.GetEntityHandle(entityIndex);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly bool EntityExists(EntityHandle entityHandle) =>
@@ -582,17 +567,17 @@ namespace Trecs
         /// Returns a gateway for an entity set, for jobs: only
         /// <c>DeferredAdd</c> / <c>DeferredRemove</c> / <c>DeferredClear</c>,
         /// applied at the next submission. On the main thread,
-        /// <see cref="SystemWorld.Set{T}"/> also has <c>.Read</c> and <c>.Write</c>.
+        /// <see cref="WorldAccessor.Set{T}"/> also has <c>.Read</c> and <c>.Write</c>.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public NativeSetAccessor<TSet> Set<TSet>()
+        public readonly DeferredSetAccessor<TSet> Set<TSet>()
             where TSet : struct, IEntitySet
         {
-            return new NativeSetAccessor<TSet>(this);
+            return new DeferredSetAccessor<TSet>(this);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void DeferredSetAdd<TSet>(EntityIndex entityIndex)
+        internal readonly void DeferredSetAdd<TSet>(EntityIndex entityIndex)
             where TSet : struct, IEntitySet
         {
             AssertStructuralChangesAllowed();
@@ -603,43 +588,45 @@ namespace Trecs
             // thread is blocked inside the job, so the write is sequenced with
             // surrounding main-thread DeferredAdd calls. See
             // NativeSetDeferredQueues for the full slot-layout invariant.
-            _deferredQueues[SetId<TSet>.Value]
+            _state
+                ->DeferredQueues[SetId<TSet>.Value]
                 .AddQueue.GetBag(_threadIndex)
                 .Enqueue(entityIndex);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void DeferredSetAdd<TSet>(EntityHandle entityHandle)
+        internal readonly void DeferredSetAdd<TSet>(EntityHandle entityHandle)
             where TSet : struct, IEntitySet
         {
             DeferredSetAdd<TSet>(GetEntityIndex(entityHandle));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void DeferredSetRemove<TSet>(EntityIndex entityIndex)
+        internal readonly void DeferredSetRemove<TSet>(EntityIndex entityIndex)
             where TSet : struct, IEntitySet
         {
             AssertStructuralChangesAllowed();
             // See DeferredSetAdd above and NativeSetDeferredQueues for the
             // slot-layout invariant that makes shared use of slot 0 safe.
-            _deferredQueues[SetId<TSet>.Value]
+            _state
+                ->DeferredQueues[SetId<TSet>.Value]
                 .RemoveQueue.GetBag(_threadIndex)
                 .Enqueue(entityIndex);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void DeferredSetRemove<TSet>(EntityHandle entityHandle)
+        internal readonly void DeferredSetRemove<TSet>(EntityHandle entityHandle)
             where TSet : struct, IEntitySet
         {
             DeferredSetRemove<TSet>(GetEntityIndex(entityHandle));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void DeferredSetClear<TSet>()
+        internal readonly void DeferredSetClear<TSet>()
             where TSet : struct, IEntitySet
         {
             AssertStructuralChangesAllowed();
-            _deferredQueues[SetId<TSet>.Value].RequestClear();
+            _state->DeferredQueues[SetId<TSet>.Value].RequestClear();
         }
     }
 }

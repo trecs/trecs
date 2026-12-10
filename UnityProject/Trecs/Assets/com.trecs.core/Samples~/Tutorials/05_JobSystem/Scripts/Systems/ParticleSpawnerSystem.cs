@@ -148,7 +148,7 @@ namespace Trecs.Samples.JobSystem
         partial struct SpawnParticleJob : IJobFor
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ReadOnly]
             public NativeArray<EntityHandle> ReservedRefs;

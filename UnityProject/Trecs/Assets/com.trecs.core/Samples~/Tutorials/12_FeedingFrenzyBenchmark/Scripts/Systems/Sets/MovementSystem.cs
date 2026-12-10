@@ -89,7 +89,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
 
         [ForEachEntity(typeof(FrenzyTags.Fish), Set = typeof(FrenzySets.Eating))]
         [WrapAsJob]
-        static void RunWrapAsJobAspect(in Fish fish, in NativeWorldAccessor world)
+        static void RunWrapAsJobAspect(in Fish fish, in ConcurrentWorld world)
         {
             fish.Position += world.DeltaTime * fish.Velocity;
         }
@@ -99,7 +99,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
         static void RunWrapAsJobComponents(
             in Velocity velocity,
             ref Position position,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             position.Value += world.DeltaTime * velocity.Value;
@@ -161,14 +161,14 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
             public float DeltaTime;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeEntitySetIndices<FrenzySets.Eating> FilterIndices;
+            public JobSetIndices<FrenzySets.Eating> FilterIndices;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<Velocity> Velocities;
+            public ComponentBufferRead<Velocity> Velocities;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<Position> Positions;
+            public ComponentBufferWrite<Position> Positions;
 
             public void Execute(int i)
             {

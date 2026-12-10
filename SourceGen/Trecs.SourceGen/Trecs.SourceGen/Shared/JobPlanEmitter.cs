@@ -29,13 +29,13 @@ namespace Trecs.SourceGen.Shared
         static string? GetMethod(FromWorldFieldKind kind) =>
             kind switch
             {
-                FromWorldFieldKind.NativeComponentBufferRead => "BufferRead",
-                FromWorldFieldKind.NativeComponentBufferWrite => "BufferWrite",
-                FromWorldFieldKind.NativeComponentLookupRead => "LookupRead",
-                FromWorldFieldKind.NativeComponentLookupWrite => "LookupWrite",
-                FromWorldFieldKind.NativeEntityHandleBuffer => "Handles",
+                FromWorldFieldKind.ComponentBufferRead => "BufferRead",
+                FromWorldFieldKind.ComponentBufferWrite => "BufferWrite",
+                FromWorldFieldKind.ComponentLookupRead => "LookupRead",
+                FromWorldFieldKind.ComponentLookupWrite => "LookupWrite",
+                FromWorldFieldKind.EntityHandleBuffer => "Handles",
                 FromWorldFieldKind.GroupIndex => "Group",
-                FromWorldFieldKind.NativeWorldAccessor => "NativeWorld",
+                FromWorldFieldKind.ConcurrentWorld => "World",
                 _ => null,
             };
 
@@ -59,17 +59,17 @@ namespace Trecs.SourceGen.Shared
             if (hasOwnQuery)
             {
                 Emit(
-                    "JobHandle ScheduleParallel(SystemWorld world",
+                    "JobHandle ScheduleParallel(WorldAccessor world",
                     scheduleParams,
                     schedule,
                     "world"
                 );
-                Emit("void Run(SystemWorld world", "", run, "world");
+                Emit("void Run(WorldAccessor world", "", run, "world");
             }
 
             var query = $"query{model.AttributeCriteriaChain}";
-            Emit("JobHandle ScheduleParallel(SystemQuery query", scheduleParams, schedule, query);
-            Emit("void Run(SystemQuery query", "", run, query);
+            Emit("JobHandle ScheduleParallel(QueryBuilder query", scheduleParams, schedule, query);
+            Emit("void Run(QueryBuilder query", "", run, query);
 
             void Emit(string signature, string moreParams, string call, string target)
             {

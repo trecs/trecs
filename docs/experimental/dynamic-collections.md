@@ -68,7 +68,7 @@ Inside a Burst job:
 ```csharp
 [ForEachEntity(typeof(MyTag))]
 [WrapAsJob]
-static void Execute(ref CCollisionPairBuffer buf, in NativeWorldAccessor world)
+static void Execute(ref CCollisionPairBuffer buf, in ConcurrentWorld world)
 {
     var write = buf.Value.Write(world);
     write.Add(/* ... */);
@@ -180,7 +180,7 @@ All three types must be manually disposed. Dispose in an [`[OnRemoved]`](../enti
 ```csharp
 [OnRemoved]
 [ForEachEntity(MatchByComponents = true)]
-static void OnEntityRemoved(in CCollisionPairBuffer buf, in CInventory inv, in NativeWorldAccessor world)
+static void OnEntityRemoved(in CCollisionPairBuffer buf, in CInventory inv, WorldAccessor world)
 {
     buf.Value.Dispose(world);
     inv.Value.Dispose(world);

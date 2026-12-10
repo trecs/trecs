@@ -26,7 +26,7 @@ namespace Trecs
         // equal to the number of groups.
         // We intentionally store just the Id (4 bytes) instead of a full EntityHandle
         // (8 bytes). The Version is authoritative in the forward map, so any consumer that
-        // needs a full handle (e.g. GetEntityHandle, NativeEntityHandleBuffer indexing)
+        // needs a full handle (e.g. GetEntityHandle, EntityHandleBuffer indexing)
         // fetches Version from there.
         // Invariant: each group's list length equals the group's live entity count.
         // TrimGroupList is called after structural changes (remove, move swap-back) to
@@ -47,7 +47,7 @@ namespace Trecs
         //
         // Both ClaimId and BatchClaimIds are main-thread-only. Job-side
         // entity adds must pre-reserve handles via ReserveEntityHandles on
-        // the main thread and pass them to NativeWorldAccessor.AddEntity.
+        // the main thread and pass them to ConcurrentWorld.AddEntity.
         /// <summary>
         /// Batch-claim multiple EntityHandles. Two-phase: drains the recycled
         /// free list first, then bulk-allocates fresh sequential IDs past the

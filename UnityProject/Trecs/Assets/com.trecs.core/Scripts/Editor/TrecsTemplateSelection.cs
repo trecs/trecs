@@ -447,7 +447,7 @@ namespace Trecs
             }
             try
             {
-                if (_accessor == null || _accessorWorld != world)
+                if (!_accessor.IsCreated || _accessorWorld != world)
                 {
                     _accessor = world.CreateAccessor(
                         AccessorRole.Unrestricted,

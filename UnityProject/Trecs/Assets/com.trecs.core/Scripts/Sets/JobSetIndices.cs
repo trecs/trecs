@@ -10,7 +10,7 @@ namespace Trecs
     /// for one specific group. The <typeparamref name="TSet"/> generic parameter
     /// tags the view with its target set type at compile time so the
     /// source generator can construct it for a <c>[FromWorld]
-    /// NativeEntitySetIndices&lt;TSet&gt;</c> field without an explicit attribute argument.
+    /// JobSetIndices&lt;TSet&gt;</c> field without an explicit attribute argument.
     /// <para>
     /// Unlike the non-generic <see cref="EntitySetIndices"/> (which is a ref
     /// struct used internally by query iterators), this type is a plain
@@ -23,13 +23,13 @@ namespace Trecs
     /// source generator reads it off the field's generic argument to know which set
     /// to fetch the indices for. Do not "simplify" by removing the parameter.
     /// </typeparam>
-    public readonly struct NativeEntitySetIndices<TSet>
+    public readonly struct JobSetIndices<TSet>
         where TSet : struct, IEntitySet
     {
         readonly NativeBuffer<int> _indices;
         readonly int _count;
 
-        public NativeEntitySetIndices(NativeBuffer<int> indices, int count)
+        public JobSetIndices(NativeBuffer<int> indices, int count)
         {
             _indices = indices;
             _count = count;

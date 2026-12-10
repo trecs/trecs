@@ -21,7 +21,7 @@ namespace Trecs.Samples.HeightmapBlobs
         static void Execute(
             in NativeHeightmapRefLarge heightmap,
             ref Position position,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             ref readonly var data = ref heightmap.Value.Read(world).Value;

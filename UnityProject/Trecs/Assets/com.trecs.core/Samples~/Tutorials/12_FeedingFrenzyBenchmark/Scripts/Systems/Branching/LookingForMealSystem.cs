@@ -83,8 +83,8 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
         {
             var mealSliceIter = World.Query().WithTags<FrenzyTags.Meal>().GroupSlices();
 
-            var mealPositions = default(NativeComponentBufferRead<Position>);
-            var mealApproachingFish = default(NativeComponentBufferWrite<ApproachingFish>);
+            var mealPositions = default(ComponentBufferRead<Position>);
+            var mealApproachingFish = default(ComponentBufferWrite<ApproachingFish>);
             var mealGroup = default(GroupIndex);
             int mi = 0;
             int mealSliceCount = 0;
@@ -231,35 +231,35 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Branching
             public NativeArray<int2> Pairs;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<Position> FishPositions;
+            public ComponentBufferRead<Position> FishPositions;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<Speed> FishSpeeds;
-
-            [NativeDisableParallelForRestriction]
-            [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<TargetMeal> FishMeals;
+            public ComponentBufferRead<Speed> FishSpeeds;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<Velocity> FishVelocities;
+            public ComponentBufferWrite<TargetMeal> FishMeals;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<DestinationPosition> FishDestPositions;
+            public ComponentBufferWrite<Velocity> FishVelocities;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<Rotation> FishRotations;
+            public ComponentBufferWrite<DestinationPosition> FishDestPositions;
+
+            [NativeDisableParallelForRestriction]
+            [FromWorld(typeof(FrenzyTags.Fish))]
+            public ComponentBufferWrite<Rotation> FishRotations;
 
             [FromWorld(typeof(FrenzyTags.Meal))]
-            public NativeComponentBufferRead<Position> MealPositions;
+            public ComponentBufferRead<Position> MealPositions;
 
             [FromWorld(typeof(FrenzyTags.Meal))]
             public GroupIndex MealGroup;
 
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             public void Execute(int i)
             {

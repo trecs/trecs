@@ -62,7 +62,7 @@ public partial class ParticleMoveSystem : ISystem
     static void ExecuteAsJob(
         in Velocity velocity,
         ref Position position,
-        in NativeWorldAccessor world
+        in ConcurrentWorld world
     )
     {
         position.Value += world.DeltaTime * velocity.Value;
@@ -82,7 +82,7 @@ public partial class ParticleMoveSystem : ISystem
 }
 ```
 
-The job version is `static` and uses `NativeWorldAccessor`; the main-thread version is an instance method that accesses `World` directly.
+The job version is `static` and uses `ConcurrentWorld`; the main-thread version is an instance method that accesses `World` directly.
 
 The source generator emits a job struct that calls the static method per entity, plus a wrapper that resolves groups, wires dependencies, and schedules:
 
@@ -102,9 +102,9 @@ void ExecuteAsJob()
 [BurstCompile]
 struct ExecuteAsJob_AutoJob : IWorldJobFor
 {
-    public NativeComponentBufferRead<Velocity> Velocities;
-    public NativeComponentBufferWrite<Position> Positions;
-    public NativeWorldAccessor World;
+    public ComponentBufferRead<Velocity> Velocities;
+    public ComponentBufferWrite<Position> Positions;
+    public ConcurrentWorld World;
 
     public void Execute(int i)
     {
@@ -149,7 +149,7 @@ The sort key controls the deterministic post-submission order of entities create
 ## Concepts introduced
 
 - **`[WrapAsJob]`** — source-generated parallel Burst iteration. See [Jobs & Burst](../performance/jobs-and-burst.md).
-- **`NativeWorldAccessor`** — structural operations and reads inside jobs. See [Advanced Job Features](../advanced/advanced-jobs.md).
+- **`ConcurrentWorld`** — structural operations and reads inside jobs. See [Advanced Job Features](../advanced/advanced-jobs.md).
 - **`ReserveEntityHandles`** — pre-allocate stable handles before parallel creation.
 - **Sort keys** — deterministic ordering of job-created entities. See [Structural Changes](../entity-management/structural-changes.md).
 - **`[FromWorld]`** / **`[PassThroughArgument]`** — wire job parameters from the world or outer scope. See [Advanced Job Features](../advanced/advanced-jobs.md).

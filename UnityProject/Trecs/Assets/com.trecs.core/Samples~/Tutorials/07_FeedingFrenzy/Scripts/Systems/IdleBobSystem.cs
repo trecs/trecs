@@ -18,7 +18,7 @@ namespace Trecs.Samples.FeedingFrenzy101
 
         [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
         [WrapAsJob]
-        static void Execute(in Fish fish, EntityHandle handle, in NativeWorldAccessor world)
+        static void Execute(in Fish fish, EntityHandle handle, in ConcurrentWorld world)
         {
             float phaseOffset = handle.Id * GoldenRatio;
             float y = 0.3f * fish.UniformScale * math.sin(3f * world.ElapsedTime + phaseOffset);

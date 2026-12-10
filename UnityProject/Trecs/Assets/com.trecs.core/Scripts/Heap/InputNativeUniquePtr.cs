@@ -13,18 +13,18 @@ namespace Trecs
     /// </summary>
     public static class InputNativeUniquePtr
     {
-        public static InputNativeUniquePtr<T> Alloc<T>(SystemWorld world, in T value)
+        public static InputNativeUniquePtr<T> Alloc<T>(WorldAccessor world, in T value)
             where T : unmanaged
         {
-            world.Accessor.AssertCanAddInputsHeap();
-            return world.Accessor.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame, in value);
+            world.AssertCanAddInputsHeap();
+            return world.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame, in value);
         }
 
-        public static InputNativeUniquePtr<T> Alloc<T>(SystemWorld world)
+        public static InputNativeUniquePtr<T> Alloc<T>(WorldAccessor world)
             where T : unmanaged
         {
-            world.Accessor.AssertCanAddInputsHeap();
-            return world.Accessor.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame);
+            world.AssertCanAddInputsHeap();
+            return world.InputNativeUniqueHeap.Alloc<T>(world.FixedFrame);
         }
     }
 
@@ -71,7 +71,7 @@ namespace Trecs
 
         /// <summary>Main-thread read view, in Burst or C#.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly ref readonly T Read(SystemWorld world) =>
+        public readonly ref readonly T Read(WorldAccessor world) =>
             ref UnsafeUtility.AsRef<T>(world.Data.InputResolver.Resolve<T>(Handle));
 
         /// <summary>

@@ -8,7 +8,7 @@ namespace Trecs.Internal
 {
     /// <summary>
     /// NativeBuffer is a low-level pointer + length view over an unmanaged array.
-    /// It is the unsafe core that the public <c>NativeComponentBufferRead/Write&lt;T&gt;</c> wrapper
+    /// It is the unsafe core that the public <c>ComponentBufferRead/Write&lt;T&gt;</c> wrapper
     /// types layer their atomic safety handles on top of.
     /// <para>
     /// NativeBuffer holds a raw pointer behind <c>[NativeDisableUnsafePtrRestriction]</c>, so

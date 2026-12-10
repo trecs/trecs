@@ -8,20 +8,14 @@ namespace Trecs.Internal
     public static class ComponentBufferExtensions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static IntPtr GetRawPointer<T>(
-            this NativeComponentBufferRead<T> buffer,
-            out int capacity
-        )
+        public static IntPtr GetRawPointer<T>(this ComponentBufferRead<T> buffer, out int capacity)
             where T : unmanaged
         {
             return buffer.GetRawPointer(out capacity);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static IntPtr GetRawPointer<T>(
-            this NativeComponentBufferWrite<T> buffer,
-            out int capacity
-        )
+        public static IntPtr GetRawPointer<T>(this ComponentBufferWrite<T> buffer, out int capacity)
             where T : unmanaged
         {
             return buffer.GetRawPointer(out capacity);

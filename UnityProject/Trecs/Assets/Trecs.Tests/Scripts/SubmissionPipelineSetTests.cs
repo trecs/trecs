@@ -137,7 +137,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[4];
             for (int i = 0; i < 4; i++)
@@ -171,7 +171,7 @@ namespace Trecs.Tests
             // The entity should not be in the set (it was removed).
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[3];
             for (int i = 0; i < 3; i++)
@@ -372,7 +372,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             const int total = 40;
             var handles = new EntityHandle[total];

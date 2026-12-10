@@ -22,14 +22,14 @@ Granularity is **per (component type, group)**. A job writing `Position` for `Fi
 | Reads `Position` (Fish) | Writes `Position` (Fish) | No — writer waits |
 | Writes `Position` (Fish) | Writes `Position` (Fish) | No — writer waits |
 
-Same rule for [sets](../entity-management/sets.md): `NativeSetRead` / `NativeSetCommandBuffer` are tracked per (set type, group), just like components. Note that deferred set ops on `WorldAccessor` / `NativeWorldAccessor` don't need to synchronize — they apply at submission, after all outstanding jobs complete.
+Same rule for [sets](../entity-management/sets.md): `JobSetRead` / `SetCommandBuffer` are tracked per (set type, group), just like components. Note that deferred set ops on `WorldAccessor` / `ConcurrentWorld` don't need to synchronize — they apply at submission, after all outstanding jobs complete.
 
 ## How dependencies get declared
 
 The source generator inspects each job:
 
 - Iteration parameters: `in T` reads `T`, `ref T` writes `T`.
-- Native fields / parameters: the type itself encodes intent (`NativeComponentBufferRead<T>` vs `NativeComponentBufferWrite<T>`, etc.).
+- Native fields / parameters: the type itself encodes intent (`ComponentBufferRead<T>` vs `ComponentBufferWrite<T>`, etc.).
 
 The generated `ScheduleParallel`:
 

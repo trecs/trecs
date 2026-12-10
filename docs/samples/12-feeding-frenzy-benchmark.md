@@ -60,7 +60,7 @@ Each approach is tested with several iteration patterns:
 | ForEachMethodComponents | `[ForEachEntity]` with component ref parameters |
 | AspectQuery | Manual `Aspect.Query(World).WithTags<T>()` loop |
 | QueryGroupSlices | `World.Query().GroupSlices()` with direct buffer access |
-| RawComponentBuffersJob | Manual Burst job with `NativeComponentBufferRead/Write` |
+| RawComponentBuffersJob | Manual Burst job with `ComponentBufferRead/Write` |
 | ForEachMethodAspectJob | `[ForEachEntity]` aspect with `[WrapAsJob]` |
 | ForEachMethodComponentsJob | `[ForEachEntity]` components with `[WrapAsJob]` |
 | WrapAsJobAspect | Static `[WrapAsJob]` method with aspect |

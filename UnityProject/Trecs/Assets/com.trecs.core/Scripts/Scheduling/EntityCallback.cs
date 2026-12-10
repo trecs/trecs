@@ -26,7 +26,7 @@ namespace Trecs
         }
 
         /// <summary>A second call does nothing.</summary>
-        public void Dispose(SystemWorld world) => world.RemoveCallback(this);
+        public void Dispose(WorldAccessor world) => world.RemoveCallback(this);
     }
 }
 

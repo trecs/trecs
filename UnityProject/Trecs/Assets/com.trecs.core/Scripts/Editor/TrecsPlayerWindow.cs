@@ -1235,7 +1235,7 @@ namespace Trecs.Internal
 
         void ClearAccessor()
         {
-            _selectedAccessor = null;
+            _selectedAccessor = default;
         }
 
         bool TryGetRunner(out SystemRunner runner)
@@ -1247,10 +1247,11 @@ namespace Trecs.Internal
             }
             try
             {
-                _selectedAccessor ??= _selectedWorld.CreateAccessor(
-                    AccessorRole.Unrestricted,
-                    "TrecsPlayerWindow"
-                );
+                if (!_selectedAccessor.IsCreated)
+                    _selectedAccessor = _selectedWorld.CreateAccessor(
+                        AccessorRole.Unrestricted,
+                        "TrecsPlayerWindow"
+                    );
                 runner = _selectedAccessor.GetSystemRunner();
                 return runner != null;
             }
@@ -1289,10 +1290,11 @@ namespace Trecs.Internal
                 return;
             }
 
-            _selectedAccessor ??= _selectedWorld.CreateAccessor(
-                AccessorRole.Unrestricted,
-                "TrecsPlayerWindow"
-            );
+            if (!_selectedAccessor.IsCreated)
+                _selectedAccessor = _selectedWorld.CreateAccessor(
+                    AccessorRole.Unrestricted,
+                    "TrecsPlayerWindow"
+                );
 
             var controller = GetController();
             if (controller == null)
@@ -2067,7 +2069,7 @@ namespace Trecs.Internal
                 controller.IsPaused
                 && recorder != null
                 && controller.CurrentMode == GameStateMode.Playback
-                && _selectedAccessor != null
+                && _selectedAccessor.IsCreated
                 && _selectedAccessor.FixedFrame >= recorder.LatestCapturedFrame
             )
             {
@@ -2095,7 +2097,7 @@ namespace Trecs.Internal
             if (
                 recorder != null
                 && controller.CurrentMode == GameStateMode.Playback
-                && _selectedAccessor != null
+                && _selectedAccessor.IsCreated
                 && _selectedAccessor.FixedFrame >= recorder.LatestCapturedFrame
             )
             {
@@ -2164,7 +2166,9 @@ namespace Trecs.Internal
                     SetRecordingStatus("Recording stopped.");
                     break;
                 case GameStateMode.Playback:
-                    var forkFrame = _selectedAccessor?.FixedFrame ?? 0;
+                    var forkFrame = (
+                        _selectedAccessor.IsCreated ? _selectedAccessor.FixedFrame : 0
+                    );
                     if (controller.ForkAtCurrentFrame())
                     {
                         SetRecordingStatus($"Forked at frame {forkFrame} — continuing live.");
@@ -2198,7 +2202,11 @@ namespace Trecs.Internal
                 SetRecordingStatus("Bookmark unavailable — not recording.");
                 return;
             }
-            var frame = _selectedAccessor?.FixedFrame ?? recorder.LatestCapturedFrame;
+            var frame = (
+                _selectedAccessor.IsCreated
+                    ? _selectedAccessor.FixedFrame
+                    : recorder.LatestCapturedFrame
+            );
             // Default label encodes the frame so a quick capture without
             // typing still lands in the timeline with something readable
             // ("frame 1234"); the user can re-prompt later by right-click-
@@ -2258,7 +2266,7 @@ namespace Trecs.Internal
         // option when there's nothing on that side to drop.
         void AddTrimMenuItems(GenericMenu menu, TrecsRewindBuffer recorder)
         {
-            if (_selectedAccessor == null || recorder == null || recorder.Anchors.Count == 0)
+            if (!_selectedAccessor.IsCreated || recorder == null || recorder.Anchors.Count == 0)
             {
                 menu.AddDisabledItem(new GUIContent("Trim/Before current frame"));
                 menu.AddDisabledItem(new GUIContent("Trim/After current frame"));
@@ -2894,7 +2902,9 @@ namespace Trecs.Internal
             }
             _isScrubbing = true;
             _pendingScrubFrame = _timelineSlider.value;
-            _lastCommittedScrubFrame = _selectedAccessor?.FixedFrame ?? _pendingScrubFrame;
+            _lastCommittedScrubFrame = (
+                _selectedAccessor.IsCreated ? _selectedAccessor.FixedFrame : _pendingScrubFrame
+            );
             _lastScrubCommitTime = EditorApplication.timeSinceStartup;
             _hoverFrame = null;
             _hoverIndicator.style.display = DisplayStyle.None;
@@ -3019,7 +3029,7 @@ namespace Trecs.Internal
         // stays in line with the visual marker as the user moves.
         void ShowHoverTooltip(float trackLocalX, int hoverFrame)
         {
-            if (_isScrubbing || _selectedAccessor == null)
+            if (_isScrubbing || !_selectedAccessor.IsCreated)
             {
                 HideHoverTooltip();
                 return;

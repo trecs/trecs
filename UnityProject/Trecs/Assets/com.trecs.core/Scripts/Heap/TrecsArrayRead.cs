@@ -13,7 +13,7 @@ namespace Trecs
     /// Burst-safe read-only view over a <see cref="TrecsArray{T}"/>. Obtain via
     /// <see cref="TrecsArray{T}.Read(WorldAccessor)"/>,
     /// <see cref="TrecsArray{T}.Read(WorldAccessor)"/>,
-    /// <see cref="TrecsArray{T}.Read(in NativeWorldAccessor)"/>, or
+    /// <see cref="TrecsArray{T}.Read(in ConcurrentWorld)"/>, or
     /// <see cref="TrecsArray{T}.Read(in NativeHeapResolver)"/>. Works both on
     /// the main thread and inside <c>[BurstCompile]</c> jobs. Many readers may hold
     /// this concurrently without conflict because the wrapper is

@@ -118,7 +118,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
         void SpawnFishJobs(int count, TagSet tags)
         {
             uint baseSeed = World.Rng.NextUint();
-            var nativeWorld = World.ToNative();
+            var nativeWorld = World.ToConcurrent();
             var reservedRefs = World.ReserveEntityHandles(count, Allocator.TempJob);
 
             var jobHandle = new SpawnFishJob
@@ -278,7 +278,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
         partial struct SpawnFishJob : IJobFor
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ReadOnly]
             public NativeArray<EntityHandle> ReservedRefs;

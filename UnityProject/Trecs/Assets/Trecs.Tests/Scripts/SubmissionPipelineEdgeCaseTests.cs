@@ -24,7 +24,7 @@ namespace Trecs.Tests
             // mappings. UpdateRemoveIndicesAfterMoveSwapBack must follow the full chain.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[10];
             for (int i = 0; i < 10; i++)
@@ -79,7 +79,7 @@ namespace Trecs.Tests
             // Multiple native removes among many moves — tests multiple swap-back chains
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[20];
             for (int i = 0; i < 20; i++)
@@ -175,7 +175,7 @@ namespace Trecs.Tests
             // The swap-back chain must correctly resolve the remove index.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[8];
             for (int i = 0; i < 8; i++)
@@ -259,7 +259,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[3];
             for (int i = 0; i < 3; i++)
@@ -388,7 +388,7 @@ namespace Trecs.Tests
             // Same as above but reverted via native removes
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[3];
             for (int i = 0; i < 3; i++)
@@ -430,7 +430,7 @@ namespace Trecs.Tests
             // This stress-tests the swap-back chain resolution at scale.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             const int total = 100;
             var handles = new EntityHandle[total];

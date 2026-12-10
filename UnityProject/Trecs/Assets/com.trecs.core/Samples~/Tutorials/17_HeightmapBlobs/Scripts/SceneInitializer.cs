@@ -36,7 +36,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // than an entity since it's a one-off.
         GameObject _surface;
 
-        SystemWorld _accessor;
+        WorldAccessor _accessor;
 
         public SceneInitializer(
             World world,
@@ -128,7 +128,7 @@ namespace Trecs.Samples.HeightmapBlobs
             world.Events.OnShutdown(() => _subscriptions.Dispose()).AddTo(_subscriptions);
         }
 
-        void InitializeManaged(SystemWorld world, HeightmapDescriptor descriptor, BlobId blobId)
+        void InitializeManaged(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
             // GetOrAlloc: if a blob is already cached under this id, return
             // a fresh handle to it; otherwise call the factory and seed it.
@@ -144,7 +144,7 @@ namespace Trecs.Samples.HeightmapBlobs
             );
         }
 
-        void InitializeNative(SystemWorld world, HeightmapDescriptor descriptor, BlobId blobId)
+        void InitializeNative(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
             // NativeSharedPtr is for unmanaged blobs and lets Burst jobs
             // resolve the data via NativeSharedPtrResolver. Same cache-miss /
@@ -168,7 +168,7 @@ namespace Trecs.Samples.HeightmapBlobs
             }
         }
 
-        void InitializeInterface(SystemWorld world, HeightmapDescriptor descriptor, BlobId blobId)
+        void InitializeInterface(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
             // Same cache-miss-only factory shape as InitializeManaged, but
             // SharedPtr.GetOrAlloc<T> is called with T = IReadOnlyHeightmapData
@@ -189,7 +189,11 @@ namespace Trecs.Samples.HeightmapBlobs
             }
         }
 
-        void InitializeNativeLarge(SystemWorld world, HeightmapDescriptor descriptor, BlobId blobId)
+        void InitializeNativeLarge(
+            WorldAccessor world,
+            HeightmapDescriptor descriptor,
+            BlobId blobId
+        )
         {
             // Same recipe → BlobId cache logic as the inline native flavor.
             // BlobBuilder lays out the root struct + heights in a single
@@ -229,7 +233,7 @@ namespace Trecs.Samples.HeightmapBlobs
             }
         }
 
-        void SpawnCharacters(SystemWorld world)
+        void SpawnCharacters(WorldAccessor world)
         {
             float half = _settings.HeightmapWorldSize * 0.5f;
             for (int i = 0; i < _settings.CharacterCount; i++)
@@ -262,7 +266,7 @@ namespace Trecs.Samples.HeightmapBlobs
             }
         }
 
-        void SpawnManaged(SystemWorld world, float offset, float3 initial)
+        void SpawnManaged(WorldAccessor world, float offset, float3 initial)
         {
             // Clone() bumps the refcount and returns a fresh handle for
             // this entity — both the anchor and the entity hold valid
@@ -275,7 +279,7 @@ namespace Trecs.Samples.HeightmapBlobs
                 .AssertComplete();
         }
 
-        void SpawnNative(SystemWorld world, float offset, float3 initial)
+        void SpawnNative(WorldAccessor world, float offset, float3 initial)
         {
             world
                 .AddEntity<SampleTags.Character, SampleTags.NativeFollower>()
@@ -285,7 +289,7 @@ namespace Trecs.Samples.HeightmapBlobs
                 .AssertComplete();
         }
 
-        void SpawnNativeLarge(SystemWorld world, float offset, float3 initial)
+        void SpawnNativeLarge(WorldAccessor world, float offset, float3 initial)
         {
             world
                 .AddEntity<SampleTags.Character, SampleTags.NativeFollowerLarge>()
@@ -295,7 +299,7 @@ namespace Trecs.Samples.HeightmapBlobs
                 .AssertComplete();
         }
 
-        void SpawnInterface(SystemWorld world, float offset, float3 initial)
+        void SpawnInterface(WorldAccessor world, float offset, float3 initial)
         {
             world
                 .AddEntity<SampleTags.Character, SampleTags.InterfaceFollower>()

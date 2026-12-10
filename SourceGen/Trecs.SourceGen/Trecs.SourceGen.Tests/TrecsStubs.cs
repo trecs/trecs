@@ -347,14 +347,14 @@ internal static class TrecsStubs
                 // EntityRefEmitter emits `__entityIndex.ToHandle(__world)` for iteration
                 // callbacks that declare an `EntityHandle` parameter.
                 public EntityHandle ToHandle(WorldAccessor world) => default;
-                public EntityHandle ToHandle(NativeWorldAccessor world) => default;
+                public EntityHandle ToHandle(ConcurrentWorld world) => default;
 
                 // Entity-targeted ops — generated aspect SetTag/UnsetTag delegate to
                 // `__entityIndex.SetTag<T>(world)` / `__entityIndex.UnsetTag<T>(world)`.
                 public void SetTag<T>(WorldAccessor world) where T : struct, ITag { }
-                public void SetTag<T>(in NativeWorldAccessor world) where T : struct, ITag { }
+                public void SetTag<T>(in ConcurrentWorld world) where T : struct, ITag { }
                 public void UnsetTag<T>(WorldAccessor world) where T : struct, ITag { }
-                public void UnsetTag<T>(in NativeWorldAccessor world) where T : struct, ITag { }
+                public void UnsetTag<T>(in ConcurrentWorld world) where T : struct, ITag { }
             }
 
             // Note: every "Null" / "IsNull" member is expression-bodied (or omitted via
@@ -376,7 +376,7 @@ internal static class TrecsStubs
 
                 // Aspect WorldAccessor+EntityHandle ctor delegates via `entityHandle.ToIndex(world)`.
                 public EntityIndex ToIndex(WorldAccessor world) => default;
-                public EntityIndex ToIndex(NativeWorldAccessor world) => default;
+                public EntityIndex ToIndex(ConcurrentWorld world) => default;
             }
 
             public readonly struct Tag { }
@@ -598,7 +598,7 @@ internal static class TrecsStubs
             // Aspects emit substantial machinery that touches a wide slice of the runtime:
             // component buffer indexing, the full QueryBuilder DSL, dense + sparse slice
             // iteration, NativeFactory for cross-entity Burst lookup, and SetTag / UnsetTag /
-            // Set surface routed through both WorldAccessor and NativeWorldAccessor.
+            // Set surface routed through both WorldAccessor and ConcurrentWorld.
             // The stubs below are body-empty / default-returning; they exist to satisfy
             // C# name and shape resolution, not to actually run.
 
@@ -634,9 +634,9 @@ internal static class TrecsStubs
                 public void DeferredClear() { }
             }
 
-            // NativeSetAccessor<T> — Burst-compatible gateway returned by NativeWorldAccessor.Set<T>().
-            // Real impl lives at com.trecs.core/Scripts/Sets/NativeSetAccessor.cs.
-            public readonly struct NativeSetAccessor<T> where T : struct, IEntitySet
+            // DeferredSetAccessor<T> — Burst-compatible gateway returned by ConcurrentWorld.Set<T>().
+            // Real impl lives at com.trecs.core/Scripts/Sets/DeferredSetAccessor.cs.
+            public readonly struct DeferredSetAccessor<T> where T : struct, IEntitySet
             {
                 public void DeferredAdd(EntityIndex entityIndex) { }
                 public void DeferredAdd(EntityHandle entityHandle) { }
@@ -648,13 +648,13 @@ internal static class TrecsStubs
             // Buffer types — Read indexer returns `ref readonly T`, Write returns `ref T`.
             // These are the field/parameter types on aspect structs (read-only or read-write
             // depending on IRead vs IWrite for that component).
-            public readonly struct NativeComponentBufferRead<T>
+            public readonly struct ComponentBufferRead<T>
                 where T : unmanaged, IEntityComponent
             {
                 public ref readonly T this[int index] => ref Trecs.Internal.RefStash<T>.Slot;
             }
 
-            public readonly struct NativeComponentBufferWrite<T>
+            public readonly struct ComponentBufferWrite<T>
                 where T : unmanaged, IEntityComponent
             {
                 public ref T this[int index] => ref Trecs.Internal.RefStash<T>.Slot;
@@ -665,19 +665,19 @@ internal static class TrecsStubs
             public readonly ref struct ComponentBufferAccessor<T>
                 where T : unmanaged, IEntityComponent
             {
-                public NativeComponentBufferRead<T> Read => default;
-                public NativeComponentBufferWrite<T> Write => default;
+                public ComponentBufferRead<T> Read => default;
+                public ComponentBufferWrite<T> Write => default;
             }
 
             // Lookup types — used by the NativeFactory nested in each aspect for cross-entity
             // access from Burst code. Have a Dispose() method that the factory calls.
-            public readonly struct NativeComponentLookupRead<T>
+            public readonly struct ComponentLookupRead<T>
                 where T : unmanaged, IEntityComponent
             {
                 public void Dispose() { }
             }
 
-            public readonly struct NativeComponentLookupWrite<T>
+            public readonly struct ComponentLookupWrite<T>
                 where T : unmanaged, IEntityComponent
             {
                 public void Dispose() { }
@@ -687,7 +687,7 @@ internal static class TrecsStubs
             // resolve a single component via an EntityIndex (rather than a buffer).
             // Trigger TRECS082 when [FromWorld] is given inline tags. Real types live in
             // com.trecs.core/Scripts/Native/.
-            public readonly struct NativeComponentRead<T>
+            public readonly struct ComponentRead<T>
                 where T : unmanaged, IEntityComponent
             {
                 public ref readonly T this[EntityIndex entityIndex]
@@ -695,7 +695,7 @@ internal static class TrecsStubs
                 public ref readonly T Value => ref Trecs.Internal.RefStash<T>.Slot;
             }
 
-            public readonly struct NativeComponentWrite<T>
+            public readonly struct ComponentWrite<T>
                 where T : unmanaged, IEntityComponent
             {
                 public ref T this[EntityIndex entityIndex]
@@ -706,18 +706,18 @@ internal static class TrecsStubs
             // Job-only set accessors. ParameterClassifier emits TRECS099 when one
             // of these appears in a main-thread iteration method. Real types live in
             // com.trecs.core/Scripts/Native/.
-            public readonly struct NativeSetRead<T> where T : struct, IEntitySet { }
+            public readonly struct JobSetRead<T> where T : struct, IEntitySet { }
             public readonly struct NativeSetWrite<T> where T : struct, IEntitySet { }
 
-            // NativeSetCommandBuffer<T> — thread-safe command buffer for queuing
+            // SetCommandBuffer<T> — thread-safe command buffer for queuing
             // add/remove/clear of entities to/from a set from within parallel jobs.
-            // Real type at com.trecs.core/Scripts/Sets/NativeSetCommandBuffer.cs.
-            public struct NativeSetCommandBuffer<T> where T : struct, IEntitySet { }
+            // Real type at com.trecs.core/Scripts/Sets/SetCommandBuffer.cs.
+            public struct SetCommandBuffer<T> where T : struct, IEntitySet { }
 
-            // NativeEntitySetIndices<T> — read-only, job-friendly view onto the
+            // JobSetIndices<T> — read-only, job-friendly view onto the
             // entity indices of a set for one specific group. Real type at
-            // com.trecs.core/Scripts/Sets/NativeEntitySetIndices.cs.
-            public readonly struct NativeEntitySetIndices<T> where T : struct, IEntitySet { }
+            // com.trecs.core/Scripts/Sets/JobSetIndices.cs.
+            public readonly struct JobSetIndices<T> where T : struct, IEntitySet { }
 
             // Main-thread set accessors. ParameterClassifier recognizes these in
             // [WrapAsJob] methods and emits TRECS098. SetRead is read-only; SetWrite is
@@ -766,53 +766,14 @@ internal static class TrecsStubs
                 public int End => 0;
             }
 
-            public readonly struct SystemWorld
-            {
-                public WorldAccessor Accessor => default!;
-                public SystemQuery Query() => default;
-                public static implicit operator SystemWorld(WorldAccessor world) => default;
-                public static implicit operator WorldAccessor(SystemWorld world) => default!;
-                public NativeWorldAccessor ToNative() => default;
-                public WorldInfo WorldInfo => default!;
-                public EntityCallbackSubscription RegisterCallback<T>(
-                    in SystemQuery query, int priority, Trecs.Internal.EntityCallbackEvents events, in T callback
-                ) where T : unmanaged, Trecs.Internal.IEntityCallback => default;
-                public EntityCallbackSubscription RegisterCallback(
-                    in SystemQuery query, int priority, Trecs.Internal.EntityCallbackEvents events, Trecs.Internal.EntitiesAddedObserver observer
-                ) => default;
-                public EntityCallbackSubscription RegisterEventHook(int hook, Trecs.Internal.WorldEvent worldEvent, int priority) => default;
-                public void AddEventHook(in EntityCallbackSubscription subscription, Trecs.Internal.WorldEvent worldEvent, int priority) { }
-            }
-
             public readonly struct EntityCallbackSubscription
             {
-                public void Dispose(SystemWorld world) { }
-            }
-
-            public struct SystemQuery
-            {
-                public static implicit operator SystemQuery(QueryBuilder query) => default;
-                public SystemQuery WithTags<T1>() where T1 : struct, ITag => this;
-                public SystemQuery WithTags<T1, T2>() where T1 : struct, ITag where T2 : struct, ITag => this;
-                public SystemQuery WithTags<T1, T2, T3>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag => this;
-                public SystemQuery WithTags<T1, T2, T3, T4>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag where T4 : struct, ITag => this;
-                public SystemQuery WithTags(TagSet tags) => this;
-
-                public SystemQuery WithoutTags<T1>() where T1 : struct, ITag => this;
-                public SystemQuery WithoutTags<T1, T2>() where T1 : struct, ITag where T2 : struct, ITag => this;
-                public SystemQuery WithoutTags<T1, T2, T3>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag => this;
-                public SystemQuery WithoutTags<T1, T2, T3, T4>() where T1 : struct, ITag where T2 : struct, ITag where T3 : struct, ITag where T4 : struct, ITag => this;
-                public SystemQuery WithoutTags(TagSet tags) => this;
-
-                public SystemQuery WithComponents<T1>() where T1 : unmanaged, IEntityComponent => this;
-                public SystemQuery WithComponents<T1, T2>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent => this;
-                public SystemQuery WithComponents<T1, T2, T3>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent where T3 : unmanaged, IEntityComponent => this;
-                public SystemQuery WithComponents<T1, T2, T3, T4>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent where T3 : unmanaged, IEntityComponent where T4 : unmanaged, IEntityComponent => this;
+                public void Dispose(WorldAccessor world) { }
             }
 
             // QueryBuilder — the fluent DSL aspects wrap into their per-aspect AspectQuery.
             // Arity 1..4 on WithTags / WithoutTags / WithComponents matches the runtime.
-            public ref struct QueryBuilder
+            public struct QueryBuilder
             {
                 public WorldAccessor World => default!;
                 public bool HasAnyCriteria => false;
@@ -847,7 +808,7 @@ internal static class TrecsStubs
 
             // SparseQueryBuilder mirrors most of QueryBuilder's filtering surface — emitted
             // ForEach code chains WithTags/etc. on either kind of builder uniformly.
-            public ref struct SparseQueryBuilder
+            public struct SparseQueryBuilder
             {
                 public WorldAccessor World => default!;
                 public bool HasAnyCriteria => false;
@@ -872,13 +833,23 @@ internal static class TrecsStubs
                 public SparseQueryBuilder WithComponents<T1, T2, T3, T4>() where T1 : unmanaged, IEntityComponent where T2 : unmanaged, IEntityComponent where T3 : unmanaged, IEntityComponent where T4 : unmanaged, IEntityComponent => this;
             }
 
-            // WorldAccessor — declared as a class so AutoSystemGenerator's emitted
+            // WorldAccessor — AutoSystemGenerator's emitted
             // `WorldAccessor __world;` field and `WorldAccessor World => __world;` property
-            // resolve. Aspect machinery additionally needs Query/ComponentBuffer/SetTag/UnsetTag/Set;
+            // resolve against it. Aspect machinery additionally needs Query/ComponentBuffer/SetTag/UnsetTag/Set;
             // job machinery needs the *ForJob accessors that return tuples (the buffer +
             // its current count for jobs that read the count).
-            public class WorldAccessor
+            public readonly struct WorldAccessor
             {
+                public bool IsCreated => false;
+                public EntityCallbackSubscription RegisterCallback<T>(
+                    in QueryBuilder query, int priority, Trecs.Internal.EntityCallbackEvents events, in T callback
+                ) where T : unmanaged, Trecs.Internal.IEntityCallback => default;
+                public EntityCallbackSubscription RegisterCallback(
+                    in QueryBuilder query, int priority, Trecs.Internal.EntityCallbackEvents events, Trecs.Internal.EntitiesAddedObserver observer
+                ) => default;
+                public EntityCallbackSubscription RegisterEventHook(int hook, Trecs.Internal.WorldEvent worldEvent, int priority) => default;
+                public void AddEventHook(in EntityCallbackSubscription subscription, Trecs.Internal.WorldEvent worldEvent, int priority) { }
+
                 public QueryBuilder Query() => default;
                 public ComponentBufferAccessor<T> ComponentBuffer<T>(GroupIndex group)
                     where T : unmanaged, IEntityComponent => default;
@@ -894,19 +865,19 @@ internal static class TrecsStubs
                 public void UnsetTag<T>(EntityIndex entityIndex) where T : struct, ITag { }
 
                 // Per-group EntityHandle buffer fetched by jobs that declare a
-                // `NativeEntityHandleBuffer` [FromWorld] field. Real impl lives in
+                // `EntityHandleBuffer` [FromWorld] field. Real impl lives in
                 // com.trecs.core/Scripts/Internal/JobGenSchedulingExtensions.cs.
-                public NativeEntityHandleBuffer GetEntityHandleBufferForJob(GroupIndex group) => default;
+                public EntityHandleBuffer GetEntityHandleBufferForJob(GroupIndex group) => default;
 
                 // Job-scheduling surface (real impls live in com.trecs.core/Scripts/Jobs).
                 public Trecs.Internal.JobScheduler GetJobSchedulerForJob() => default!;
-                public (NativeComponentBufferRead<T>, int) GetBufferReadForJob<T>(GroupIndex group)
+                public (ComponentBufferRead<T>, int) GetBufferReadForJob<T>(GroupIndex group)
                     where T : unmanaged, IEntityComponent => default;
-                public (NativeComponentBufferWrite<T>, int) GetBufferWriteForJob<T>(GroupIndex group)
+                public (ComponentBufferWrite<T>, int) GetBufferWriteForJob<T>(GroupIndex group)
                     where T : unmanaged, IEntityComponent => default;
-                public NativeComponentRead<T> GetNativeComponentReadForJob<T>(EntityIndex entityIndex)
+                public ComponentRead<T> GetNativeComponentReadForJob<T>(EntityIndex entityIndex)
                     where T : unmanaged, IEntityComponent => default;
-                public NativeComponentWrite<T> GetNativeComponentWriteForJob<T>(EntityIndex entityIndex)
+                public ComponentWrite<T> GetNativeComponentWriteForJob<T>(EntityIndex entityIndex)
                     where T : unmanaged, IEntityComponent => default;
                 // Returns (indices, lifetime, count) — emitted code deconstructs the tuple.
                 public (Trecs.Internal.JobSparseIndices, Trecs.Internal.JobIndicesLifetime, int)
@@ -916,16 +887,16 @@ internal static class TrecsStubs
                 public int GetLookupForJob<T>(
                     System.Collections.Generic.IEnumerable<GroupIndex> groups
                 ) where T : unmanaged, IEntityComponent => default;
-                public NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
+                public ComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
                     int lookup
                 ) where T : unmanaged, IEntityComponent => default;
-                public NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
+                public ComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
                     int lookup
                 ) where T : unmanaged, IEntityComponent => default;
 
                 // Set-related job scheduling helpers. Real impls are extension methods in
                 // com.trecs.core/Scripts/Internal/JobGenSchedulingExtensions.cs.
-                public NativeSetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>()
+                public SetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>()
                     where TSet : struct, IEntitySet => default;
                 public Unity.Jobs.JobHandle IncludeNativeSetCommandBufferDepsForJob<TSet>(
                     Unity.Jobs.JobHandle deps
@@ -934,10 +905,10 @@ internal static class TrecsStubs
                     Unity.Jobs.JobHandle handle
                 ) where TSet : struct, IEntitySet { }
 
-                public NativeEntitySetIndices<TSet> GetSetIndicesForJob<TSet>(GroupIndex group)
+                public JobSetIndices<TSet> GetSetIndicesForJob<TSet>(GroupIndex group)
                     where TSet : struct, IEntitySet => default;
 
-                public NativeSetRead<TSet> CreateNativeSetReadForJob<TSet>()
+                public JobSetRead<TSet> CreateNativeSetReadForJob<TSet>()
                     where TSet : struct, IEntitySet => default;
                 public Unity.Jobs.JobHandle IncludeNativeSetReadDepsForJob<TSet>(
                     Unity.Jobs.JobHandle deps
@@ -949,10 +920,10 @@ internal static class TrecsStubs
                 // WorldInfo gives access to world-level group/tag introspection.
                 public Trecs.WorldInfo WorldInfo => default!;
 
-                // ToNative() yields a Burst-compatible value-type view onto the same world.
+                // ToConcurrent() yields a Burst-compatible value-type view onto the same world.
                 // AutoJobGenerator's ScheduleParallel shim calls this when forwarding into
-                // a Burst job that takes `in NativeWorldAccessor`.
-                public NativeWorldAccessor ToNative() => default;
+                // a Burst job that takes `in ConcurrentWorld`.
+                public ConcurrentWorld ToConcurrent() => default;
             }
 
             public class WorldInfo
@@ -973,22 +944,22 @@ internal static class TrecsStubs
                     System.Linq.Enumerable.Empty<GroupIndex>();
             }
 
-            // NativeWorldAccessor — Burst-compatible value-type counterpart. Aspect SetTag/UnsetTag /
-            // Set helpers also expose `(in NativeWorldAccessor)` overloads.
-            public readonly struct NativeWorldAccessor
+            // ConcurrentWorld — Burst-compatible value-type counterpart. Aspect SetTag/UnsetTag /
+            // Set helpers also expose `(in ConcurrentWorld)` overloads.
+            public readonly struct ConcurrentWorld
             {
                 // Burst-side set gateway: emitted job code uses `Set<TSet>().DeferredAdd(...)` etc.
-                // Real impl lives at com.trecs.core/Scripts/Native/NativeWorldAccessor.cs.
-                public NativeSetAccessor<TSet> Set<TSet>() where TSet : struct, IEntitySet => default;
+                // Real impl lives at com.trecs.core/Scripts/Native/ConcurrentWorld.cs.
+                public DeferredSetAccessor<TSet> Set<TSet>() where TSet : struct, IEntitySet => default;
 
                 public void SetTag<T>(EntityIndex entityIndex) where T : struct, ITag { }
                 public void UnsetTag<T>(EntityIndex entityIndex) where T : struct, ITag { }
             }
 
-            // NativeEntityHandleBuffer — per-group handle buffer materialized from
+            // EntityHandleBuffer — per-group handle buffer materialized from
             // GetEntityHandleBufferForJob. Real type lives at
             // com.trecs.core/Scripts/DataStructures/EntityHandleBuffer.cs.
-            public readonly struct NativeEntityHandleBuffer
+            public readonly struct EntityHandleBuffer
             {
                 public EntityHandle this[int index] => default;
                 public int Length => 0;
@@ -1206,7 +1177,7 @@ internal static class TrecsStubs
                 public static void That(bool condition, string message) { }
             }
 
-            // Test-only helper: NativeComponentBufferRead/Write indexers must return a `ref`
+            // Test-only helper: ComponentBufferRead/Write indexers must return a `ref`
             // to *some* T. There is no real backing storage in test-land, so we hand back
             // a static slot. Tests never read or write through this — they only assert that
             // the generated code compiles, which requires the indexer signature to be valid.
@@ -1219,12 +1190,12 @@ internal static class TrecsStubs
             // buffer via this helper. Real impl lives in com.trecs.core/Scripts/Native.
             public static class JobGenSchedulingExtensions
             {
-                public static NativeComponentBufferRead<T> GetBufferForGroupForJob<T>(
-                    NativeComponentLookupRead<T> lookup, GroupIndex group
+                public static ComponentBufferRead<T> GetBufferForGroupForJob<T>(
+                    ComponentLookupRead<T> lookup, GroupIndex group
                 ) where T : unmanaged, IEntityComponent => default;
 
-                public static NativeComponentBufferWrite<T> GetBufferForGroupForJob<T>(
-                    NativeComponentLookupWrite<T> lookup, GroupIndex group
+                public static ComponentBufferWrite<T> GetBufferForGroupForJob<T>(
+                    ComponentLookupWrite<T> lookup, GroupIndex group
                 ) where T : unmanaged, IEntityComponent => default;
             }
 
@@ -1271,31 +1242,31 @@ internal static class TrecsStubs
             // Job plans: the fields to fill, named once, then one call per schedule.
             public sealed class JobPlanBuilder
             {
-                public SystemQuery Query() => default;
-                public void Iterate(SystemQuery own) { }
+                public QueryBuilder Query() => default;
+                public void Iterate(QueryBuilder own) { }
                 public TagSet Tags(int parameter, TagSet own = default) => default;
-                public void IterationRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field)
+                public void IterationRead<TJob, T>(ref TJob job, ref ComponentBufferRead<T> field)
                     where T : unmanaged, IEntityComponent { }
-                public void IterationWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field)
+                public void IterationWrite<TJob, T>(ref TJob job, ref ComponentBufferWrite<T> field)
                     where T : unmanaged, IEntityComponent { }
                 public void IterationGroup<TJob>(ref TJob job, ref GroupIndex field) { }
-                public void IterationHandles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field) { }
+                public void IterationHandles<TJob>(ref TJob job, ref EntityHandleBuffer field) { }
                 public void IterationOffset<TJob>(ref TJob job, ref int field) { }
-                public void BufferRead<TJob, T>(ref TJob job, ref NativeComponentBufferRead<T> field, TagSet tags)
+                public void BufferRead<TJob, T>(ref TJob job, ref ComponentBufferRead<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void BufferWrite<TJob, T>(ref TJob job, ref NativeComponentBufferWrite<T> field, TagSet tags)
+                public void BufferWrite<TJob, T>(ref TJob job, ref ComponentBufferWrite<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
                 public void Group<TJob>(ref TJob job, ref GroupIndex field, TagSet tags) { }
-                public void Handles<TJob>(ref TJob job, ref NativeEntityHandleBuffer field, TagSet tags) { }
-                public void SingleRead<TJob, T>(ref TJob job, ref NativeComponentRead<T> field, TagSet tags)
+                public void Handles<TJob>(ref TJob job, ref EntityHandleBuffer field, TagSet tags) { }
+                public void SingleRead<TJob, T>(ref TJob job, ref ComponentRead<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void SingleWrite<TJob, T>(ref TJob job, ref NativeComponentWrite<T> field, TagSet tags)
+                public void SingleWrite<TJob, T>(ref TJob job, ref ComponentWrite<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void LookupRead<TJob, T>(ref TJob job, ref NativeComponentLookupRead<T> field, TagSet tags)
+                public void LookupRead<TJob, T>(ref TJob job, ref ComponentLookupRead<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void LookupWrite<TJob, T>(ref TJob job, ref NativeComponentLookupWrite<T> field, TagSet tags)
+                public void LookupWrite<TJob, T>(ref TJob job, ref ComponentLookupWrite<T> field, TagSet tags)
                     where T : unmanaged, IEntityComponent { }
-                public void NativeWorld<TJob>(ref TJob job, ref NativeWorldAccessor field) { }
+                public void World<TJob>(ref TJob job, ref ConcurrentWorld field) { }
             }
 
             public readonly struct JobData
@@ -1313,10 +1284,10 @@ internal static class TrecsStubs
             public struct JobScheduleRequest
             {
                 public JobScheduleRequest(
-                    SystemWorld world, Unity.Collections.FixedList64Bytes<TagSet> tags
+                    WorldAccessor world, Unity.Collections.FixedList64Bytes<TagSet> tags
                 ) { }
                 public JobScheduleRequest(
-                    SystemQuery query, Unity.Collections.FixedList64Bytes<TagSet> tags
+                    QueryBuilder query, Unity.Collections.FixedList64Bytes<TagSet> tags
                 ) { }
                 public Unity.Jobs.JobHandle ScheduleGroups<TJob>(
                     ref TJob job, int batchSize, Unity.Jobs.JobHandle dependency

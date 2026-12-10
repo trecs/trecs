@@ -22,7 +22,7 @@ public partial class SpinnerSystem : ISystem
 
 - Systems are `partial class` — the source generator fills in the rest. A `partial struct` with `[RunInBurst]` runs [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
 - You construct systems yourself (`new SpinnerSystem(...)`) and register them with [`WorldBuilder`](world-setup.md#worldbuilder).
-- `World` is a source-generated property that returns the system's `SystemWorld`. It is *not* the `World` class itself. Each system gets its own, with the [permissions](../advanced/accessor-roles.md) of its phase. It has every member of `WorldAccessor`. Burst refuses, at compile time, the members that reach the `WorldAccessor` class: events, entity adds by tag set, system control and the like.
+- `World` is a source-generated property that returns the system's `WorldAccessor`. It is *not* the `World` class itself. Each system gets its own, with the [permissions](../advanced/accessor-roles.md) of its phase. It has every member of `WorldAccessor`. Burst refuses, at compile time, the members that reach the `WorldAccessor` class: events, entity adds by tag set, system control and the like.
 
 ## ForEachEntity
 
@@ -67,7 +67,7 @@ Beyond component refs or an aspect, a method can also receive any of these:
 
 - **`EntityHandle`** — the stable handle for the iterated entity. Carries the entity-targeted ops (`Component<T>(world)`, `Remove(world)`, `SetTag<T>(world)`, `AddInput<T>(world, v)`, …); store it on another component when you need a long-lived reference.
 - **`WorldAccessor`** — the system's accessor (main-thread only).
-- **`NativeWorldAccessor`** — job-safe world access (`[WrapAsJob]` only).
+- **`ConcurrentWorld`** — job-safe world access (`[WrapAsJob]` only).
 - **`[GlobalIndex] int`** — see [Cross-partition index](#cross-partition-index).
 - **`[PassThroughArgument]`** — a value the caller forwards in. See [PassThroughArgument](#passthroughargument).
 - **`[FromSingleEntity]`** / **`[FromGlobalEntity]`** — a singleton entity hoisted out of the loop. See [FromSingleEntity](#fromsingleentity).

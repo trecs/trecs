@@ -27,7 +27,7 @@ All generators use Roslyn's `IIncrementalGenerator` API with value-based caching
 
 ## Do I have to use `[WrapAsJob]` — can I still write manual jobs?
 
-Yes. `[WrapAsJob]` is a convenience — it wraps a static method into a Burst job with `NativeWorldAccessor` wired up. For patterns the wrapper doesn't support (custom sort keys, non-Execute entry points, chained jobs), write an `IJobFor` / `IJobParallelFor` by hand and schedule it yourself. [Sample 05 — Job System](../samples/05-job-system.md) demonstrates both.
+Yes. `[WrapAsJob]` is a convenience — it wraps a static method into a Burst job with `ConcurrentWorld` wired up. For patterns the wrapper doesn't support (custom sort keys, non-Execute entry points, chained jobs), write an `IJobFor` / `IJobParallelFor` by hand and schedule it yourself. [Sample 05 — Job System](../samples/05-job-system.md) demonstrates both.
 
 ## Can I add or remove components from an entity at runtime?
 

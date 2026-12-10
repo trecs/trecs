@@ -31,7 +31,7 @@ public partial class ParticleMoveSystem : ISystem
     static void Execute(
         in Velocity velocity,
         ref Position position,
-        in NativeWorldAccessor world)
+        in ConcurrentWorld world)
     {
         position.Value += world.DeltaTime * velocity.Value;
     }
@@ -41,7 +41,7 @@ public partial class ParticleMoveSystem : ISystem
 Two requirements:
 
 - **`static`** — the generated job calls your method directly, with no system instance, so it must be `static`.
-- **Use `NativeWorldAccessor`, not `WorldAccessor`** for any world-level operations (`DeltaTime`, structural changes, set ops) inside the body.
+- **Use `ConcurrentWorld`, not `WorldAccessor`** for any world-level operations (`DeltaTime`, structural changes, set ops) inside the body.
 
 Trecs schedules the job instead of calling your `Execute()` method directly.
 
@@ -112,8 +112,8 @@ public partial struct ParticleJobSystem : ISystem
 }
 ```
 
-- When one of these runs in Burst, its fields must be unmanaged. It cannot be nested or generic (TRECS133). In C#, it runs with the same `SystemWorld`.
-- `World` is a `SystemWorld`. It schedules jobs, iterates queries and sets, gives the time, reads and writes components, removes entities, draws from the `Rng`, reads and writes sets, pauses and enables systems, and allocates heap collections. `World.ToNative()` gives the `NativeWorldAccessor` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: put `[RunInBurst(false)]` on a method that needs it.
+- When one of these runs in Burst, its fields must be unmanaged. It cannot be nested or generic (TRECS133). In C#, it runs with the same `WorldAccessor`.
+- `World` is a `WorldAccessor`. It schedules jobs, iterates queries and sets, gives the time, reads and writes components, removes entities, draws from the `Rng`, reads and writes sets, pauses and enables systems, and allocates heap collections. `World.ToConcurrent()` gives the `ConcurrentWorld` for the rest. `World.Accessor` gives the `WorldAccessor`, in C# only: put `[RunInBurst(false)]` on a method that needs it.
 - Its `[ForEachEntity]` methods are `static`: a `[WrapAsJob]` method, or an [entity callback](../entity-management/entity-events.md). A `[WrapAsJob]` method in a struct cannot iterate a set or take a set or a `[FromSingleEntity]` aspect (TRECS133). For those, write a job and `Run` or schedule it.
 - The world keeps the system that you register as a copy. Other systems cannot read its state: share that through a container or a component.
 - In the editor, an exception in Burst code reaches C#. In a build, it ends the program.
@@ -133,7 +133,7 @@ public partial class LabelSystem : ISystem
     }
 
     [BurstCompile]
-    static void Gather(in SystemWorld world, out NativeArray<float3> positions) { /* ... */ }
+    static void Gather(in WorldAccessor world, out NativeArray<float3> positions) { /* ... */ }
 }
 ```
 
@@ -148,18 +148,18 @@ A `[ForEachEntity]` callback inside a job can take an `EntityHandle` parameter a
 ```csharp
 [ForEachEntity(typeof(SampleTags.Particle))]
 [WrapAsJob]
-static void Cull(ref Lifetime lifetime, EntityHandle handle, in NativeWorldAccessor world)
+static void Cull(ref Lifetime lifetime, EntityHandle handle, in ConcurrentWorld world)
 {
     if (lifetime.Remaining <= 0)
         handle.Remove(world);
 }
 ```
 
-The handle is materialized per iteration from a component buffer the source generator wires up automatically. Inside jobs, entity-targeted ops go through `EntityHandle` taking a `NativeWorldAccessor` parameter — the same `handle.Op(accessor)` pattern as on the main thread (where the accessor is a `WorldAccessor` instead).
+The handle is materialized per iteration from a component buffer the source generator wires up automatically. Inside jobs, entity-targeted ops go through `EntityHandle` taking a `ConcurrentWorld` parameter — the same `handle.Op(accessor)` pattern as on the main thread (where the accessor is a `WorldAccessor` instead).
 
-## `NativeWorldAccessor`
+## `ConcurrentWorld`
 
-`NativeWorldAccessor` is the Burst-compatible counterpart to `WorldAccessor`. Get one with `world.ToNative()` (or take it as an `in NativeWorldAccessor` parameter — `[WrapAsJob]` auto-injects it). World-level operations (entity creation, set membership) live on `NativeWorldAccessor` directly; entity-targeted operations live on `EntityHandle` and take the native accessor as an argument:
+`ConcurrentWorld` is the Burst-compatible counterpart to `WorldAccessor`. Get one with `world.ToConcurrent()` (or take it as an `in ConcurrentWorld` parameter — `[WrapAsJob]` auto-injects it). World-level operations (entity creation, set membership) live on `ConcurrentWorld` directly; entity-targeted operations live on `EntityHandle` and take the native accessor as an argument:
 
 ```csharp
 // In a job:
@@ -172,6 +172,6 @@ entityHandle.UnsetTag<BallTags.Active>(nativeWorld);    // partition transition 
 ```
 
 !!! warning
-    `WorldAccessor` is **main-thread only**. Inside jobs always use `NativeWorldAccessor` and the native read/write types — see [Advanced Job Features](../advanced/advanced-jobs.md) for how to wire them via `[FromWorld]`.
+    `WorldAccessor` is **main-thread only**. Inside jobs always use `ConcurrentWorld` and the native read/write types — see [Advanced Job Features](../advanced/advanced-jobs.md) for how to wire them via `[FromWorld]`.
 
 For deeper coverage — `[FromWorld]` auto-wiring, cross-template lookup types, native set operations, `[GlobalIndex]`, external job-handle tracking — see [Advanced Job Features](../advanced/advanced-jobs.md). For the parallel iteration pattern itself, see [Queries & Iteration](../data-access/queries-and-iteration.md).

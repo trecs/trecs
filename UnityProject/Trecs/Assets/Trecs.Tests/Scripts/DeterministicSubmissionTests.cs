@@ -35,7 +35,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[6];
                 for (int i = 0; i < 6; i++)
@@ -60,7 +60,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[6];
                 for (int i = 0; i < 6; i++)
@@ -102,7 +102,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[10];
                 for (int i = 0; i < 10; i++)
@@ -129,7 +129,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[10];
                 for (int i = 0; i < 10; i++)
@@ -179,7 +179,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[6];
                 for (int i = 0; i < 6; i++)
@@ -205,7 +205,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[6];
                 for (int i = 0; i < 6; i++)
@@ -260,7 +260,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[8];
                 for (int i = 0; i < 8; i++)
@@ -287,7 +287,7 @@ namespace Trecs.Tests
             {
                 using var env = CreateEnv();
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
 
                 var handles = new EntityHandle[8];
                 for (int i = 0; i < 8; i++)
@@ -321,7 +321,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        static int[] CollectValues(SystemWorld a, TagSet tags)
+        static int[] CollectValues(WorldAccessor a, TagSet tags)
         {
             var group = a.WorldInfo.GetSingleGroupWithTags(tags);
             int count = a.CountEntitiesWithTags(tags);

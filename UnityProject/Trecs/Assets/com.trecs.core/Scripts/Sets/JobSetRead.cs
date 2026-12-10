@@ -11,19 +11,21 @@ namespace Trecs
     ///
     /// Tracked as a <b>read dependency</b> by the job scheduler.
     ///
-    /// For deferred mutations use <see cref="NativeWorldAccessor.SetAdd{TSet}"/>
-    /// and <see cref="NativeWorldAccessor.SetRemove{TSet}"/> directly.
+    /// For deferred mutations use <see cref="ConcurrentWorld.Set{TSet}"/>.
+    /// <see cref="SetRead{T}"/> wraps one.
     /// </summary>
-    public struct NativeSetRead<TSet>
+    public struct JobSetRead<TSet>
         where TSet : struct, IEntitySet
     {
         [NativeDisableContainerSafetyRestriction]
         readonly NativeList<SetGroupEntry> _entriesPerGroup;
 
-        internal NativeSetRead(in EntitySetStorage set)
+        internal JobSetRead(in EntitySetStorage set)
         {
             _entriesPerGroup = set._entriesPerGroup;
         }
+
+        internal NativeList<SetGroupEntry> EntriesPerGroup => _entriesPerGroup;
 
         public bool IsCreated
         {

@@ -61,7 +61,7 @@ namespace Trecs.Tests
         static void OnRemoved(
             EntityHandle self,
             in TestInt value,
-            in NativeWorldAccessor world,
+            WorldAccessor world,
             [PassThroughArgument] NativeList<int> values,
             [PassThroughArgument] NativeReference<int> resolvedCount
         )
@@ -165,7 +165,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(new[] { -100, 1, 100, -100, 100 }, values.AsArray().ToArray());
         }
 
-        static void AddAlphas(SystemWorld accessor, int count)
+        static void AddAlphas(WorldAccessor accessor, int count)
         {
             for (int i = 1; i <= count; i++)
             {

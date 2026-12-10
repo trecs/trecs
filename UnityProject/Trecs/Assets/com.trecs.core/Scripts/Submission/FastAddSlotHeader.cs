@@ -9,7 +9,7 @@ namespace Trecs.Internal
     //
     // SetMask is a per-slot 256-bit bitfield where bit i is set iff the user
     // wrote component i (in TemplateLayoutHeader.FirstComponentIndex+i order)
-    // via the returned NativeEntityInitializer's .Set<T>. The drain pipeline
+    // via the returned EntityInitializer's .Set<T>. The drain pipeline
     // branches on this mask to decide whether to copy from the slot bytes or
     // fall back to the template's default-bytes prototype.
     [EditorBrowsable(EditorBrowsableState.Never)]

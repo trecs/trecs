@@ -82,7 +82,7 @@ namespace Trecs.SourceGen.Shared
             {
                 "/// <summary>Until the subscription is disposed, or else as long as the world lives.</summary>",
                 GeneratedCodeAttributes.Line,
-                $"{modifiers}EntityCallbackSubscription {GetRegisterMethod(methodName)}(SystemWorld world{passThroughParameters})",
+                $"{modifiers}EntityCallbackSubscription {GetRegisterMethod(methodName)}(WorldAccessor world{passThroughParameters})",
                 "{",
                 $"    return world.RegisterCallback(world.Query(){criteriaChain}, {Priority}, {events}, {callbackArguments});",
                 "}",

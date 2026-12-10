@@ -419,7 +419,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor UnsupportedFromWorldFieldType = new(
             id: "TRECS071",
             title: "Unsupported [FromWorld] field type",
-            messageFormat: "Field type '{0}' is not supported by [FromWorld]. Expected one of: NativeComponentBufferRead<T>, NativeComponentBufferWrite<T>, NativeComponentRead<T>, NativeComponentWrite<T>, NativeComponentLookupRead<T>, NativeComponentLookupWrite<T>, NativeSetCommandBuffer<TSet>, NativeSetRead<TSet>, NativeEntitySetIndices<TSet>, or Aspect.NativeFactory.",
+            messageFormat: "Field type '{0}' is not supported by [FromWorld]. Expected one of: ComponentBufferRead<T>, ComponentBufferWrite<T>, ComponentRead<T>, ComponentWrite<T>, ComponentLookupRead<T>, ComponentLookupWrite<T>, SetCommandBuffer<TSet>, JobSetRead<TSet>, JobSetIndices<TSet>, or Aspect.NativeFactory.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -477,8 +477,8 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor FromWorldInlineTagsNotSupportedForNativeWorldAccessor =
             new(
                 id: "TRECS084",
-                title: "[FromWorld] inline tags not supported for NativeWorldAccessor",
-                messageFormat: "[FromWorld] field '{0}' is a NativeWorldAccessor which has no group resolution. Remove Tag/Tags from [FromWorld]; NativeWorldAccessor is always constructed via world.ToNative().",
+                title: "[FromWorld] inline tags not supported for ConcurrentWorld",
+                messageFormat: "[FromWorld] field '{0}' is a ConcurrentWorld which has no group resolution. Remove Tag/Tags from [FromWorld]; ConcurrentWorld is always constructed via world.ToConcurrent().",
                 category: TrecsCategory,
                 DiagnosticSeverity.Error,
                 isEnabledByDefault: true
@@ -487,7 +487,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor FromWorldMatchByComponentsNotSupported = new(
             id: "TRECS085",
             title: "[FromWorld] field sets MatchByComponents, but has tags or is not a lookup",
-            messageFormat: "[FromWorld] field '{0}' sets MatchByComponents, but it has Tag/Tags or is not a NativeComponentLookupRead/Write",
+            messageFormat: "[FromWorld] field '{0}' sets MatchByComponents, but it has Tag/Tags or is not a ComponentLookupRead/Write",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -507,7 +507,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor WrapAsJobWorldAccessorParam = new(
             id: "TRECS091",
             title: "[WrapAsJob] method cannot take WorldAccessor",
-            messageFormat: "[WrapAsJob] method '{0}' has a WorldAccessor parameter. Jobs cannot use WorldAccessor — use NativeWorldAccessor for structural operations.",
+            messageFormat: "[WrapAsJob] method '{0}' has a WorldAccessor parameter. Jobs cannot use WorldAccessor — use ConcurrentWorld for structural operations.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -534,7 +534,7 @@ namespace Trecs.SourceGen
         public static readonly DiagnosticDescriptor SetAccessorNotAllowedInJob = new(
             id: "TRECS098",
             title: "SetAccessor/SetRead/SetWrite cannot be used in [WrapAsJob] methods",
-            messageFormat: "Parameter '{0}' uses a main-thread-only set type for set type '{1}'. Use NativeSetRead<{1}> or NativeSetCommandBuffer<{1}> for job-compatible set access.",
+            messageFormat: "Parameter '{0}' uses a main-thread-only set type for set type '{1}'. Use JobSetRead<{1}> or SetCommandBuffer<{1}> for job-compatible set access.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -542,7 +542,7 @@ namespace Trecs.SourceGen
 
         public static readonly DiagnosticDescriptor NativeSetNotAllowedOnMainThread = new(
             id: "TRECS099",
-            title: "NativeSetRead/NativeSetCommandBuffer cannot be used in main-thread [ForEachEntity] methods",
+            title: "JobSetRead/SetCommandBuffer cannot be used in main-thread [ForEachEntity] methods",
             messageFormat: "Parameter '{0}' uses {1} which is job-only. Use SetAccessor<{2}>, SetRead<{2}>, or SetWrite<{2}> for main-thread set access.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
@@ -593,10 +593,10 @@ namespace Trecs.SourceGen
             id: "TRECS101",
             title: "Unsupported [FromWorld] parameter type on [WrapAsJob] method",
             messageFormat: "[FromWorld] parameter '{0}' of type '{1}' is not supported on [WrapAsJob] methods. "
-                + "For NativeWorldAccessor, NativeSetRead/Write use the first-class parameter support instead. "
-                + "For NativeComponentRead/Write use [PassThroughArgument]. "
-                + "Supported [FromWorld] types: Aspect.NativeFactory, NativeComponentLookupRead<T>, NativeComponentLookupWrite<T>, "
-                + "NativeComponentBufferRead<T>, NativeComponentBufferWrite<T>, NativeEntitySetIndices<T>, GroupIndex, NativeEntityHandleBuffer.",
+                + "For ConcurrentWorld, JobSetRead/Write use the first-class parameter support instead. "
+                + "For ComponentRead/Write use [PassThroughArgument]. "
+                + "Supported [FromWorld] types: Aspect.NativeFactory, ComponentLookupRead<T>, ComponentLookupWrite<T>, "
+                + "ComponentBufferRead<T>, ComponentBufferWrite<T>, JobSetIndices<T>, GroupIndex, EntityHandleBuffer.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -666,7 +666,7 @@ namespace Trecs.SourceGen
                 id: "TRECS116",
                 title: "[FromSingleEntity] write-aspect field on a parallel job needs [NativeDisableParallelForRestriction]",
                 messageFormat: "Field '{0}' on parallel job '{1}' has a single-entity aspect '{2}' that contains IWrite components. "
-                    + "Add [NativeDisableParallelForRestriction] to the field — Unity's parallel-job safety walker rejects the materialized aspect's NativeComponentBufferWrite without it.",
+                    + "Add [NativeDisableParallelForRestriction] to the field — Unity's parallel-job safety walker rejects the materialized aspect's ComponentBufferWrite without it.",
                 category: TrecsCategory,
                 DiagnosticSeverity.Warning,
                 isEnabledByDefault: true

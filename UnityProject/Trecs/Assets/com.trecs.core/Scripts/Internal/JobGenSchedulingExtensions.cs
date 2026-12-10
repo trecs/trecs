@@ -76,27 +76,27 @@ namespace Trecs.Internal
             world.JobScheduler;
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static (NativeComponentBufferRead<T> buffer, int count) GetBufferReadForJob<T>(
+        public static (ComponentBufferRead<T> buffer, int count) GetBufferReadForJob<T>(
             this WorldAccessor world,
             GroupIndex group
         )
             where T : unmanaged, IEntityComponent => world.GetBufferReadForJobScheduling<T>(group);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static (NativeComponentBufferWrite<T> buffer, int count) GetBufferWriteForJob<T>(
+        public static (ComponentBufferWrite<T> buffer, int count) GetBufferWriteForJob<T>(
             this WorldAccessor world,
             GroupIndex group
         )
             where T : unmanaged, IEntityComponent => world.GetBufferWriteForJobScheduling<T>(group);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeEntityHandleBuffer GetEntityHandleBufferForJob(
+        public static EntityHandleBuffer GetEntityHandleBufferForJob(
             this WorldAccessor world,
             GroupIndex group
         ) => world.GetEntityHandleBufferForJobScheduling(group);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentRead<T> GetNativeComponentReadForJob<T>(
+        public static ComponentRead<T> GetNativeComponentReadForJob<T>(
             this WorldAccessor world,
             EntityIndex entityIndex
         )
@@ -104,7 +104,7 @@ namespace Trecs.Internal
             world.GetComponentReadForJobScheduling<T>(entityIndex);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentWrite<T> GetNativeComponentWriteForJob<T>(
+        public static ComponentWrite<T> GetNativeComponentWriteForJob<T>(
             this WorldAccessor world,
             EntityIndex entityIndex
         )
@@ -120,7 +120,7 @@ namespace Trecs.Internal
 
         /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
+        public static ComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
             this WorldAccessor world,
             int lookup
         )
@@ -130,13 +130,13 @@ namespace Trecs.Internal
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 ,
                 world.JobScheduler.Tracker.AcquireLookupSafety(),
-                NativeComponentLookupRead<T>.StaticSafetyId
+                ComponentLookupRead<T>.StaticSafetyId
 #endif
             );
 
         /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
+        public static ComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
             this WorldAccessor world,
             int lookup
         )
@@ -146,30 +146,30 @@ namespace Trecs.Internal
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 ,
                 world.JobScheduler.Tracker.AcquireLookupSafety(),
-                NativeComponentLookupWrite<T>.StaticSafetyId
+                ComponentLookupWrite<T>.StaticSafetyId
 #endif
             );
 
         // ── NativeFactory helpers (buffer extraction from lookups) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentBufferRead<T> GetBufferForGroupForJob<T>(
-            this NativeComponentLookupRead<T> lookup,
+        public static ComponentBufferRead<T> GetBufferForGroupForJob<T>(
+            this ComponentLookupRead<T> lookup,
             GroupIndex group
         )
             where T : unmanaged, IEntityComponent => lookup.GetBufferForGroupInternal(group);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeComponentBufferWrite<T> GetBufferForGroupForJob<T>(
-            this NativeComponentLookupWrite<T> lookup,
+        public static ComponentBufferWrite<T> GetBufferForGroupForJob<T>(
+            this ComponentLookupWrite<T> lookup,
             GroupIndex group
         )
             where T : unmanaged, IEntityComponent => lookup.GetBufferForGroupInternal(group);
 
-        // ── NativeSetCommandBuffer (job-side set writes, flushed by SetFlushJob) ──
+        // ── SetCommandBuffer (job-side set writes, flushed by SetFlushJob) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeSetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>(
+        public static SetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>(
             this WorldAccessor world
         )
             where TSet : struct, IEntitySet
@@ -224,10 +224,10 @@ namespace Trecs.Internal
             public static readonly string Value = "SetFlushJob<" + typeof(TSet).Name + ">";
         }
 
-        // ── NativeEntitySetIndices (read-only set indices for one group) ──
+        // ── JobSetIndices (read-only set indices for one group) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeEntitySetIndices<TSet> GetSetIndicesForJob<TSet>(
+        public static JobSetIndices<TSet> GetSetIndicesForJob<TSet>(
             this WorldAccessor world,
             GroupIndex group
         )
@@ -237,19 +237,19 @@ namespace Trecs.Internal
             if (collection.TryGetGroupEntry(group, out var groupEntry))
             {
                 var indices = groupEntry.Indices;
-                return new NativeEntitySetIndices<TSet>(indices.Buffer, indices.Count);
+                return new JobSetIndices<TSet>(indices.Buffer, indices.Count);
             }
             return default;
         }
 
-        // ── NativeSetRead (read + deferred set ops) ──
+        // ── JobSetRead (read + deferred set ops) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static NativeSetRead<TSet> CreateNativeSetReadForJob<TSet>(this WorldAccessor world)
+        public static JobSetRead<TSet> CreateNativeSetReadForJob<TSet>(this WorldAccessor world)
             where TSet : struct, IEntitySet
         {
             var collection = world.GetSetForJobScheduling<TSet>();
-            return new NativeSetRead<TSet>(collection);
+            return new JobSetRead<TSet>(collection);
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]

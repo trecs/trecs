@@ -19,7 +19,7 @@ namespace Trecs.Tests
         partial struct FlagEntitiesJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -35,7 +35,7 @@ namespace Trecs.Tests
         partial struct FlagAllEntitiesJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -47,7 +47,7 @@ namespace Trecs.Tests
         partial struct ClearSetJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -60,7 +60,7 @@ namespace Trecs.Tests
         partial struct AddThenClearJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -73,7 +73,7 @@ namespace Trecs.Tests
         partial struct ClearThenAddJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -83,14 +83,14 @@ namespace Trecs.Tests
             }
         }
 
-        // Add via the EntityHandle+NativeWorldAccessor overload.
+        // Add via the EntityHandle+ConcurrentWorld overload.
         partial struct AddByHandleJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -100,15 +100,15 @@ namespace Trecs.Tests
             }
         }
 
-        // Remove via the EntityHandle+NativeWorldAccessor overload — entities pre-populated
+        // Remove via the EntityHandle+ConcurrentWorld overload — entities pre-populated
         // before the job runs; this strips them out.
         partial struct RemoveByHandleJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -123,7 +123,7 @@ namespace Trecs.Tests
         partial struct RemoveEvenJob
         {
             [FromWorld]
-            public NativeSetCommandBuffer<TFJTestTransientSet> Writer;
+            public SetCommandBuffer<TFJTestTransientSet> Writer;
 
             [ForEachEntity(Tag = typeof(QId1))]
             void Execute(in TestInt value, EntityIndex entityIndex)
@@ -189,7 +189,7 @@ namespace Trecs.Tests
             new FlagAllEntitiesJob().ScheduleParallel(a);
 
             // Simulate phase boundary: CompleteAllOutstanding + FlushJobWrites
-            a.Accessor.JobScheduler.CompleteAllOutstanding();
+            a.JobScheduler.CompleteAllOutstanding();
             env.World.GetSetStore().FlushAllSetJobWrites();
 
             // Set should contain entries after flush (no auto-clear)
@@ -414,7 +414,7 @@ namespace Trecs.Tests
 
             // Verify scheduler has outstanding jobs
             NAssert.IsTrue(
-                a.Accessor.JobScheduler.HasOutstandingJobs,
+                a.JobScheduler.HasOutstandingJobs,
                 "Scheduler should track the writing job"
             );
 

@@ -69,8 +69,8 @@ namespace Trecs.Internal
         {
             set
             {
-                TrecsAssert.IsNull(_accessor);
-                TrecsAssert.IsNotNull(value);
+                TrecsAssert.That(!_accessor.IsCreated);
+                TrecsAssert.That(value.IsCreated);
                 _accessor = value;
             }
         }

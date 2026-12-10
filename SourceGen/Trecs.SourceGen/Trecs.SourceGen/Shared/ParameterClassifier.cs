@@ -205,14 +205,14 @@ namespace Trecs.SourceGen.Shared
                     continue;
                 }
 
-                // NativeSetRead<T> / NativeSetCommandBuffer<T> detection — these are job-only,
+                // JobSetRead<T> / SetCommandBuffer<T> detection — these are job-only,
                 // forbidden in main-thread iteration methods.
                 if (
                     !isPassThrough
                     && paramType is INamedTypeSymbol namedNativeSet
                     && (
-                        namedNativeSet.Name == "NativeSetRead"
-                        || namedNativeSet.Name == "NativeSetCommandBuffer"
+                        namedNativeSet.Name == "JobSetRead"
+                        || namedNativeSet.Name == "SetCommandBuffer"
                     )
                     && namedNativeSet.TypeArguments.Length == 1
                     && PerformanceCache.GetDisplayString(namedNativeSet.ContainingNamespace)
@@ -362,7 +362,7 @@ namespace Trecs.SourceGen.Shared
                 );
                 bool isWorldAccessor = SymbolAnalyzer.IsExactType(
                     paramType,
-                    "SystemWorld",
+                    "WorldAccessor",
                     TrecsNamespaces.Trecs
                 );
 
@@ -412,7 +412,7 @@ namespace Trecs.SourceGen.Shared
                             isRef,
                             isIn,
                             alreadyPresent: result.HasWorldAccessor,
-                            typeName: "SystemWorld",
+                            typeName: "WorldAccessor",
                             slotKind: ParamSlotKind.LoopWorldAccessor,
                             result,
                             reportDiagnostic,

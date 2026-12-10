@@ -340,11 +340,11 @@ namespace Trecs.Tests
     }
 
     // Component-typed [FromSingleEntity] field. The field type is the wrapper
-    // (NativeComponentRead<T>); access goes through .Value.
+    // (ComponentRead<T>); access goes through .Value.
     partial struct FromSingleEntityFieldComponentJob
     {
         [FromSingleEntity(Tag = typeof(QId3))]
-        public NativeComponentRead<TestInt> SingletonValue;
+        public ComponentRead<TestInt> SingletonValue;
 
         [ForEachEntity(Tag = typeof(QId1))]
         void Execute(ref TestInt value)

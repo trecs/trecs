@@ -408,7 +408,7 @@ namespace Trecs.Internal
             }
         }
 
-        static bool IsFixed(in NativeWorldAccessor accessor) =>
+        static bool IsFixed(in ConcurrentWorld accessor) =>
             accessor.CanMutateSimulation && !accessor.CanUseVariableData;
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]

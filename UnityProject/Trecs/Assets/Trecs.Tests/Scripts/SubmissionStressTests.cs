@@ -275,7 +275,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             var refs = a.ReserveEntityHandles(count, Allocator.Temp);
 
@@ -324,7 +324,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             var refs = a.ReserveEntityHandles(count, Allocator.Temp);
 

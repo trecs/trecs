@@ -12,7 +12,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // Unmanaged heightmap data behind a NativeSharedPtr<NativeHeightmapData>.
         // The struct holds a FixedArray256<float> inline, and the sampling
         // system is a [WrapAsJob] Burst job that resolves the pointer via
-        // NativeWorldAccessor.SharedPtrResolver. Simple seed path
+        // ConcurrentWorld.SharedPtrResolver. Simple seed path
         // (NativeSharedPtr.Alloc copies the value into the heap), but capped
         // at 256 cells by the inline storage.
         NativeSharedPtrInline,

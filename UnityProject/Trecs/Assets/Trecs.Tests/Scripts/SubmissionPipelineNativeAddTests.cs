@@ -29,7 +29,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var existing = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 1 })
@@ -55,7 +55,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[5];
             for (int i = 0; i < 5; i++)
@@ -100,7 +100,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handle = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 10 })
@@ -127,7 +127,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[4];
             for (int i = 0; i < 4; i++)
@@ -169,7 +169,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             const int count = 10;
             var refs = a.ReserveEntityHandles(count, Allocator.Temp);
@@ -204,7 +204,7 @@ namespace Trecs.Tests
             // Managed adds should appear before native adds in the final layout
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Managed add
             var managedHandle = a.AddEntity(PartitionA)
@@ -249,7 +249,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Pre-existing entities
             var existing = new EntityHandle[3];
@@ -292,7 +292,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             const int count = 200;
             var refs = a.ReserveEntityHandles(count, Allocator.Temp);
@@ -326,7 +326,7 @@ namespace Trecs.Tests
         {
             using var env = CreateEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // First add 100 entities
             var handles = new EntityHandle[100];

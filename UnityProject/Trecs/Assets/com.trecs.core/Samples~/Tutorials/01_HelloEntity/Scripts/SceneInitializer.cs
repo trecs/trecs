@@ -2,7 +2,7 @@ namespace Trecs.Samples.HelloEntity
 {
     public class SceneInitializer
     {
-        readonly SystemWorld _world;
+        readonly WorldAccessor _world;
 
         public SceneInitializer(World world)
         {

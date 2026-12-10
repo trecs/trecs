@@ -540,7 +540,7 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct NativeTagOp
+    public struct TagOp
     {
         public int AccessorId;
         public EntityIndex EntityIndex;

@@ -328,7 +328,7 @@ namespace Trecs.SourceGen
 
                 bool isWorldAccessor = SymbolAnalyzer.IsExactType(
                     paramType,
-                    "SystemWorld",
+                    "WorldAccessor",
                     TrecsNamespaces.Trecs
                 );
                 if (isWorldAccessor)
@@ -462,10 +462,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 2,
-                $"{model.Visibility} void {model.MethodName}(SystemWorld __systemWorld{customDecl})"
+                $"{model.Visibility} void {model.MethodName}(WorldAccessor __systemWorld{customDecl})"
             );
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "var __world = __systemWorld.Accessor;");
+            sb.AppendLine(3, "var __world = __systemWorld;");
 
             HoistedSingleEmitter.Emit(
                 sb,

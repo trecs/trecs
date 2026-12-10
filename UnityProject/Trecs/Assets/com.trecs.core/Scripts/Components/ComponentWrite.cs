@@ -5,13 +5,13 @@ namespace Trecs
     /// and index pair, exposing the component via a mutable <see cref="Value"/> ref.
     /// Obtained from <c>[FromWorld]</c> fields on job structs.
     /// </summary>
-    public readonly struct NativeComponentWrite<T>
+    public readonly struct ComponentWrite<T>
         where T : unmanaged, IEntityComponent
     {
-        readonly NativeComponentBufferWrite<T> _buffer;
+        readonly ComponentBufferWrite<T> _buffer;
         readonly int _index;
 
-        public NativeComponentWrite(NativeComponentBufferWrite<T> buffer, int index)
+        public ComponentWrite(ComponentBufferWrite<T> buffer, int index)
         {
             _buffer = buffer;
             _index = index;

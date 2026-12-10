@@ -7,7 +7,7 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 | Term | What it is |
 |---|---|
 | **[Entity](core/entities.md)** | An identifier that groups components. Has no data of its own. |
-| **[EntityHandle](core/entities.md#entityhandle)** | A *stable* reference to an entity that survives structural changes. Primary user-facing identifier. Carries `Component<T>(world)` / `TryComponent<T>(world, out)` / `Remove(world)` / `SetTag<T>(world)` / `UnsetTag<T>(world)` / `AddInput<T>(world, v)`. `Remove`, `SetTag`, and `UnsetTag` also have `NativeWorldAccessor` overloads for Burst. |
+| **[EntityHandle](core/entities.md#entityhandle)** | A *stable* reference to an entity that survives structural changes. Primary user-facing identifier. Carries `Component<T>(world)` / `TryComponent<T>(world, out)` / `Remove(world)` / `SetTag<T>(world)` / `UnsetTag<T>(world)` / `AddInput<T>(world, v)`. `Remove`, `SetTag`, and `UnsetTag` also have `ConcurrentWorld` overloads for Burst. |
 | **[EntityIndex](advanced/entity-index.md)** | (Advanced) A *transient* reference (buffer position within a group). Only valid within the current submission cycle. Same method surface as `EntityHandle` but skips the handle-to-index lookup. Always prefer `EntityHandle` unless profiling identifies the lookup as a bottleneck. |
 
 ## Classifying entities
@@ -43,7 +43,7 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 | **[World](core/world-setup.md)** | Container that owns all entities, components, and systems. Drives the per-frame update. |
 | **[WorldAccessor](core/world-setup.md#worldaccessor)** | Main-thread API for a world. Tagged with an `AccessorRole` which determines what operations are permitted. |
 | **[AccessorRole](advanced/accessor-roles.md)** | `Fixed` / `Variable` / `Unrestricted` — controls what an accessor can do. System-owned accessors get the right role from their phase. |
-| **[NativeWorldAccessor](performance/jobs-and-burst.md#nativeworldaccessor)** | Burst-compatible counterpart to `WorldAccessor` for use inside jobs. |
+| **[ConcurrentWorld](performance/jobs-and-burst.md#nativeworldaccessor)** | Burst-compatible counterpart to `WorldAccessor` for use inside jobs. |
 
 ## Running logic
 

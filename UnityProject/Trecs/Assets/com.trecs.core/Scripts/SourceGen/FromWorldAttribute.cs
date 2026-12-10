@@ -27,29 +27,29 @@ namespace Trecs
     /// <term>Field type</term>
     /// <description>Schedule parameter</description>
     /// </listheader>
-    /// <item><term><see cref="NativeComponentBufferRead{T}"/> /
-    /// <see cref="NativeComponentBufferWrite{T}"/></term>
+    /// <item><term><see cref="ComponentBufferRead{T}"/> /
+    /// <see cref="ComponentBufferWrite{T}"/></term>
     /// <description><see cref="TagSet"/> — must resolve to exactly one
     /// group; loud assertion at runtime if not.</description></item>
-    /// <item><term><see cref="NativeComponentRead{T}"/> /
-    /// <see cref="NativeComponentWrite{T}"/></term>
+    /// <item><term><see cref="ComponentRead{T}"/> /
+    /// <see cref="ComponentWrite{T}"/></term>
     /// <description><see cref="EntityIndex"/>. Inline tags are not
     /// supported for these types.</description></item>
-    /// <item><term><see cref="NativeComponentLookupRead{T}"/> /
-    /// <see cref="NativeComponentLookupWrite{T}"/></term>
+    /// <item><term><see cref="ComponentLookupRead{T}"/> /
+    /// <see cref="ComponentLookupWrite{T}"/></term>
     /// <description><see cref="TagSet"/> — may resolve to multiple groups;
     /// each contributes a per-group dependency.</description></item>
-    /// <item><term><c>NativeSetCommandBuffer&lt;TSet&gt;</c></term>
+    /// <item><term><c>SetCommandBuffer&lt;TSet&gt;</c></term>
     /// <description>(no extra parameter — the set type is on the field's
     /// generic argument).</description></item>
-    /// <item><term><c>NativeSetRead&lt;TSet&gt;</c></term>
+    /// <item><term><c>JobSetRead&lt;TSet&gt;</c></term>
     /// <description>(no extra parameter — read + deferred set ops).</description></item>
-    /// <item><term><c>NativeEntitySetIndices&lt;TSet&gt;</c></term>
+    /// <item><term><c>JobSetIndices&lt;TSet&gt;</c></term>
     /// <description><see cref="TagSet"/> — must resolve to exactly one
     /// group.</description></item>
-    /// <item><term><see cref="NativeWorldAccessor"/></term>
+    /// <item><term><see cref="ConcurrentWorld"/></term>
     /// <description>(no extra parameter — wired via
-    /// <c>world.ToNative()</c>). Tags are not supported.</description></item>
+    /// <c>world.ToConcurrent()</c>). Tags are not supported.</description></item>
     /// <item><term><see cref="GroupIndex"/></term>
     /// <description><see cref="TagSet"/> — must resolve to exactly one
     /// group via <c>GetSingleGroupWithTags</c>.</description></item>
@@ -57,7 +57,7 @@ namespace Trecs
     /// <para>
     /// For runtime-tag fields, the schedule-method parameter name is derived
     /// from the field name. For
-    /// <c>[FromWorld] NativeComponentLookupRead&lt;CPosition&gt; AllPositions;</c>
+    /// <c>[FromWorld] ComponentLookupRead&lt;CPosition&gt; AllPositions;</c>
     /// the parameter becomes <c>TagSet allPositionsTags</c>, so call sites
     /// pair cleanly with named arguments.
     /// </para>
@@ -70,12 +70,12 @@ namespace Trecs
     /// {
     ///     [ReadOnly]
     ///     [FromWorld(typeof(FrenzyTags.Fish))]
-    ///     public NativeComponentBufferRead&lt;CPosition&gt; FishPositions;
+    ///     public ComponentBufferRead&lt;CPosition&gt; FishPositions;
     ///
     ///     public void Execute(int i) { /* ... */ }
     /// }
     ///
-    /// // Generated: ScheduleParallel(SystemWorld world, int count, TagSet? fishPositionsTags = null, ...)
+    /// // Generated: ScheduleParallel(WorldAccessor world, int count, TagSet? fishPositionsTags = null, ...)
     /// // Use inline tags only:
     /// new ScatterJob().ScheduleParallel(World, count: n);
     /// // Combine with extra tags at schedule time:
@@ -88,13 +88,13 @@ namespace Trecs
     /// partial struct ChaseJob
     /// {
     ///     [FromWorld]
-    ///     public NativeComponentLookupRead&lt;CPosition&gt; AllPositions;
+    ///     public ComponentLookupRead&lt;CPosition&gt; AllPositions;
     ///
     ///     [ForEachEntity(typeof(FrenzyTags.Fish))]
     ///     void Execute(in Fish fish) { /* ... */ }
     /// }
     ///
-    /// // Generated: ScheduleParallel(SystemWorld world, TagSet allPositionsTags, ...)
+    /// // Generated: ScheduleParallel(WorldAccessor world, TagSet allPositionsTags, ...)
     /// </code>
     /// </example>
     [AttributeUsage(
@@ -118,7 +118,7 @@ namespace Trecs
         public Type Tag { get; set; }
 
         /// <summary>
-        /// For <c>NativeComponentLookupRead/Write</c> only: scope the lookup to every group that
+        /// For <c>ComponentLookupRead/Write</c> only: scope the lookup to every group that
         /// holds its component, with no tags and no schedule-time <c>TagSet</c>. Cannot be
         /// combined with <see cref="Tag"/> / <see cref="Tags"/>. A tag still narrows a lookup
         /// whose component is on more groups than the job reads: each entry costs every access

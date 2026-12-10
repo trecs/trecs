@@ -342,8 +342,10 @@ namespace Trecs
 
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public static unsafe TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
-            in NativeWorldAccessor world,
-            int initialCapacity = 0
+            in ConcurrentWorld world,
+            int initialCapacity = 0,
+            [CallerFilePath] string callerFile = null,
+            [CallerLineNumber] int callerLine = 0
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
@@ -360,21 +362,8 @@ namespace Trecs
                 (TrecsDictionaryHeader*)address.ToPointer(),
                 size
             );
+            NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsDictionary<TKey, TValue>(handle);
-        }
-
-        public static TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
-            SystemWorld world,
-            int initialCapacity = 0,
-            [CallerFilePath] string callerFile = null,
-            [CallerLineNumber] int callerLine = 0
-        )
-            where TKey : unmanaged, IEquatable<TKey>
-            where TValue : unmanaged
-        {
-            var dictionary = Alloc<TKey, TValue>(world.ToNative(), initialCapacity);
-            NativeHeap.RecordCallerInCSharp(world, dictionary.Handle, callerFile, callerLine);
-            return dictionary;
         }
 
         static int GetBlockSize<TKey, TValue>(int capacity)
@@ -423,14 +412,12 @@ namespace Trecs
         }
 
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in NativeWorldAccessor world)
+        public readonly unsafe void Dispose(in ConcurrentWorld world)
         {
             var resolver = world.ChunkStoreResolver;
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }
-
-        public readonly void Dispose(SystemWorld world) => Dispose(world.ToNative());
 
         internal readonly unsafe void EnsureCapacity(NativeHeap heap, int minCapacity)
         {
@@ -443,17 +430,11 @@ namespace Trecs
             }
         }
 
-        public readonly TrecsDictionaryRead<TKey, TValue> Read(
-            in NativeWorldAccessor nativeWorld
-        ) => Read(nativeWorld.ChunkStoreResolver);
-
         /// <summary>Opens a read view for Burst code on the main thread.</summary>
-        public readonly TrecsDictionaryRead<TKey, TValue> Read(SystemWorld world) =>
-            Read(world.ToNative());
+        public readonly TrecsDictionaryRead<TKey, TValue> Read(in ConcurrentWorld nativeWorld) =>
+            Read(nativeWorld.ChunkStoreResolver);
 
-        internal readonly TrecsDictionaryWrite<TKey, TValue> Write(
-            in NativeWorldAccessor nativeWorld
-        )
+        internal readonly TrecsDictionaryWrite<TKey, TValue> Write(in ConcurrentWorld nativeWorld)
         {
             nativeWorld.AssertCanMutateHeap();
             return Write(nativeWorld.ChunkStoreResolver);
@@ -526,17 +507,10 @@ namespace Trecs
     {
         public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
-            in NativeWorldAccessor nativeWorld
+            in ConcurrentWorld nativeWorld
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged => dict.Write(in nativeWorld);
-
-        public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
-            this ref TrecsDictionary<TKey, TValue> dict,
-            SystemWorld world
-        )
-            where TKey : unmanaged, IEquatable<TKey>
-            where TValue : unmanaged => dict.Write(world.ToNative());
 
         public static TrecsDictionaryWrite<TKey, TValue> Write<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
@@ -551,14 +525,14 @@ namespace Trecs
         /// </summary>
         public static void EnsureCapacity<TKey, TValue>(
             this ref TrecsDictionary<TKey, TValue> dict,
-            SystemWorld world,
+            WorldAccessor world,
             int minCapacity
         )
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            world.Accessor.AssertCanMutateHeap();
-            dict.EnsureCapacity(world.Accessor.NativeUniqueChunkStore, minCapacity);
+            world.AssertCanMutateHeap();
+            dict.EnsureCapacity(world.NativeUniqueChunkStore, minCapacity);
         }
     }
 

@@ -3,19 +3,19 @@ using System.Runtime.CompilerServices;
 namespace Trecs
 {
     /// <summary>
-    /// Burst-compatible set gateway returned by <see cref="NativeWorldAccessor.Set{T}"/>.
+    /// Burst-compatible set gateway returned by <see cref="ConcurrentWorld.Set{T}"/>.
     /// All operations are deferred — Burst jobs cannot sync, so there is no
     /// <c>.Read</c> / <c>.Write</c> counterpart to <see cref="SetAccessor{T}"/>
     /// on the native side. Operations are buffered with sort keys to ensure
     /// deterministic ordering when multiple jobs write concurrently, and are
     /// applied during the next <c>Submit()</c> call on the main thread.
     /// </summary>
-    public readonly struct NativeSetAccessor<T>
+    public readonly struct DeferredSetAccessor<T>
         where T : struct, IEntitySet
     {
-        readonly NativeWorldAccessor _native;
+        readonly ConcurrentWorld _native;
 
-        internal NativeSetAccessor(in NativeWorldAccessor native)
+        internal DeferredSetAccessor(in ConcurrentWorld native)
         {
             _native = native;
         }

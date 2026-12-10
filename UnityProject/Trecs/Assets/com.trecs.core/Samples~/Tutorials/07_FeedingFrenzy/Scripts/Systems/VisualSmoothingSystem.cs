@@ -19,7 +19,7 @@ namespace Trecs.Samples.FeedingFrenzy101
 
         [ForEachEntity(typeof(FrenzyTags.Fish))]
         [WrapAsJob]
-        static void Execute(in Fish fish, in NativeWorldAccessor world)
+        static void Execute(in Fish fish, in ConcurrentWorld world)
         {
             float t = math.saturate(world.DeltaTime * ChaseSpeed);
             fish.Position = math.lerp(fish.Position, fish.SimPosition, t);

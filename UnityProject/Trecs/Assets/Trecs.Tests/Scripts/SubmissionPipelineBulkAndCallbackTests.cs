@@ -92,7 +92,7 @@ namespace Trecs.Tests
             // The native add is also deferred. Both should be applied.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             for (int i = 0; i < 3; i++)
             {

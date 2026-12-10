@@ -354,7 +354,7 @@ public class IncrementalCacheTests
 
                 public partial struct MoverJob
                 {
-                    [Trecs.FromWorld] private Trecs.NativeComponentBufferRead<CHealth> healths;
+                    [Trecs.FromWorld] private Trecs.ComponentBufferRead<CHealth> healths;
 
                     [Trecs.FromSingleEntity(Tag = typeof(Trecs.TrecsTags.Globals))]
                     private ScoreView score;
@@ -408,7 +408,7 @@ public class IncrementalCacheTests
                     [Trecs.ForEachEntity(Tag = typeof(Trecs.TrecsTags.Globals))]
                     static void Tick(
                         in MoverView view,
-                        [Trecs.FromWorld] in Trecs.NativeComponentBufferRead<CHealth> healths,
+                        [Trecs.FromWorld] in Trecs.ComponentBufferRead<CHealth> healths,
                         [Trecs.FromSingleEntity(Tag = typeof(Trecs.TrecsTags.Globals))] in ScoreView score,
                         [Trecs.PassThroughArgument] float dt)
                     { }
@@ -525,7 +525,7 @@ public class IncrementalCacheTests
     [Test]
     public void JobGenerator_NativeComponentLookupWrite_CachesAcrossUnrelatedEdits()
     {
-        // FromWorldFieldKind.NativeComponentLookupWrite — cross-group hoisted
+        // FromWorldFieldKind.ComponentLookupWrite — cross-group hoisted
         // write lookup. Exercises the NeedsHoistedGroups path, the per-group
         // dep tracking loop, and the CreateNativeComponentLookupWriteForJob emission.
         const string source = """
@@ -540,7 +540,7 @@ public class IncrementalCacheTests
                 public partial struct ScoreJob : Unity.Jobs.IJobFor
                 {
                     [Trecs.FromWorld(Tag = typeof(ScoreTag))]
-                    public Trecs.NativeComponentLookupWrite<CScore> ScoreLookup;
+                    public Trecs.ComponentLookupWrite<CScore> ScoreLookup;
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     public void Execute(in PlayerView player) { }
@@ -561,7 +561,7 @@ public class IncrementalCacheTests
         Assert.That(
             result.IsCached(SourceOutputStepName),
             Is.True,
-            $"JobGenerator (NativeComponentLookupWrite variant) did not cache.\n{result.Format()}"
+            $"JobGenerator (ComponentLookupWrite variant) did not cache.\n{result.Format()}"
         );
     }
 
@@ -624,7 +624,7 @@ public class IncrementalCacheTests
                 public partial struct HealJob : Unity.Jobs.IJobFor
                 {
                     [Trecs.FromWorld(Tag = typeof(HealthTag))]
-                    public Trecs.NativeComponentBufferWrite<CHealth> HealthBuffer;
+                    public Trecs.ComponentBufferWrite<CHealth> HealthBuffer;
 
                     public void Execute(int index) { }
                 }
@@ -725,9 +725,9 @@ public class IncrementalCacheTests
     [Test]
     public void AutoJobGenerator_NativeWorldAccessorAndGlobalIndex_CachesAcrossUnrelatedEdits()
     {
-        // AutoJobParamRoleKind.NativeWorldAccessor + GlobalIndex — exercises the
+        // AutoJobParamRoleKind.ConcurrentWorld + GlobalIndex — exercises the
         // HasNativeWorldAccessor and NeedsGlobalIndexOffset paths on AutoJobModel,
-        // plus the __GlobalIndexOffset field emission and world.ToNative() wiring.
+        // plus the __GlobalIndexOffset field emission and world.ToConcurrent() wiring.
         const string source = """
             namespace Sample
             {
@@ -745,7 +745,7 @@ public class IncrementalCacheTests
                     [Trecs.WrapAsJob]
                     static void Tick(
                         in MoverView view,
-                        in Trecs.NativeWorldAccessor world,
+                        in Trecs.ConcurrentWorld world,
                         [Trecs.GlobalIndex] int globalIndex) { }
                 }
             }
@@ -765,15 +765,15 @@ public class IncrementalCacheTests
         Assert.That(
             result.IsCached(SourceOutputStepName),
             Is.True,
-            $"AutoJobGenerator (NativeWorldAccessor + GlobalIndex variant) did not cache.\n{result.Format()}"
+            $"AutoJobGenerator (ConcurrentWorld + GlobalIndex variant) did not cache.\n{result.Format()}"
         );
     }
 
     [Test]
     public void AutoJobGenerator_NativeSetCommandBuffer_CachesAcrossUnrelatedEdits()
     {
-        // AutoJobParamRoleKind.NativeSetCommandBuffer via [FromWorld] — exercises the
-        // NativeSetCommandBuffer projection path: no schedule param (set type on the
+        // AutoJobParamRoleKind.SetCommandBuffer via [FromWorld] — exercises the
+        // SetCommandBuffer projection path: no schedule param (set type on the
         // generic arg), CreateNativeSetCommandBufferForJob + dep tracking.
         const string source = """
             namespace Sample
@@ -793,7 +793,7 @@ public class IncrementalCacheTests
                     [Trecs.WrapAsJob]
                     static void Move(
                         in MoverView view,
-                        [Trecs.FromWorld] in Trecs.NativeSetCommandBuffer<EatingSet> eatingCmds) { }
+                        [Trecs.FromWorld] in Trecs.SetCommandBuffer<EatingSet> eatingCmds) { }
                 }
             }
             """;
@@ -812,7 +812,7 @@ public class IncrementalCacheTests
         Assert.That(
             result.IsCached(SourceOutputStepName),
             Is.True,
-            $"AutoJobGenerator (NativeSetCommandBuffer variant) did not cache.\n{result.Format()}"
+            $"AutoJobGenerator (SetCommandBuffer variant) did not cache.\n{result.Format()}"
         );
     }
 

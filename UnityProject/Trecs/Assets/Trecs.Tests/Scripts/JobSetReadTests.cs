@@ -7,16 +7,16 @@ namespace Trecs.Tests
     public struct NSRTestSet : IEntitySet<QId1> { }
 
     [TestFixture]
-    public partial class NativeSetReadTests
+    public partial class JobSetReadTests
     {
         TestEnvironment CreateEnv() =>
             EcsTestHelper.CreateEnvironment(b => b.AddSet<NSRTestSet>(), QTestEntityA.Template);
 
-        // Job that consults NativeSetRead.Contains per entity, recording results into a buffer.
+        // Job that consults JobSetRead.Contains per entity, recording results into a buffer.
         partial struct CheckMembershipJob
         {
             [FromWorld]
-            public NativeSetRead<NSRTestSet> Reader;
+            public JobSetRead<NSRTestSet> Reader;
 
             // Index i records 1 if entity i is in the set, 0 otherwise. Parallel
             // workers within one ScheduleParallel call write distinct slots — keyed

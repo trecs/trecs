@@ -115,7 +115,7 @@ namespace Trecs.Tests
 
     /// <summary>
     /// Exercises the EntityHandle injection in a <c>[WrapAsJob]</c> method.
-    /// AutoJobGenerator should emit a hidden NativeEntityHandleBuffer field on
+    /// AutoJobGenerator should emit a hidden EntityHandleBuffer field on
     /// the generated job, populated per-group at schedule time, and dereference
     /// `__EntityHandles[i]` into the user method's EntityHandle parameter.
     /// </summary>
@@ -272,7 +272,7 @@ namespace Trecs.Tests
         public void WrapAsJob_WithEntityHandleParameter_MaterializesPerEntityHandle()
         {
             // Each entity's TestInt.Value gets overwritten with its own EntityHandle.Id.
-            // If the source-gen-emitted NativeEntityHandleBuffer plumbing is wrong,
+            // If the source-gen-emitted EntityHandleBuffer plumbing is wrong,
             // we'd see all entities collapse to the same Id (single buffer slot reused),
             // a wrong index in the buffer, or zero/garbage Ids (uninitialized buffer).
             using var env = EcsTestHelper.CreateEnvironment(

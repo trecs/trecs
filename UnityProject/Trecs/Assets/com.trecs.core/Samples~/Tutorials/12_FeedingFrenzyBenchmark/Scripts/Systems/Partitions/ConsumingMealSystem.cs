@@ -154,7 +154,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
         static void RunWrapAsJobAspect(
             in Fish fish,
             EntityHandle entityHandle,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             var distanceSqr = math.lengthsq(fish.DestinationPosition - fish.Position);
@@ -179,7 +179,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
             in DestinationPosition destinationPosition,
             ref TargetMeal fishMeal,
             EntityHandle entityHandle,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             var distanceSqr = math.lengthsq(destinationPosition.Value - position.Value);
@@ -201,7 +201,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
         partial struct ConsumeMealAspectJob
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
             public void Execute(in Fish fish, EntityHandle entityHandle)
@@ -226,7 +226,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
         partial struct ConsumeMealComponentsJob
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
             public void Execute(
@@ -259,17 +259,17 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Partitions
             public GroupIndex FishGroup;
 
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
-            public NativeComponentBufferRead<Position> Positions;
+            public ComponentBufferRead<Position> Positions;
 
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
-            public NativeComponentBufferRead<DestinationPosition> DestinationPositions;
+            public ComponentBufferRead<DestinationPosition> DestinationPositions;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
-            public NativeComponentBufferWrite<TargetMeal> Meals;
+            public ComponentBufferWrite<TargetMeal> Meals;
 
             public void Execute(int i)
             {

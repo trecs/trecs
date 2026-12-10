@@ -13,7 +13,7 @@ namespace Trecs
     /// Read-only view over the entity indices belonging to one group within a set.
     /// Used internally by query iterators during iteration. Because this is a
     /// <c>ref struct</c>, it cannot be stored as a job field — use
-    /// <see cref="NativeEntitySetIndices{TSet}"/> for job-compatible access.
+    /// <see cref="JobSetIndices{TSet}"/> for job-compatible access.
     /// </summary>
     public readonly ref struct EntitySetIndices
     {

@@ -30,7 +30,7 @@ namespace Trecs.Tests
                 return;
 
             _isSent = true;
-            World.Accessor.AddInput(
+            World.AddInput(
                 World.GlobalEntityHandle,
                 new TestInputArray
                 {

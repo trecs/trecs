@@ -481,12 +481,12 @@ namespace Trecs.Tests
             var a = env.Accessor;
             var wideTag = Tag<WideTag>.Value;
             var group = a.WorldInfo.GetSingleGroupWithTags(wideTag);
-            var bags = env.Accessor.Accessor.World.EntitySubmitter.PerGroupAddBags;
+            var bags = env.Accessor.World.EntitySubmitter.PerGroupAddBags;
 
             NAssert.AreEqual(70, a.WorldInfo.ComponentLayouts.Headers[group.Index].ComponentCount);
 
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             var init = nativeEcs.AddEntity(wideTag, sortKey: 0, refs[0]);
 
             init = init.Set(new W0 { V = 0 });

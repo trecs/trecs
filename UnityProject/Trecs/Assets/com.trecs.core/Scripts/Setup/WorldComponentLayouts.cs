@@ -58,7 +58,7 @@ namespace Trecs.Internal
         NativeArray<byte> _defaultBytes;
 
         // (groupIndex << 32) | (uint)typeIdValue -> component-slot index `ci` within
-        // that group's template layout. Used by NativeEntityInitializer.Set<T> to
+        // that group's template layout. Used by EntityInitializer.Set<T> to
         // resolve a TypeId to its slot in O(1) instead of linear-scanning the
         // group's entries — critical when a single AddEntity Set's all (or many)
         // components on a wide template (the linear-scan cost was O(N) per .Set,
@@ -174,7 +174,7 @@ namespace Trecs.Internal
         // Composite key for _typeIdToCi: high 32 bits = group index, low 32 bits =
         // TypeId value. Cast through uint masks any sign bit on negative TypeIds so
         // the upper half is exclusively the group's domain. Burst-side
-        // NativeEntityInitializer.Set<T> uses an inlined copy of this formula.
+        // EntityInitializer.Set<T> uses an inlined copy of this formula.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static long MakeKey(int groupIndex, int typeIdValue) =>
             ((long)groupIndex << 32) | (uint)typeIdValue;

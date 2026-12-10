@@ -778,7 +778,7 @@ namespace Trecs
             // the system list — pull it via the same trick the inspectors
             // use so we don't leak (cached in TrecsSchemaCacheInternal below).
             var accessor = GetCachedAccessor(world);
-            if (accessor != null)
+            if (accessor.IsCreated)
             {
                 try
                 {
@@ -867,7 +867,7 @@ namespace Trecs
                     var systemAccessorIds = new HashSet<int>();
                     foreach (var s in accessor.GetSystems())
                     {
-                        if (s.Accessor != null)
+                        if (s.Accessor.IsCreated)
                         {
                             systemAccessorIds.Add(s.Accessor.Id);
                         }
@@ -875,7 +875,7 @@ namespace Trecs
                     foreach (var entry in world.GetAccessorsById())
                     {
                         var a = entry.Value;
-                        if (a == null || systemAccessorIds.Contains(entry.Key))
+                        if (!a.IsCreated || systemAccessorIds.Contains(entry.Key))
                         {
                             continue;
                         }
@@ -1316,7 +1316,7 @@ namespace Trecs
             }
             catch (Exception)
             {
-                return null;
+                return default;
             }
         }
     }

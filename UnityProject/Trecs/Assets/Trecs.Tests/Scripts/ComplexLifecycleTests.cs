@@ -479,7 +479,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             var init = nativeEcs.AddEntity(TestTags.Alpha, sortKey: 0, refs[0]);
@@ -494,7 +494,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(3, Allocator.Temp);
             for (int i = 0; i < 3; i++)
@@ -512,7 +512,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Mix managed and native adds
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 1 }).AssertComplete();
@@ -533,7 +533,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             for (int i = 0; i < 3; i++)
             {
@@ -553,7 +553,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             a.AddEntity(PartitionA).Set(new TestInt { Value = 10 }).AssertComplete();
             a.Submit();
@@ -571,7 +571,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var init = a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 42 }).AssertComplete();
             var entityHandle = init.Handle;
@@ -840,7 +840,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var init = a.AddEntity(PartitionA)
                 .Set(new TestInt { Value = 55 })

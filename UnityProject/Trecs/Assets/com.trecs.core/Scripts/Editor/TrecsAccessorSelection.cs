@@ -321,7 +321,7 @@ namespace Trecs
             }
             var world = live.World;
             var accessor = live.Accessor;
-            if (accessor == null)
+            if (!accessor.IsCreated)
             {
                 _enabledOverrideLabel.style.display = DisplayStyle.None;
                 return;
@@ -349,7 +349,7 @@ namespace Trecs
                 blockers = blockers == null ? "User" : blockers + ", User";
             }
 
-            bool paused = live.Accessor != null && live.Accessor.IsSystemPaused(systemIndex);
+            bool paused = live.Accessor.IsCreated && live.Accessor.IsSystemPaused(systemIndex);
 
             if (blockers == null && !paused)
             {
@@ -413,10 +413,11 @@ namespace Trecs
                 {
                     try
                     {
-                        _windowAccessor ??= liveWorld.CreateAccessor(
-                            AccessorRole.Unrestricted,
-                            "TrecsAccessorSelectionInspector"
-                        );
+                        if (!_windowAccessor.IsCreated)
+                            _windowAccessor = liveWorld.CreateAccessor(
+                                AccessorRole.Unrestricted,
+                                "TrecsAccessorSelectionInspector"
+                            );
                         liveSystems = _windowAccessor.GetSystems();
                         liveRunner = _windowAccessor.GetSystemRunner();
                         if (aref.SystemIndex >= 0 && aref.SystemIndex < liveSystems.Count)

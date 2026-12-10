@@ -20,7 +20,7 @@ namespace Trecs
     /// </para>
     /// Tracked as a <b>write dependency</b> by the job scheduler.
     /// </summary>
-    public unsafe struct NativeSetCommandBuffer<TSet>
+    public unsafe struct SetCommandBuffer<TSet>
         where TSet : struct, IEntitySet
     {
         AtomicNativeBags _addQueue;
@@ -37,7 +37,7 @@ namespace Trecs
         int _threadIndex;
 #pragma warning restore 649
 
-        internal NativeSetCommandBuffer(
+        internal SetCommandBuffer(
             AtomicNativeBags addQueue,
             AtomicNativeBags removeQueue,
             int* clearRequested
@@ -67,7 +67,7 @@ namespace Trecs
         /// enqueues. Lock-free.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Add(EntityHandle entityHandle, in NativeWorldAccessor world)
+        public void Add(EntityHandle entityHandle, in ConcurrentWorld world)
         {
             Add(entityHandle.ToIndex(world));
         }
@@ -90,7 +90,7 @@ namespace Trecs
         /// enqueues. Lock-free.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Remove(EntityHandle entityHandle, in NativeWorldAccessor world)
+        public void Remove(EntityHandle entityHandle, in ConcurrentWorld world)
         {
             Remove(entityHandle.ToIndex(world));
         }

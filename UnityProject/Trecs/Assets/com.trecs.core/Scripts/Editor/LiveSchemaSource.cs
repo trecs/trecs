@@ -62,7 +62,7 @@ namespace Trecs
 
         public int CountEntitiesInGroup(GroupIndex group)
         {
-            if (_accessor == null)
+            if (!_accessor.IsCreated)
                 return 0;
             try
             {
@@ -76,7 +76,7 @@ namespace Trecs
 
         public IEnumerable<EntityHandle> EntitiesInGroup(GroupIndex group, int max)
         {
-            if (_accessor == null || max <= 0)
+            if (!_accessor.IsCreated || max <= 0)
                 yield break;
             int count;
             try
@@ -350,7 +350,7 @@ namespace Trecs
         IReadOnlyList<AccessorPhaseRef> ProjectAccessors()
         {
             var phases = new List<AccessorPhaseRef>();
-            if (_accessor == null || _world == null)
+            if (!_accessor.IsCreated || _world == null)
                 return phases;
 
             IReadOnlyList<SystemEntry> systems;
@@ -377,7 +377,7 @@ namespace Trecs
             for (int i = 0; i < systems.Count; i++)
             {
                 var acc = systems[i].Accessor;
-                if (acc != null)
+                if (acc.IsCreated)
                     systemAccessorIds.Add(acc.Id);
             }
 
@@ -389,7 +389,7 @@ namespace Trecs
                 {
                     var id = entry.Key;
                     var acc = entry.Value;
-                    if (acc == null)
+                    if (!acc.IsCreated)
                         continue;
                     if (TrecsEditorAccessorNames.Contains(acc.DebugName))
                         continue;
@@ -425,7 +425,7 @@ namespace Trecs
                 {
                     var info = systems[sysIdx];
                     var acc = info.Accessor;
-                    if (acc == null || !validAccessorIds.Contains(acc.Id))
+                    if (!acc.IsCreated || !validAccessorIds.Contains(acc.Id))
                         continue;
                     bucket.Add(
                         new AccessorRef(

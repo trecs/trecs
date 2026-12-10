@@ -8,7 +8,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// Native flavor: a [WrapAsJob] Burst-compiled job resolves the
     /// <see cref="NativeSharedPtr{T}"/> via the
     /// <see cref="NativeSharedPtrResolver"/> on
-    /// <see cref="NativeWorldAccessor.SharedPtrResolver"/>, samples the
+    /// <see cref="ConcurrentWorld.SharedPtrResolver"/>, samples the
     /// unmanaged heightmap inline, and writes the resulting Y into
     /// <see cref="Position"/>.
     ///
@@ -26,7 +26,7 @@ namespace Trecs.Samples.HeightmapBlobs
         static void Execute(
             in NativeHeightmapRef heightmap,
             ref Position position,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             // Resolve the handle via the resolver. In Burst, this returns a

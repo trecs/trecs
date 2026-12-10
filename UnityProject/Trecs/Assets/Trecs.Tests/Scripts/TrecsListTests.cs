@@ -1047,8 +1047,8 @@ namespace Trecs.Tests
         [Test]
         public void NativeWrite_FromVariableRoleNativeWorldAccessor_Throws()
         {
-            // Burst-job-side gate: the NativeWorldAccessor handed back by
-            // ToNative() carries an AllowSimulationMutation flag derived from
+            // Burst-job-side gate: the ConcurrentWorld handed back by
+            // ToConcurrent() carries an AllowSimulationMutation flag derived from
             // the source accessor's role, and stamps its ChunkStoreResolver
             // with the matching _canMutateHeap bit. Both the world-flag check
             // and the resolver-flag check reject a Variable-role caller.
@@ -1060,7 +1060,7 @@ namespace Trecs.Tests
             );
 
             var list = TrecsList.Alloc<int>(unrestrictedWorld, 4);
-            var nativeVariable = variableAccessor.ToNative();
+            var nativeVariable = variableAccessor.ToConcurrent();
 
             // World-flag path
             NAssert.Throws<InvalidOperationException>(() => list.Write(in nativeVariable));
@@ -1078,13 +1078,13 @@ namespace Trecs.Tests
         public void NativeWrite_FromFixedRoleNativeWorldAccessor_Succeeds()
         {
             // Companion positive case: a Fixed-role (or Unrestricted-role)
-            // NativeWorldAccessor's resolver has _canMutateHeap = 1 stamped,
+            // ConcurrentWorld's resolver has _canMutateHeap = 1 stamped,
             // so the Burst-job Write paths open normally.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var unrestrictedWorld = env.Accessor;
 
             var list = TrecsList.Alloc<int>(unrestrictedWorld, 4);
-            var nativeUnrestricted = env.Accessor.ToNative();
+            var nativeUnrestricted = env.Accessor.ToConcurrent();
 
             // Mutation through the role-permissive resolver is allowed.
             var w = list.Write(in nativeUnrestricted);

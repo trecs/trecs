@@ -10,7 +10,7 @@ using NAssert = NUnit.Framework.Assert;
 namespace Trecs.Tests
 {
     [TestFixture]
-    public partial class NativeWorldAccessorTests
+    public partial class ConcurrentWorldTests
     {
         #region AddEntity
 
@@ -19,7 +19,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             var init = nativeEcs.AddEntity(TestTags.Alpha, sortKey: 1, refs[0]);
@@ -36,7 +36,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(5, Allocator.Temp);
             for (int i = 0; i < 5; i++)
@@ -59,7 +59,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // No ReserveEntityHandles needed for the fire-and-forget variant.
             nativeEcs.AddEntity(TestTags.Alpha, sortKey: 1).Set(new TestInt { Value = 42 });
@@ -75,7 +75,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs.AddEntity<TestAlpha>(sortKey: 1).Set(new TestInt { Value = 1 });
             nativeEcs.AddEntity<TestAlpha>(sortKey: 2).Set(new TestInt { Value = 2 });
@@ -95,7 +95,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Add in reverse sort key order
             nativeEcs.AddEntity(TestTags.Alpha, sortKey: 30).Set(new TestInt { Value = 300 });
@@ -116,7 +116,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var first = nativeEcs.AddEntity<TestAlpha>().Set(new TestInt { Value = 1 }).Handle;
             var last = nativeEcs.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 2 }).Handle;
@@ -132,7 +132,7 @@ namespace Trecs.Tests
             public NativeReference<TrecsList<int>> Result;
 
             [FromWorld]
-            NativeWorldAccessor _world;
+            ConcurrentWorld _world;
 
             [ForEachEntity(typeof(TestAlpha))]
             void Execute(in TestInt value) => Result.Value = TrecsList.Alloc<int>(_world, 4);
@@ -192,7 +192,7 @@ namespace Trecs.Tests
                 localTags: new Tag[] { TestTags.Alpha }
             );
             using var env = EcsTestHelper.CreateEnvironment(template);
-            var nativeEcs = env.Accessor.ToNative();
+            var nativeEcs = env.Accessor.ToConcurrent();
 
             nativeEcs.AddEntity<TestAlpha>().Set(new TestInt()).AssertComplete();
             LogAssert.Expect(LogType.Error, new Regex("not set"));
@@ -209,7 +209,7 @@ namespace Trecs.Tests
             // the pre-reserved slot keeps its caller-assigned id.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(1, Allocator.Temp);
             nativeEcs
@@ -232,7 +232,7 @@ namespace Trecs.Tests
             // composition works.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs.AddEntity(TestTags.Alpha, sortKey: 1).Set(new TestInt { Value = 99 });
             a.Submit();
@@ -253,7 +253,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handles = new EntityHandle[3];
             for (int i = 0; i < 3; i++)
@@ -277,7 +277,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var handle = a.AddEntity(TestTags.Alpha)
                 .Set(new TestInt { Value = 1 })
@@ -300,7 +300,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var partitionA = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionA);
             var partitionB = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionB);
@@ -324,7 +324,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var partitionA = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionA);
             var partitionB = TagSet.FromTags(TestTags.Gamma, TestTags.PartitionB);
@@ -355,7 +355,7 @@ namespace Trecs.Tests
                 TestTemplates.SimpleAlpha
             );
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             using var refs = a.ReserveEntityHandles(3, Allocator.Temp);
 
@@ -389,7 +389,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Add 3 via managed API
             var handles = new EntityHandle[3];
@@ -485,7 +485,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
 
             // Fresh world starts at fixed frame 0.
-            var native = a.ToNative();
+            var native = a.ToConcurrent();
             NAssert.AreEqual(a.FixedFrame, native.FixedFrame);
 
             env.StepFixedFrames(3);
@@ -505,7 +505,7 @@ namespace Trecs.Tests
 
             // The test accessor is Unrestricted (no phase context), so the phase-aware
             // Frame mirrors the deterministic FixedFrame rather than the variable counter.
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             NAssert.AreEqual(a.FixedFrame, nativeEcs.Frame);
             NAssert.AreEqual(nativeEcs.FixedFrame, nativeEcs.Frame);
         }

@@ -730,8 +730,7 @@ namespace Trecs.Internal
             // JobSchedulerData.ExecutingAccessorId comment. Variable-cadence
             // phases don't have determinism guarantees that service-class
             // accessors could break, so we leave the tracker at 0 for them.
-            // A system that is a struct has its accessor behind a GC handle.
-            var accessor = systemInfo.Accessor ?? ((ISystemInternal)systemInfo.System).World;
+            var accessor = systemInfo.Accessor;
             bool trackAccessor = systemInfo.Phase == SystemPhase.Fixed;
             if (trackAccessor)
             {

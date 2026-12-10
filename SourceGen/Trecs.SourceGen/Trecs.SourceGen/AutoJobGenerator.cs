@@ -297,6 +297,7 @@ namespace Trecs.SourceGen
             bool hasEntityHandle = false;
             bool hasGlobalIndex = false;
             bool hasNwa = false;
+            bool isCallback = EntityCallbackModel.Find(methodSymbol) != null;
             AspectIterationData? aspectData = null;
 
             foreach (var param in methodSymbol.Parameters)
@@ -393,17 +394,42 @@ namespace Trecs.SourceGen
                 }
 
                 // [FromSingleEntity]-marked params must not be claimed by ANY of the
-                // accepting classifications below (NativeWorldAccessor, NativeSetRead/Write,
+                // accepting classifications below (ConcurrentWorld, JobSetRead/Write,
                 // EntityIndex, IAspect, IEntityComponent). Without this guard a user who
-                // accidentally writes e.g. `[FromSingleEntity] in NativeWorldAccessor` would
-                // get the param silently classified as a NativeWorldAccessor with the
+                // accidentally writes e.g. `[FromSingleEntity] in ConcurrentWorld` would
+                // get the param silently classified as a ConcurrentWorld with the
                 // [FromSingleEntity] attribute dropped on the floor. Forbidden classifications
                 // (WorldAccessor, SetAccessor) still error out as before.
                 bool paramHasFromSingleEntity =
                     IterationAttributeRouting.HasFromSingleEntityAttribute(param);
 
-                // Check for WorldAccessor (forbidden on [WrapAsJob]).
-                if (SymbolAnalyzer.IsExactType(paramType, "SystemWorld", TrecsNamespaces.Trecs))
+                // WorldAccessor: an entity callback runs on the main thread and takes one. Forbidden
+                // on [WrapAsJob].
+                if (
+                    isCallback
+                    && !paramHasFromSingleEntity
+                    && param.RefKind == RefKind.None
+                    && SymbolAnalyzer.IsExactType(paramType, "WorldAccessor", TrecsNamespaces.Trecs)
+                )
+                {
+                    if (hasNwa)
+                    {
+                        diagnostics(
+                            DiagnosticInfo.Create(
+                                DiagnosticDescriptors.DuplicateLoopParameter,
+                                param.Locations.FirstOrDefault() ?? methodDecl.GetLocation(),
+                                paramName,
+                                "WorldAccessor"
+                            )
+                        );
+                        return null;
+                    }
+                    hasNwa = true;
+                    paramSlots.Add(AutoJobParam.MainThreadWorld(paramName));
+                    continue;
+                }
+
+                if (SymbolAnalyzer.IsExactType(paramType, "WorldAccessor", TrecsNamespaces.Trecs))
                 {
                     diagnostics(
                         DiagnosticInfo.Create(
@@ -415,12 +441,12 @@ namespace Trecs.SourceGen
                     return null;
                 }
 
-                // Check for NativeWorldAccessor.
+                // Check for ConcurrentWorld.
                 if (
                     !paramHasFromSingleEntity
                     && SymbolAnalyzer.IsExactType(
                         paramType,
-                        "NativeWorldAccessor",
+                        "ConcurrentWorld",
                         TrecsNamespaces.Trecs
                     )
                 )
@@ -443,21 +469,21 @@ namespace Trecs.SourceGen
                                 DiagnosticDescriptors.DuplicateLoopParameter,
                                 param.Locations.FirstOrDefault() ?? methodDecl.GetLocation(),
                                 paramName,
-                                "NativeWorldAccessor"
+                                "ConcurrentWorld"
                             )
                         );
                         return null;
                     }
                     hasNwa = true;
-                    paramSlots.Add(AutoJobParam.NativeWorldAccessor(paramName));
+                    paramSlots.Add(AutoJobParam.ConcurrentWorld(paramName));
                     continue;
                 }
 
-                // Check for NativeSetRead<T>.
+                // Check for JobSetRead<T>.
                 if (
                     !paramHasFromSingleEntity
                     && paramType is INamedTypeSymbol namedNsr
-                    && namedNsr.Name == "NativeSetRead"
+                    && namedNsr.Name == "JobSetRead"
                     && namedNsr.TypeArguments.Length == 1
                     && PerformanceCache.GetDisplayString(namedNsr.ContainingNamespace) == "Trecs"
                 )
@@ -476,16 +502,16 @@ namespace Trecs.SourceGen
                     var setTypeArgSymbol = namedNsr.TypeArguments[0];
                     var setTypeArg = PerformanceCache.GetDisplayString(setTypeArgSymbol);
                     paramSlots.Add(
-                        AutoJobParam.NativeSetRead(paramName, setTypeArg, setTypeArgSymbol)
+                        AutoJobParam.JobSetRead(paramName, setTypeArg, setTypeArgSymbol)
                     );
                     continue;
                 }
 
-                // Check for NativeSetCommandBuffer<T>.
+                // Check for SetCommandBuffer<T>.
                 if (
                     !paramHasFromSingleEntity
                     && paramType is INamedTypeSymbol namedNsw
-                    && namedNsw.Name == "NativeSetCommandBuffer"
+                    && namedNsw.Name == "SetCommandBuffer"
                     && namedNsw.TypeArguments.Length == 1
                     && PerformanceCache.GetDisplayString(namedNsw.ContainingNamespace) == "Trecs"
                 )
@@ -504,7 +530,7 @@ namespace Trecs.SourceGen
                     var setTypeArgSymbol = namedNsw.TypeArguments[0];
                     var setTypeArg = PerformanceCache.GetDisplayString(setTypeArgSymbol);
                     paramSlots.Add(
-                        AutoJobParam.NativeSetCommandBuffer(paramName, setTypeArg, setTypeArgSymbol)
+                        AutoJobParam.SetCommandBuffer(paramName, setTypeArg, setTypeArgSymbol)
                     );
                     continue;
                 }
@@ -568,7 +594,7 @@ namespace Trecs.SourceGen
                 }
 
                 // EntityHandle: per-iteration handle materialized from a hidden
-                // NativeEntityHandleBuffer field at no extra cost (single buffered read,
+                // EntityHandleBuffer field at no extra cost (single buffered read,
                 // no dictionary lookup).
                 if (
                     !paramHasFromSingleEntity
@@ -918,11 +944,11 @@ namespace Trecs.SourceGen
                     // are otherwise unsupported on [WrapAsJob] parameters.
                     if (
                         fwKind == FromWorldFieldKind.Unsupported
-                        || fwKind == FromWorldFieldKind.NativeWorldAccessor
-                        || fwKind == FromWorldFieldKind.NativeSetRead
-                        || fwKind == FromWorldFieldKind.NativeSetCommandBuffer
-                        || fwKind == FromWorldFieldKind.NativeComponentRead
-                        || fwKind == FromWorldFieldKind.NativeComponentWrite
+                        || fwKind == FromWorldFieldKind.ConcurrentWorld
+                        || fwKind == FromWorldFieldKind.JobSetRead
+                        || fwKind == FromWorldFieldKind.SetCommandBuffer
+                        || fwKind == FromWorldFieldKind.ComponentRead
+                        || fwKind == FromWorldFieldKind.ComponentWrite
                     )
                     {
                         diagnostics(
@@ -978,13 +1004,13 @@ namespace Trecs.SourceGen
                     // accept runtime TagSets.
                     bool needsGroupResolution =
                         fwKind == FromWorldFieldKind.NativeFactory
-                        || fwKind == FromWorldFieldKind.NativeComponentLookupRead
-                        || fwKind == FromWorldFieldKind.NativeComponentLookupWrite
-                        || fwKind == FromWorldFieldKind.NativeComponentBufferRead
-                        || fwKind == FromWorldFieldKind.NativeComponentBufferWrite
+                        || fwKind == FromWorldFieldKind.ComponentLookupRead
+                        || fwKind == FromWorldFieldKind.ComponentLookupWrite
+                        || fwKind == FromWorldFieldKind.ComponentBufferRead
+                        || fwKind == FromWorldFieldKind.ComponentBufferWrite
                         || fwKind == FromWorldFieldKind.GroupIndex
-                        || fwKind == FromWorldFieldKind.NativeEntitySetIndices
-                        || fwKind == FromWorldFieldKind.NativeEntityHandleBuffer;
+                        || fwKind == FromWorldFieldKind.JobSetIndices
+                        || fwKind == FromWorldFieldKind.EntityHandleBuffer;
 
                     if (needsGroupResolution && inlineTagTypes == null && !matchByComponents)
                     {
@@ -1044,7 +1070,7 @@ namespace Trecs.SourceGen
                         DiagnosticDescriptors.InvalidParameterList,
                         param.Locations.FirstOrDefault() ?? methodDecl.GetLocation(),
                         $"Parameter '{paramName}' of type '{PerformanceCache.GetDisplayString(paramType)}' is not recognized. "
-                            + "Expected: IAspect (in), IEntityComponent (in/ref), EntityHandle, EntityIndex, NativeWorldAccessor, NativeSetRead<T>, NativeSetCommandBuffer<T>, [PassThroughArgument], or [FromWorld]."
+                            + "Expected: IAspect (in), IEntityComponent (in/ref), EntityHandle, EntityIndex, ConcurrentWorld, JobSetRead<T>, SetCommandBuffer<T>, [PassThroughArgument], or [FromWorld]."
                     )
                 );
                 return null;
@@ -1194,8 +1220,8 @@ namespace Trecs.SourceGen
             var unplanned = parameters.FirstOrDefault(p =>
                 p.Role switch
                 {
-                    AutoJobParamRole.NativeSetRead
-                    or AutoJobParamRole.NativeSetCommandBuffer
+                    AutoJobParamRole.JobSetRead
+                    or AutoJobParamRole.SetCommandBuffer
                     or AutoJobParamRole.FromSingleEntityAspect => true,
                     AutoJobParamRole.FromWorld => !JobPlanEmitter.CanPlan(p.FromWorldInfo!.Kind),
                     _ => false,
@@ -1215,8 +1241,8 @@ namespace Trecs.SourceGen
                 p.Role switch
                 {
                     AutoJobParamRole.GlobalIndex
-                    or AutoJobParamRole.NativeSetRead
-                    or AutoJobParamRole.NativeSetCommandBuffer
+                    or AutoJobParamRole.JobSetRead
+                    or AutoJobParamRole.SetCommandBuffer
                     or AutoJobParamRole.FromSingleEntityAspect => true,
                     AutoJobParamRole.FromWorld => !JobPlanEmitter.CanPlan(p.FromWorldInfo!.Kind),
                     _ => false,
@@ -1304,8 +1330,8 @@ namespace Trecs.SourceGen
 
                 switch (p.Role)
                 {
-                    case AutoJobParamRole.NativeSetRead:
-                    case AutoJobParamRole.NativeSetCommandBuffer:
+                    case AutoJobParamRole.JobSetRead:
+                    case AutoJobParamRole.SetCommandBuffer:
                         if (p.SetTypeArgSymbol != null)
                         {
                             AddNamespace(additionalUsings, p.SetTypeArgSymbol.ContainingNamespace);
@@ -1453,11 +1479,11 @@ namespace Trecs.SourceGen
                 AutoJobParamRole.EntityIndex => AutoJobParamRoleKind.EntityIndex,
                 AutoJobParamRole.EntityHandle => AutoJobParamRoleKind.EntityHandle,
                 AutoJobParamRole.GlobalIndex => AutoJobParamRoleKind.GlobalIndex,
-                AutoJobParamRole.NativeWorldAccessor => AutoJobParamRoleKind.NativeWorldAccessor,
+                AutoJobParamRole.ConcurrentWorld => AutoJobParamRoleKind.ConcurrentWorld,
+                AutoJobParamRole.MainThreadWorld => AutoJobParamRoleKind.MainThreadWorld,
                 AutoJobParamRole.PassThrough => AutoJobParamRoleKind.PassThrough,
-                AutoJobParamRole.NativeSetRead => AutoJobParamRoleKind.NativeSetRead,
-                AutoJobParamRole.NativeSetCommandBuffer =>
-                    AutoJobParamRoleKind.NativeSetCommandBuffer,
+                AutoJobParamRole.JobSetRead => AutoJobParamRoleKind.JobSetRead,
+                AutoJobParamRole.SetCommandBuffer => AutoJobParamRoleKind.SetCommandBuffer,
                 AutoJobParamRole.FromWorld => AutoJobParamRoleKind.FromWorld,
                 AutoJobParamRole.FromSingleEntityAspect =>
                     AutoJobParamRoleKind.FromSingleEntityAspect,
@@ -1613,8 +1639,8 @@ namespace Trecs.SourceGen
                         $"{fieldInd}[Unity.Collections.NativeDisableParallelForRestriction]"
                     );
                 var bufferType = readOnly
-                    ? $"NativeComponentBufferRead<{typeName}>"
-                    : $"NativeComponentBufferWrite<{typeName}>";
+                    ? $"ComponentBufferRead<{typeName}>"
+                    : $"ComponentBufferWrite<{typeName}>";
                 sb.AppendLine($"{fieldInd}internal {bufferType} {BufferFieldName(i)};");
             }
 
@@ -1637,21 +1663,21 @@ namespace Trecs.SourceGen
                     );
             }
 
-            // NativeSetRead fields.
+            // JobSetRead fields.
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{fieldInd}public NativeSetRead<{p.SetTypeArg}> {FromWorldEmitter.JobFieldPrefix}nsr_{p.Name};"
+                        $"{fieldInd}public JobSetRead<{p.SetTypeArg}> {FromWorldEmitter.JobFieldPrefix}nsr_{p.Name};"
                     );
             }
 
-            // NativeSetCommandBuffer fields.
+            // SetCommandBuffer fields.
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{fieldInd}public NativeSetCommandBuffer<{p.SetTypeArg}> {FromWorldEmitter.JobFieldPrefix}nscb_{p.Name};"
+                        $"{fieldInd}public SetCommandBuffer<{p.SetTypeArg}> {FromWorldEmitter.JobFieldPrefix}nscb_{p.Name};"
                     );
             }
 
@@ -1662,8 +1688,8 @@ namespace Trecs.SourceGen
                     continue;
                 var fwModel = model.FromWorldFields[p.FromWorldIndex];
                 bool isWrite =
-                    fwModel.Kind == FromWorldFieldKind.NativeComponentBufferWrite
-                    || fwModel.Kind == FromWorldFieldKind.NativeComponentLookupWrite;
+                    fwModel.Kind == FromWorldFieldKind.ComponentBufferWrite
+                    || fwModel.Kind == FromWorldFieldKind.ComponentLookupWrite;
                 if (isWrite)
                     sb.AppendLine(
                         $"{fieldInd}[Unity.Collections.NativeDisableParallelForRestriction]"
@@ -1689,7 +1715,7 @@ namespace Trecs.SourceGen
                         break;
                     case AutoJobParamRoleKind.FromSingleEntityComponentRead:
                         sb.AppendLine(
-                            $"{fieldInd}public NativeComponentRead<{p.TypeDisplay}> {FromWorldEmitter.JobFieldPrefix}se_{p.Name}_read;"
+                            $"{fieldInd}public ComponentRead<{p.TypeDisplay}> {FromWorldEmitter.JobFieldPrefix}se_{p.Name}_read;"
                         );
                         break;
                     case AutoJobParamRoleKind.FromSingleEntityComponentWrite:
@@ -1697,7 +1723,7 @@ namespace Trecs.SourceGen
                             $"{fieldInd}[Unity.Collections.NativeDisableParallelForRestriction]"
                         );
                         sb.AppendLine(
-                            $"{fieldInd}public NativeComponentWrite<{p.TypeDisplay}> {FromWorldEmitter.JobFieldPrefix}se_{p.Name}_write;"
+                            $"{fieldInd}public ComponentWrite<{p.TypeDisplay}> {FromWorldEmitter.JobFieldPrefix}se_{p.Name}_write;"
                         );
                         break;
                 }
@@ -1774,9 +1800,7 @@ namespace Trecs.SourceGen
                 model.NeedsEntityHandleBuffer
             );
             if (model.HasNativeWorldAccessor)
-                fills.Add(
-                    JobPlanEmitter.GetFill("NativeWorld", $"{FromWorldEmitter.JobFieldPrefix}nwa")
-                );
+                fills.Add(JobPlanEmitter.GetFill("World", $"{FromWorldEmitter.JobFieldPrefix}nwa"));
 
             fills.AddRange(
                 JobPlanEmitter.GetWorldFills(
@@ -1921,16 +1945,19 @@ namespace Trecs.SourceGen
                     case AutoJobParamRoleKind.GlobalIndex:
                         callArgs.Add($"{FromWorldEmitter.JobFieldPrefix}GlobalIndexOffset + i");
                         break;
-                    case AutoJobParamRoleKind.NativeWorldAccessor:
+                    case AutoJobParamRoleKind.ConcurrentWorld:
                         callArgs.Add($"in {FromWorldEmitter.JobFieldPrefix}nwa");
+                        break;
+                    case AutoJobParamRoleKind.MainThreadWorld:
+                        callArgs.Add($"{FromWorldEmitter.JobFieldPrefix}nwa.ToMainThread()");
                         break;
                     case AutoJobParamRoleKind.PassThrough:
                         callArgs.Add($"{FromWorldEmitter.JobFieldPrefix}pt_{p.Name}");
                         break;
-                    case AutoJobParamRoleKind.NativeSetRead:
+                    case AutoJobParamRoleKind.JobSetRead:
                         callArgs.Add($"in {FromWorldEmitter.JobFieldPrefix}nsr_{p.Name}");
                         break;
-                    case AutoJobParamRoleKind.NativeSetCommandBuffer:
+                    case AutoJobParamRoleKind.SetCommandBuffer:
                         callArgs.Add($"in {FromWorldEmitter.JobFieldPrefix}nscb_{p.Name}");
                         break;
                     case AutoJobParamRoleKind.FromWorld:
@@ -2057,7 +2084,7 @@ namespace Trecs.SourceGen
             string body = ind + "    ";
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(SystemWorld {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
+                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(WorldAccessor {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{body}var {GenPrefix}job = new _{model.MethodName}_AutoJob();");
@@ -2082,7 +2109,7 @@ namespace Trecs.SourceGen
         {
             sb.AppendLine($"{ind}{GeneratedCodeAttributes.Line}");
             sb.AppendLine(
-                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(SystemWorld {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
+                $"{ind}private JobHandle {GenPrefix}ScheduleParallel_{model.MethodName}(WorldAccessor {GenPrefix}world{ptParamDecl}, JobHandle {GenPrefix}extraDeps = default)"
             );
             sb.AppendLine($"{ind}{{");
             string body = ind + "    ";
@@ -2090,10 +2117,7 @@ namespace Trecs.SourceGen
             if (model.HasSets)
             {
                 var firstSetName = model.Criteria.SetTypeDisplays[0];
-                var args = new List<string>
-                {
-                    $"{GenPrefix}world.Accessor.Query().InSet<{firstSetName}>()",
-                };
+                var args = new List<string> { $"{GenPrefix}world.Query().InSet<{firstSetName}>()" };
                 args.AddRange(ptParams.Select(p => p.Name));
                 args.Add($"{GenPrefix}extraDeps");
                 sb.AppendLine(
@@ -2102,7 +2126,7 @@ namespace Trecs.SourceGen
             }
             else
             {
-                var args = new List<string> { $"{GenPrefix}world.Accessor.Query()" };
+                var args = new List<string> { $"{GenPrefix}world.Query()" };
                 args.AddRange(ptParams.Select(p => p.Name));
                 args.Add($"{GenPrefix}extraDeps");
                 sb.AppendLine(
@@ -2174,11 +2198,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
@@ -2219,11 +2243,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateNativeSetReadForJob<{p.SetTypeArg}>();"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateNativeSetCommandBufferForJob<{p.SetTypeArg}>();"
                     );
@@ -2252,11 +2276,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}world.TrackNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}world.TrackNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
@@ -2357,11 +2381,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
@@ -2402,11 +2426,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateNativeSetReadForJob<{p.SetTypeArg}>();"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateNativeSetCommandBufferForJob<{p.SetTypeArg}>();"
                     );
@@ -2440,11 +2464,11 @@ namespace Trecs.SourceGen
 
             foreach (var p in model.Params)
             {
-                if (p.Role == AutoJobParamRoleKind.NativeSetRead)
+                if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}world.TrackNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
-                else if (p.Role == AutoJobParamRoleKind.NativeSetCommandBuffer)
+                else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
                         $"{innerBody}{GenPrefix}world.TrackNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
@@ -2581,7 +2605,7 @@ namespace Trecs.SourceGen
 
             /// <summary>
             /// <c>EntityHandle</c> parameter — materialized per iteration from a hidden
-            /// <c>NativeEntityHandleBuffer</c> field populated per-group at schedule time.
+            /// <c>EntityHandleBuffer</c> field populated per-group at schedule time.
             /// Forwarded as <c>_trecs_EntityHandles[i]</c> at the call site.
             /// </summary>
             EntityHandle,
@@ -2593,10 +2617,13 @@ namespace Trecs.SourceGen
             /// <c>ComponentsParamRole.GlobalIndex</c>.
             /// </summary>
             GlobalIndex,
-            NativeWorldAccessor,
+            ConcurrentWorld,
+
+            // A WorldAccessor parameter of an entity callback, made from the ConcurrentWorld field.
+            MainThreadWorld,
             PassThrough,
-            NativeSetRead,
-            NativeSetCommandBuffer,
+            JobSetRead,
+            SetCommandBuffer,
             FromWorld,
 
             /// <summary>
@@ -2610,14 +2637,14 @@ namespace Trecs.SourceGen
 
             /// <summary>
             /// <c>in</c>-typed component parameter marked <c>[FromSingleEntity(Tag/Tags)]</c>.
-            /// Becomes <c>NativeComponentRead&lt;T&gt;</c> + <c>EntityIndex</c> fields;
+            /// Becomes <c>ComponentRead&lt;T&gt;</c> + <c>EntityIndex</c> fields;
             /// <c>Execute(int)</c> takes a <c>ref readonly</c> alias.
             /// </summary>
             FromSingleEntityComponentRead,
 
             /// <summary>
             /// <c>ref</c>-typed component parameter marked <c>[FromSingleEntity(Tag/Tags)]</c>.
-            /// Becomes <c>NativeComponentWrite&lt;T&gt;</c> + <c>EntityIndex</c> fields;
+            /// Becomes <c>ComponentWrite&lt;T&gt;</c> + <c>EntityIndex</c> fields;
             /// <c>Execute(int)</c> takes a <c>ref</c> alias.
             /// </summary>
             FromSingleEntityComponentWrite,
@@ -2633,13 +2660,13 @@ namespace Trecs.SourceGen
             public int BufferIndex { get; }
 
             /// <summary>
-            /// For NativeSetRead/NativeSetCommandBuffer roles, the generic type argument display string
+            /// For JobSetRead/SetCommandBuffer roles, the generic type argument display string
             /// (e.g. "MyNamespace.MySet"). Null for other roles.
             /// </summary>
             public string? SetTypeArg { get; }
 
             /// <summary>
-            /// For NativeSetRead/NativeSetCommandBuffer roles, the resolved type symbol for the generic
+            /// For JobSetRead/SetCommandBuffer roles, the resolved type symbol for the generic
             /// type argument. Used for namespace resolution. Null for other roles.
             /// </summary>
             public ITypeSymbol? SetTypeArgSymbol { get; }
@@ -2711,8 +2738,11 @@ namespace Trecs.SourceGen
             public static AutoJobParam GlobalIndex(string name) =>
                 new(AutoJobParamRole.GlobalIndex, null, name, "int");
 
-            public static AutoJobParam NativeWorldAccessor(string name) =>
-                new(AutoJobParamRole.NativeWorldAccessor, null, name, "NativeWorldAccessor");
+            public static AutoJobParam ConcurrentWorld(string name) =>
+                new(AutoJobParamRole.ConcurrentWorld, null, name, "ConcurrentWorld");
+
+            public static AutoJobParam MainThreadWorld(string name) =>
+                new(AutoJobParamRole.MainThreadWorld, null, name, "WorldAccessor");
 
             public static AutoJobParam PassThrough(
                 ITypeSymbol type,
@@ -2720,30 +2750,30 @@ namespace Trecs.SourceGen
                 string typeDisplay
             ) => new(AutoJobParamRole.PassThrough, type, name, typeDisplay);
 
-            public static AutoJobParam NativeSetRead(
+            public static AutoJobParam JobSetRead(
                 string name,
                 string setTypeArg,
                 ITypeSymbol setTypeArgSymbol
             ) =>
                 new(
-                    AutoJobParamRole.NativeSetRead,
+                    AutoJobParamRole.JobSetRead,
                     null,
                     name,
-                    $"NativeSetRead<{setTypeArg}>",
+                    $"JobSetRead<{setTypeArg}>",
                     setTypeArg: setTypeArg,
                     setTypeArgSymbol: setTypeArgSymbol
                 );
 
-            public static AutoJobParam NativeSetCommandBuffer(
+            public static AutoJobParam SetCommandBuffer(
                 string name,
                 string setTypeArg,
                 ITypeSymbol setTypeArgSymbol
             ) =>
                 new(
-                    AutoJobParamRole.NativeSetCommandBuffer,
+                    AutoJobParamRole.SetCommandBuffer,
                     null,
                     name,
-                    $"NativeSetCommandBuffer<{setTypeArg}>",
+                    $"SetCommandBuffer<{setTypeArg}>",
                     setTypeArg: setTypeArg,
                     setTypeArgSymbol: setTypeArgSymbol
                 );
@@ -2845,11 +2875,13 @@ namespace Trecs.SourceGen
             public bool HasEntityHandle => Params.Any(p => p.Role == AutoJobParamRole.EntityHandle);
             public bool HasGlobalIndex => Params.Any(p => p.Role == AutoJobParamRole.GlobalIndex);
             public bool HasNativeWorldAccessor =>
-                Params.Any(p => p.Role == AutoJobParamRole.NativeWorldAccessor);
+                Params.Any(p =>
+                    p.Role is AutoJobParamRole.ConcurrentWorld or AutoJobParamRole.MainThreadWorld
+                );
 
             /// <summary>
             /// True if the generated job needs a <c>_trecs_EntityHandles</c>
-            /// <c>NativeEntityHandleBuffer</c> field, populated per-group at schedule time
+            /// <c>EntityHandleBuffer</c> field, populated per-group at schedule time
             /// and dereferenced as <c>_trecs_EntityHandles[i]</c> in the Execute shim.
             /// </summary>
             public bool NeedsEntityHandleBuffer => HasEntityHandle;

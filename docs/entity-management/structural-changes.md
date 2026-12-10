@@ -2,7 +2,7 @@
 
 Add, remove, and partition-transition operations are **deferred** — queued during system execution and applied later at a submission boundary. This keeps component buffers and entity indices stable during iteration and enables safe parallel processing.
 
-In the examples below, `World` is the `SystemWorld` of a system, with the [permissions](../advanced/accessor-roles.md) of its phase.
+In the examples below, `World` is the `WorldAccessor` of a system, with the [permissions](../advanced/accessor-roles.md) of its phase.
 
 ## When submission happens
 
@@ -62,7 +62,7 @@ ball.UnsetTag<BallTags.Active>(World);
 
 `SetTag<T>` is a no-op (and silently coalesced away) if the entity already has the requested tag.
 
-The Burst-side equivalents — `handle.SetTag<T>(nativeWorld)` and `handle.UnsetTag<T>(nativeWorld)` — take a `NativeWorldAccessor` and match the managed signatures otherwise. See [Jobs & Burst](../performance/jobs-and-burst.md#nativeworldaccessor).
+The Burst-side equivalents — `handle.SetTag<T>(nativeWorld)` and `handle.UnsetTag<T>(nativeWorld)` — take a `ConcurrentWorld` and match the managed signatures otherwise. See [Jobs & Burst](../performance/jobs-and-burst.md#nativeworldaccessor).
 
 ## Same-frame coalescing
 
@@ -90,4 +90,4 @@ To react to submission boundaries, see [Entity Events — Frame Events](entity-e
 
 ## Deterministic submission
 
-Trecs always sorts structural operations queued from Burst jobs (via [`NativeWorldAccessor`](../performance/jobs-and-burst.md)) before applying them, so submission order doesn't depend on job-thread interleaving.
+Trecs always sorts structural operations queued from Burst jobs (via [`ConcurrentWorld`](../performance/jobs-and-burst.md)) before applying them, so submission order doesn't depend on job-thread interleaving.

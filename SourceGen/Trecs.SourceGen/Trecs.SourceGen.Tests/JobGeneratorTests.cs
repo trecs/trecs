@@ -205,7 +205,7 @@ public class JobGeneratorTests
     public void IterationJob_ComponentsModeWithEntityHandle_CompilesCleanly()
     {
         // Components-mode method takes an EntityHandle. JobGenerator should plumb
-        // a hidden `__EntityHandles` NativeEntityHandleBuffer field through
+        // a hidden `__EntityHandles` EntityHandleBuffer field through
         // the Execute shim and the per-group ScheduleParallel body.
         const string source = """
             namespace Sample
@@ -324,10 +324,10 @@ public class JobGeneratorTests
                 {
                     [Unity.Collections.NativeDisableParallelForRestriction]
                     [Trecs.FromWorld(Tag = typeof(MoverTag))]
-                    public Trecs.NativeComponentLookupWrite<CPos> Positions;
+                    public Trecs.ComponentLookupWrite<CPos> Positions;
 
                     [Trecs.FromWorld]
-                    public Trecs.NativeWorldAccessor World;
+                    public Trecs.ConcurrentWorld World;
 
                     public void Execute(int index) { }
                 }
@@ -373,7 +373,7 @@ public class JobGeneratorTests
                 public partial struct ReadJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld(MatchByComponents = true)]
-                    public Trecs.NativeComponentLookupRead<CPos> Positions;
+                    public Trecs.ComponentLookupRead<CPos> Positions;
 
                     public void Execute() { }
                 }
@@ -412,10 +412,10 @@ public class JobGeneratorTests
                 public partial struct MoveJob
                 {
                     [Trecs.FromWorld(Tag = typeof(PlayerTag))]
-                    public Trecs.NativeComponentLookupRead<CPos> Optional;
+                    public Trecs.ComponentLookupRead<CPos> Optional;
 
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentLookupRead<CPos> Required;
+                    public Trecs.ComponentLookupRead<CPos> Required;
 
                     [Trecs.ForEachEntity(Tag = typeof(PlayerTag))]
                     public void Execute(in CPos pos) { }
@@ -465,9 +465,9 @@ public class JobGeneratorTests
                     static void Count(
                         Trecs.EntityIndex entity,
                         ref CPos pos,
-                        [Trecs.FromWorld(MatchByComponents = true)] in Trecs.NativeComponentLookupWrite<CHits> hits,
+                        [Trecs.FromWorld(MatchByComponents = true)] in Trecs.ComponentLookupWrite<CHits> hits,
                         [Trecs.FromSingleEntity(typeof(WorldTag))] ref CTotal total,
-                        in Trecs.NativeWorldAccessor world
+                        in Trecs.ConcurrentWorld world
                     ) { }
 
                     [Trecs.OnAdded]
@@ -603,7 +603,7 @@ public class JobGeneratorTests
                 public partial struct ReadJob : Unity.Jobs.IJob
                 {
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentRead<CPos> Position;
+                    public Trecs.ComponentRead<CPos> Position;
 
                     public void Execute() { }
                 }
@@ -646,7 +646,7 @@ public class JobGeneratorTests
                 {
                     [Unity.Collections.NativeDisableParallelForRestriction]
                     [Trecs.FromWorld(Tag = typeof(MoverTag))]
-                    public Trecs.NativeComponentLookupWrite<CPos> Positions;
+                    public Trecs.ComponentLookupWrite<CPos> Positions;
 
                     public void Execute(int index) { }
                 }
@@ -703,7 +703,7 @@ public class JobGeneratorTests
                 public partial struct ReadScoreJob
                 {
                     [Trecs.FromGlobalEntity]
-                    Trecs.NativeComponentRead<CScore> _score;
+                    Trecs.ComponentRead<CScore> _score;
 
                     public int Read() => _score.Value.Value;
 

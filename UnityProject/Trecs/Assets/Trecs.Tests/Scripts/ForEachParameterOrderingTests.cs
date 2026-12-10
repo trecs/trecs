@@ -150,8 +150,8 @@ namespace Trecs.Tests
         [ForEachEntity(Tag = typeof(QId1))]
         void RunWithAltAccessor(
             in TestInt value,
-            SystemWorld loopAccessor,
-            [PassThroughArgument] SystemWorld altAccessor
+            WorldAccessor loopAccessor,
+            [PassThroughArgument] WorldAccessor altAccessor
         )
         {
             _altAccessorObservedValues.Add(value.Value);

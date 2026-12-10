@@ -54,7 +54,7 @@ TRECS079 | Trecs | Error | Parallel job [FromWorld] write field missing [NativeD
 TRECS081 | Trecs | Error | Trecs container field missing [FromWorld]
 TRECS082 | Trecs | Error | [FromWorld] inline tags not supported for EntityIndex fields
 TRECS083 | Trecs | Error | [FromWorld] too many inline tags
-TRECS084 | Trecs | Error | [FromWorld] inline tags not supported for NativeWorldAccessor
+TRECS084 | Trecs | Error | [FromWorld] inline tags not supported for ConcurrentWorld
 TRECS090 | Trecs | Error | [WrapAsJob] method must be static
 TRECS091 | Trecs | Error | [WrapAsJob] method cannot take WorldAccessor
 TRECS093 | Trecs | Error | [WrapAsJob] pass-through parameter must be unmanaged
@@ -62,7 +62,7 @@ TRECS094 | Trecs | Error | [WrapAsJob] pass-through parameter cannot be ref/out
 TRECS096 | Trecs | Error | [WrapAsJob] requires query criteria
 TRECS097 | Trecs | Error | [WrapAsJob] Execute cannot have [PassThroughArgument] parameters
 TRECS098 | Trecs | Error | SetAccessor/SetRead/SetWrite cannot be used in [WrapAsJob] methods
-TRECS099 | Trecs | Error | NativeSetRead/NativeSetWrite cannot be used in main-thread [ForEachEntity] methods
+TRECS099 | Trecs | Error | JobSetRead/SetCommandBuffer cannot be used in main-thread [ForEachEntity] methods
 TRECS100 | Trecs | Error | Unrecognized parameter type requires [PassThroughArgument]
 TRECS101 | Trecs | Error | Unsupported [FromWorld] parameter type on [WrapAsJob] method
 TRECS102 | Trecs | Error | [FromWorld] on [WrapAsJob] requires inline Tag/Tags

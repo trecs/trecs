@@ -402,9 +402,9 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(Tag<QId1>.Value);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
-            // Both NativeWorldAccessor.SetAdd and SetClear hit the same per-set
+            // Both ConcurrentWorld.SetAdd and SetClear hit the same per-set
             // deferred queues / clear flag. Clear should win regardless of order.
             nativeEcs.Set<FiltOpTestSet>().DeferredAdd(new EntityIndex(0, group));
             nativeEcs.Set<FiltOpTestSet>().DeferredAdd(new EntityIndex(1, group));
@@ -435,7 +435,7 @@ namespace Trecs.Tests
             a.Set<FiltOpTestSet>().DeferredAdd(new EntityIndex(0, group));
             a.Set<FiltOpTestSet>().DeferredAdd(new EntityIndex(1, group));
 
-            a.ToNative().Set<FiltOpTestSet>().DeferredClear();
+            a.ToConcurrent().Set<FiltOpTestSet>().DeferredClear();
             a.Submit();
 
             NAssert.AreEqual(0, a.Set<FiltOpTestSet>().Read.Count);
@@ -460,7 +460,7 @@ namespace Trecs.Tests
             a.Submit();
             NAssert.AreEqual(2, a.Set<FiltOpTestSet>().Read.Count);
 
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
             nativeEcs.Set<FiltOpTestSet>().DeferredClear();
             a.Submit();
 

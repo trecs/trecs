@@ -59,7 +59,7 @@ namespace Trecs.Tests
         {
             foreach (var idx in World.Query().WithTags<VuoTemplateTag>().Indices())
             {
-                World.Accessor.RemoveEntity(idx);
+                idx.Remove(World);
                 return;
             }
         }
@@ -99,7 +99,7 @@ namespace Trecs.Tests
 
         public void Execute()
         {
-            World.Accessor.SetTag<VuoPartitionTag>(Victim);
+            Victim.SetTag<VuoPartitionTag>(World);
         }
     }
 

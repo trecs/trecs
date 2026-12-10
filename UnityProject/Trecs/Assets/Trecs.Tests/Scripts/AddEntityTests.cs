@@ -17,11 +17,11 @@ namespace Trecs.Tests
             var a = env.Accessor;
             var wi = a.WorldInfo;
             var betaGroup = wi.GetSingleGroupWithTags(TestTags.Beta);
-            var bags = env.Accessor.Accessor.World.EntitySubmitter.PerGroupAddBags;
+            var bags = env.Accessor.World.EntitySubmitter.PerGroupAddBags;
             int slotSize = bags.SlotSize(betaGroup.Index);
 
             var refs = a.ReserveEntityHandles(2, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs
                 .AddEntity(TestTags.Beta, sortKey: 100, refs[0])
@@ -89,10 +89,10 @@ namespace Trecs.Tests
             var a = env.Accessor;
             var wi = a.WorldInfo;
             var betaGroup = wi.GetSingleGroupWithTags(TestTags.Beta);
-            var bags = env.Accessor.Accessor.World.EntitySubmitter.PerGroupAddBags;
+            var bags = env.Accessor.World.EntitySubmitter.PerGroupAddBags;
 
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs
                 .AddEntity(TestTags.Beta, sortKey: 0, refs[0])
@@ -118,7 +118,7 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Beta);
 
             var refs = a.ReserveEntityHandles(3, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs.AddEntity(TestTags.Beta, sortKey: 2, refs[0]).Set(new TestInt { Value = 20 });
             nativeEcs.AddEntity(TestTags.Beta, sortKey: 0, refs[1]).Set(new TestInt { Value = 0 });
@@ -145,7 +145,7 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Beta);
 
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Only set TestFloat; TestInt should default to 0.
             nativeEcs
@@ -166,7 +166,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // No ReserveEntityHandles — fire-and-forget claims post-sort.
             nativeEcs.AddEntity(TestTags.Alpha, sortKey: 0).Set(new TestInt { Value = 100 });
@@ -185,7 +185,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             nativeEcs.AddEntity<TestAlpha>(sortKey: 5).Set(new TestInt { Value = 99 });
 
@@ -200,7 +200,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Beta isn't a registered group when only SimpleAlpha is the template.
             NAssert.Catch(() => nativeEcs.AddEntity(TestTags.Beta, sortKey: 0, refs[0]));
@@ -218,7 +218,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.WithPartitions);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // WithPartitions has two groups: {Gamma + PartitionA} and {Gamma + PartitionB}.
             // Querying just {PartitionA} uniquely resolves to the PartitionA group
@@ -255,7 +255,7 @@ namespace Trecs.Tests
             {
                 using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
                 var a = env.Accessor;
-                var nativeEcs = a.ToNative();
+                var nativeEcs = a.ToConcurrent();
                 var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
                 var refs = a.ReserveEntityHandles(sortKeys.Length, Allocator.Temp);
@@ -304,7 +304,7 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
             const int Count = 200;
 
-            new FireAndForgetAddJob { World = a.ToNative() }
+            new FireAndForgetAddJob { World = a.ToConcurrent() }
                 .ScheduleParallel(a, Count)
                 .Complete();
 
@@ -312,7 +312,7 @@ namespace Trecs.Tests
             // ScheduleParallel(WorldAccessor, count) form rather than running
             // inside an ISystem (which auto-drains at phase boundaries). Without
             // this, Submit() asserts on outstanding jobs.
-            a.Accessor.JobScheduler.CompleteAllOutstanding();
+            a.JobScheduler.CompleteAllOutstanding();
 
             a.Submit();
 
@@ -334,7 +334,7 @@ namespace Trecs.Tests
         partial struct FireAndForgetAddJob : IJobFor
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             public void Execute(int i)
             {
@@ -354,11 +354,11 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(partitionATags);
             const int Count = 100;
 
-            new TwoTagAddJob { World = a.ToNative() }
+            new TwoTagAddJob { World = a.ToConcurrent() }
                 .ScheduleParallel(a, Count)
                 .Complete();
 
-            a.Accessor.JobScheduler.CompleteAllOutstanding();
+            a.JobScheduler.CompleteAllOutstanding();
             a.Submit();
 
             NAssert.AreEqual(Count, a.CountEntitiesWithTags(partitionATags));
@@ -375,7 +375,7 @@ namespace Trecs.Tests
         partial struct TwoTagAddJob : IJobFor
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             public void Execute(int i)
             {
@@ -398,7 +398,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
             var refs = a.ReserveEntityHandles(1, Allocator.Temp);
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             NAssert.Catch(() => nativeEcs.AddEntity<TestBeta>(sortKey: 0, refs[0]));
 
@@ -410,7 +410,7 @@ namespace Trecs.Tests
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             NAssert.Catch(() => nativeEcs.AddEntity<TestBeta>(sortKey: 0));
         }

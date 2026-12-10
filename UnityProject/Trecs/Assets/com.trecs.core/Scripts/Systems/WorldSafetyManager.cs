@@ -8,8 +8,8 @@ namespace Trecs.Internal
 {
     /// <summary>
     /// Owns the pool of <see cref="AtomicSafetyHandle"/> instances Trecs hands out to its custom
-    /// <c>[NativeContainer]</c> wrapper structs (such as <c>NativeComponentBufferRead/Write&lt;T&gt;</c>,
-    /// <c>NativeComponentLookupRead/Write&lt;T&gt;</c>).
+    /// <c>[NativeContainer]</c> wrapper structs (such as <c>ComponentBufferRead/Write&lt;T&gt;</c>,
+    /// <c>ComponentLookupRead/Write&lt;T&gt;</c>).
     /// <para>
     /// Mirrors the design of Unity ECS's <c>EntityDataAccess.DependencyManager.Safety</c> pool.
     /// One read handle and one write handle are kept per <c>(ResourceId, GroupIndex)</c> pair, lazily

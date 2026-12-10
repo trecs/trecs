@@ -12,10 +12,10 @@ namespace Trecs
     /// </summary>
     public readonly ref struct SetByIdAccessor
     {
-        readonly SystemWorld _world;
+        readonly WorldAccessor _world;
         readonly SetId _setId;
 
-        internal SetByIdAccessor(SystemWorld world, SetId setId)
+        internal SetByIdAccessor(WorldAccessor world, SetId setId)
         {
             _world = world;
             _setId = setId;

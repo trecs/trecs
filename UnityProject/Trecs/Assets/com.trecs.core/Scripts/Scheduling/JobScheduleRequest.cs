@@ -8,7 +8,7 @@ namespace Trecs.Internal
     [EditorBrowsable(EditorBrowsableState.Never)]
     public struct JobScheduleRequest
     {
-        readonly SystemWorld _world;
+        readonly WorldAccessor _world;
 
         // Null where the job's own tags apply.
         internal FixedList64Bytes<TagSet> Tags;
@@ -21,14 +21,14 @@ namespace Trecs.Internal
         byte _isRun;
 
         /// <param name="tags">What the schedule call passes tags for, null where it does not.</param>
-        public JobScheduleRequest(SystemWorld world, FixedList64Bytes<TagSet> tags)
+        public JobScheduleRequest(WorldAccessor world, FixedList64Bytes<TagSet> tags)
         {
             this = default;
             _world = world;
             Tags = tags;
         }
 
-        public JobScheduleRequest(SystemQuery query, FixedList64Bytes<TagSet> tags)
+        public JobScheduleRequest(QueryBuilder query, FixedList64Bytes<TagSet> tags)
             : this(query.World, tags)
         {
             Query = query.Terms;

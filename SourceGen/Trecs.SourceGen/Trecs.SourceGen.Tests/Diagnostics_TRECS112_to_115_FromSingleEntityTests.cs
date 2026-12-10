@@ -162,7 +162,7 @@ public class Diagnostics_TRECS112_to_115_FromSingleEntityTests
     {
         // A parallel iteration job with a hand-written [FromSingleEntity] aspect
         // field whose aspect contains IWrite components ships a
-        // NativeComponentBufferWrite via the materialized aspect — Unity's
+        // ComponentBufferWrite via the materialized aspect — Unity's
         // parallel-job safety walker rejects it without
         // [NativeDisableParallelForRestriction] on the field.
         const string source = """

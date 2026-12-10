@@ -51,9 +51,6 @@ namespace Trecs
 
         public int? ExecutionPriority { get; }
 
-        /// <summary>
-        /// Note that this can be null
-        /// </summary>
         public WorldAccessor Accessor { get; }
 
         public SystemPhase Phase { get; }

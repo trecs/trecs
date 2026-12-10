@@ -162,7 +162,7 @@ namespace Trecs.SourceGen.Aspect
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 indentLevel,
-                $"public {typeName}(SystemWorld world, EntityIndex entityIndex)"
+                $"public {typeName}(WorldAccessor world, EntityIndex entityIndex)"
             );
             sb.AppendLine(indentLevel, "{");
             sb.AppendLine(indentLevel + 1, "__entityIndex = entityIndex;");
@@ -173,7 +173,7 @@ namespace Trecs.SourceGen.Aspect
                 indentLevel + 1,
                 allComponents,
                 groupExpression: "__entityIndex.GroupIndex",
-                worldExpression: "world.Accessor",
+                worldExpression: "world",
                 lhs: c => c.BufferFieldName,
                 isFieldAssignment: true
             );
@@ -184,9 +184,12 @@ namespace Trecs.SourceGen.Aspect
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 indentLevel,
-                $"public {typeName}(SystemWorld world, EntityHandle entityHandle)"
+                $"public {typeName}(WorldAccessor world, EntityHandle entityHandle)"
             );
-            sb.AppendLine(indentLevel + 1, ": this(world, entityHandle.ToIndex(world.ToNative()))");
+            sb.AppendLine(
+                indentLevel + 1,
+                ": this(world, entityHandle.ToIndex(world.ToConcurrent()))"
+            );
             sb.AppendLine(indentLevel, "{");
             sb.AppendLine(indentLevel, "}");
             sb.AppendLine();
@@ -263,7 +266,7 @@ namespace Trecs.SourceGen.Aspect
 
         /// <summary>
         /// Emits generic <c>SetTag&lt;T&gt;</c> / <c>UnsetTag&lt;T&gt;</c> for both
-        /// <c>WorldAccessor</c> and <c>NativeWorldAccessor</c>. The 1-arg <c>Remove</c> and
+        /// <c>WorldAccessor</c> and <c>ConcurrentWorld</c>. The 1-arg <c>Remove</c> and
         /// <c>SetTag(TagSet)</c> / <c>UnsetTag(TagSet)</c> live in <c>AspectExtensions</c>; only the generic forms
         /// need per-aspect emission because C# cannot infer the concrete aspect type through
         /// a generic extension method on the open type parameter. Set membership goes
@@ -277,8 +280,8 @@ namespace Trecs.SourceGen.Aspect
         {
             var accessorSpecs = new[]
             {
-                (Type: "SystemWorld", Prefix: ""),
-                (Type: "NativeWorldAccessor", Prefix: "in "),
+                (Type: "WorldAccessor", Prefix: ""),
+                (Type: "ConcurrentWorld", Prefix: "in "),
             };
 
             foreach (var (accessorType, paramPrefix) in accessorSpecs)
@@ -310,8 +313,8 @@ namespace Trecs.SourceGen.Aspect
         {
             // --- Query(WorldAccessor) static entry point ---
             sb.AppendLine(indentLevel, GeneratedCodeAttributes.Line);
-            sb.AppendLine(indentLevel, "public static AspectQuery Query(SystemWorld world)");
-            sb.AppendLine(indentLevel + 1, "=> new AspectQuery(world.Accessor.Query());");
+            sb.AppendLine(indentLevel, "public static AspectQuery Query(WorldAccessor world)");
+            sb.AppendLine(indentLevel + 1, "=> new AspectQuery(world.Query());");
             sb.AppendLine();
 
             // =====================================================================
@@ -751,7 +754,7 @@ namespace Trecs.SourceGen.Aspect
 
         /// <summary>
         /// Emits a nested <c>NativeFactory</c> struct bundling one
-        /// <c>NativeComponentLookupRead/Write&lt;T&gt;</c> per component plus a
+        /// <c>ComponentLookupRead/Write&lt;T&gt;</c> per component plus a
         /// <c>Create(EntityIndex)</c> method. Declare as a <c>[FromWorld]</c> field on
         /// a Trecs job struct for cross-entity aspect lookups in Burst code.
         /// </summary>

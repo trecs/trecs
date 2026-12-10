@@ -20,11 +20,11 @@ namespace Trecs
         /// <c>Trecs</c>) to obtain one — persistent allocations
         /// always carry caller-chosen identity.
         /// </summary>
-        public static SharedPtr<T> Alloc<T>(SystemWorld world, BlobId blobId, T value)
+        public static SharedPtr<T> Alloc<T>(WorldAccessor world, BlobId blobId, T value)
             where T : class
         {
-            world.Accessor.AssertCanMutateHeap();
-            return world.Accessor.SharedHeap.CreateBlob<T>(blobId, value);
+            world.AssertCanMutateHeap();
+            return world.SharedHeap.CreateBlob<T>(blobId, value);
         }
 
         /// <summary>
@@ -34,21 +34,21 @@ namespace Trecs
         /// — it does not allocate new memory, just acquires another refcount
         /// slot on data that has already been seeded.
         /// </summary>
-        public static SharedPtr<T> Acquire<T>(SystemWorld world, BlobId blobId)
+        public static SharedPtr<T> Acquire<T>(WorldAccessor world, BlobId blobId)
             where T : class
         {
-            world.Accessor.AssertCanMutateHeap();
-            return world.Accessor.SharedHeap.GetBlob<T>(blobId);
+            world.AssertCanMutateHeap();
+            return world.SharedHeap.GetBlob<T>(blobId);
         }
 
         /// <summary>
         /// Returns true and the cached blob if one exists at <paramref name="blobId"/>; otherwise false.
         /// </summary>
-        public static bool TryGet<T>(SystemWorld world, BlobId blobId, out SharedPtr<T> ptr)
+        public static bool TryGet<T>(WorldAccessor world, BlobId blobId, out SharedPtr<T> ptr)
             where T : class
         {
-            world.Accessor.AssertCanMutateHeap();
-            return world.Accessor.SharedHeap.TryGetBlob<T>(blobId, out ptr);
+            world.AssertCanMutateHeap();
+            return world.SharedHeap.TryGetBlob<T>(blobId, out ptr);
         }
 
         /// <summary>
@@ -58,15 +58,19 @@ namespace Trecs
         /// See <see cref="NativeSharedPtr.GetOrAlloc{T}(WorldAccessor, BlobId, Func{T})"/> for
         /// how to keep <paramref name="factory"/> allocation-free.
         /// </summary>
-        public static SharedPtr<T> GetOrAlloc<T>(SystemWorld world, BlobId blobId, Func<T> factory)
+        public static SharedPtr<T> GetOrAlloc<T>(
+            WorldAccessor world,
+            BlobId blobId,
+            Func<T> factory
+        )
             where T : class
         {
-            world.Accessor.AssertCanMutateHeap();
-            if (world.Accessor.SharedHeap.TryGetBlob<T>(blobId, out var ptr))
+            world.AssertCanMutateHeap();
+            if (world.SharedHeap.TryGetBlob<T>(blobId, out var ptr))
             {
                 return ptr;
             }
-            return world.Accessor.SharedHeap.CreateBlob<T>(blobId, factory());
+            return world.SharedHeap.CreateBlob<T>(blobId, factory());
         }
     }
 
@@ -109,11 +113,11 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly T Get(SystemWorld world)
+        public readonly T Get(WorldAccessor world)
         {
             TrecsAssert.That(!IsNull);
 
-            if (world.Accessor.SharedHeap.TryGetBlobDirect<T>(Id, Handle, out var result))
+            if (world.SharedHeap.TryGetBlobDirect<T>(Id, Handle, out var result))
             {
                 return result;
             }
@@ -126,7 +130,7 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool TryGet(SystemWorld world, out T value)
+        public readonly bool TryGet(WorldAccessor world, out T value)
         {
             if (IsNull)
             {
@@ -134,7 +138,7 @@ namespace Trecs
                 return false;
             }
 
-            if (world.Accessor.SharedHeap.TryGetBlobDirect<T>(Id, Handle, out value))
+            if (world.SharedHeap.TryGetBlobDirect<T>(Id, Handle, out value))
             {
                 return true;
             }
@@ -143,25 +147,25 @@ namespace Trecs
             return false;
         }
 
-        public readonly bool CanGet(SystemWorld world)
+        public readonly bool CanGet(WorldAccessor world)
         {
             if (IsNull)
             {
                 return false;
             }
 
-            return world.Accessor.SharedHeap.ContainsBlobDirect(Id, Handle);
+            return world.SharedHeap.ContainsBlobDirect(Id, Handle);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly SharedPtr<T> Clone(SystemWorld world)
+        public readonly SharedPtr<T> Clone(WorldAccessor world)
         {
-            world.Accessor.AssertCanMutateHeap();
+            world.AssertCanMutateHeap();
             if (IsNull)
             {
                 return default;
             }
-            bool found = world.Accessor.SharedHeap.TryClone<T>(Handle, out var result);
+            bool found = world.SharedHeap.TryClone<T>(Handle, out var result);
             TrecsAssert.That(
                 found,
                 "Failed to clone SharedPtr with id {0} and handle {1}",
@@ -171,16 +175,16 @@ namespace Trecs
             return result;
         }
 
-        public readonly BlobId GetBlobId(SystemWorld world)
+        public readonly BlobId GetBlobId(WorldAccessor world)
         {
             TrecsAssert.That(!IsNull);
             return Id;
         }
 
-        public readonly void Dispose(SystemWorld world)
+        public readonly void Dispose(WorldAccessor world)
         {
-            world.Accessor.AssertCanMutateHeap();
-            world.Accessor.SharedHeap.DisposeHandle(Handle);
+            world.AssertCanMutateHeap();
+            world.SharedHeap.DisposeHandle(Handle);
         }
 
         public readonly bool IsNull

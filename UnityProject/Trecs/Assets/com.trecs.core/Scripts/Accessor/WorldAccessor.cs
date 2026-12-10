@@ -1,252 +1,61 @@
-using System.Collections.Generic;
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Trecs.Collections;
 using Trecs.Internal;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 
 namespace Trecs
 {
     /// <summary>
-    /// Primary API for interacting with the ECS world. Provides entity lifecycle operations,
-    /// component access, queries, event subscriptions, job scheduling, and heap pointer
-    /// operations (allocation, read/write, disposal of shared/unique/native pointers).
-    /// <para>
-    /// <b>Thread Safety:</b> WorldAccessor is <b>main-thread-only</b>. All methods must be called
-    /// from the main thread. For job-safe operations, use <see cref="ToNative"/> to obtain a
-    /// <see cref="NativeWorldAccessor"/> which provides thread-safe structural operations with
-    /// deterministic ordering via sort keys.
-    /// </para>
+    /// Main-thread access to the world, from C# and from Burst: what a system has as its World, and
+    /// what jobs get scheduled with. Members that reach managed state compile in C# only. For jobs:
+    /// <see cref="ToConcurrent"/>. Valid as long as the world lives.
     /// </summary>
-    public sealed class WorldAccessor
+    public readonly unsafe partial struct WorldAccessor
     {
-        readonly World _world;
-        readonly SystemRunner _systemRunner;
-        readonly SystemEnableState _systemEnableState;
-        readonly EcsStructuralOps _structuralOps;
-        readonly EntityQuerier _entitiesDb;
-        readonly WorldInfo _worldInfo;
-        readonly EventsManager _eventsManager;
-        readonly EntityInputQueue _entityInputQueue;
-        readonly AccessorRole _role;
-        readonly bool _isInput;
-        readonly string _debugName;
-        readonly string _createdAtFile;
-        readonly int _createdAtLine;
-        readonly EcsHeapAllocator _heapAllocator;
+        readonly JobSchedulerData* _data;
+        readonly AccessorState* _state;
 
-        // Into the worlds of the scheduler. -1: not among them yet.
-        int _systemWorld = -1;
-        NativeHeapResolver _chunkStoreResolver;
-
-        internal IAccessRecorder AccessRecorder;
-
-        // The system that this accessor belongs to, which gets its world event hooks. Null for others.
-        internal ISystemInternal System;
-
-        internal WorldAccessor(
-            int id,
-            World world,
-            SystemRunner systemRunnerInfo,
-            SystemEnableState systemEnableState,
-            EcsHeapAllocator heapAllocator,
-            EcsStructuralOps structuralOps,
-            EntityQuerier entitiesDb,
-            WorldInfo worldInfo,
-            EventsManager eventsManager,
-            EntityInputQueue entityInputQueue,
-            AccessorRole role,
-            bool isInput,
-            string debugName,
-            string createdAtFile,
-            int createdAtLine
-        )
+        internal WorldAccessor(RuntimeJobScheduler scheduler, int index)
         {
-            _world = world;
-            _systemRunner = systemRunnerInfo;
-            _systemEnableState = systemEnableState;
-            _structuralOps = structuralOps;
-            _entitiesDb = entitiesDb;
-            _worldInfo = worldInfo;
-            _eventsManager = eventsManager;
-            _entityInputQueue = entityInputQueue;
-            _role = role;
-            _isInput = isInput;
-            _debugName = debugName;
-            _createdAtFile = createdAtFile ?? string.Empty;
-            _createdAtLine = createdAtLine;
-            _heapAllocator = heapAllocator;
-            _chunkStoreResolver = new NativeHeapResolver(
-                in heapAllocator.NativeHeapResolver,
-                canMutateHeap: role == AccessorRole.Unrestricted || role == AccessorRole.Fixed
-            );
-
-            Id = id;
+            _data = (JobSchedulerData*)Unsafe.AsPointer(ref scheduler.Data);
+            _state = _data->Worlds[index].State;
         }
 
-        /// <summary>
-        /// Source file path of the <c>CreateAccessor</c> call that produced
-        /// this accessor, captured via <see cref="CallerFilePathAttribute"/>
-        /// where TrecsAssert checks compile in. Empty elsewhere and for accessors made
-        /// from non-source-tracked callsites (system-owned accessors take
-        /// their identity from the system type instead). Editor tooling
-        /// surfaces this so users can jump back to where a manual accessor
-        /// was created.
-        /// </summary>
-        public string CreatedAtFile
+        internal WorldAccessor(AccessorState* state)
         {
-            get { return _createdAtFile; }
+            _data = state->Scheduler;
+            _state = state;
         }
 
-        /// <summary>
-        /// Source line of the <c>CreateAccessor</c> callsite. Pairs with
-        /// <see cref="CreatedAtFile"/>; <c>0</c> when unavailable.
-        /// </summary>
-        public int CreatedAtLine
-        {
-            get { return _createdAtLine; }
-        }
+        public static implicit operator ConcurrentWorld(WorldAccessor world) =>
+            world.ToConcurrent();
 
-        /// <summary>
-        /// The <see cref="AccessorRole"/> this accessor was created with — controls
-        /// component read/write rules, structural-change rules, and heap-allocation
-        /// rules. See <see cref="AccessorRole"/> for the full matrix.
-        /// </summary>
-        public AccessorRole Role
-        {
-            get { return _role; }
-        }
+        internal int Index => _state->SchedulerIndex;
 
-        bool IsFixed => _role == AccessorRole.Fixed;
-        bool IsUnrestricted => _role == AccessorRole.Unrestricted;
-        bool IsInput => _isInput;
+        public bool IsCreated => _data != null;
 
-        public bool IsExecutingSystems
-        {
-            get { return _systemRunner.IsExecutingSystems; }
-        }
-
-        /// <summary>
-        /// When true, all updates (fixed, variable, input, presentation) are skipped.
-        /// Distinct from <see cref="FixedIsPaused"/>, which only halts the fixed-update phase.
-        /// </summary>
-        public bool IsPaused
-        {
-            get { return _systemRunner.IsPaused; }
-            set { _systemRunner.IsPaused = value; }
-        }
-
-        /// <summary>
-        /// When true, the fixed-update phase is halted; variable, input, and presentation
-        /// updates continue. Subscribe to changes via
-        /// <c>world.Events.OnFixedPauseChanged(cb)</c>.
-        /// </summary>
-        public bool FixedIsPaused
-        {
-            get { return _systemRunner.FixedIsPaused; }
-            set { _systemRunner.FixedIsPaused = value; }
-        }
-
-        /// <summary>
-        /// Schedule one fixed-update frame to run on the next host tick, then
-        /// resume the paused state. Requires <see cref="FixedIsPaused"/> to be
-        /// true. Only fixed frames are steppable — variable frames are driven
-        /// by the host update loop.
-        /// </summary>
-        public void StepFixedFrame()
-        {
-            _systemRunner.StepFixedFrame();
-        }
+        public int Id => _state->AccessorId;
 
         /// <summary>
         /// Phase-aware time step. Returns <see cref="FixedDeltaTime"/> in fixed-update systems
         /// or <see cref="VariableDeltaTime"/> in variable-update systems. Throws if called from
         /// an ambiguous context (e.g. a standalone accessor).
         /// </summary>
-        public float DeltaTime
-        {
-            get
-            {
-                var phaseDefault = GetPhaseDefault();
-
-                if (phaseDefault == PhaseDefault.Fixed)
-                {
-                    AssertTimeAccessAllowedInFixedPhase(nameof(DeltaTime));
-                    return _systemRunner.FixedDeltaTime;
-                }
-
-                if (phaseDefault == PhaseDefault.Variable)
-                {
-                    return _systemRunner.VariableDeltaTime;
-                }
-
-                throw TrecsAssert.CreateException(
-                    "Cannot access DeltaTime in context {0} - use FixedDeltaTime or VariableDeltaTime explicitly instead",
-                    DebugName
-                );
-            }
-        }
+        public float DeltaTime => ToConcurrent().DeltaTime;
 
         /// <summary>
         /// Phase-aware elapsed simulation time. Returns <see cref="FixedElapsedTime"/> in
         /// fixed-update systems or <see cref="VariableElapsedTime"/> in variable-update systems.
         /// Throws if called from an ambiguous context.
         /// </summary>
-        public float ElapsedTime
-        {
-            get
-            {
-                var phaseDefault = GetPhaseDefault();
-
-                if (phaseDefault == PhaseDefault.Fixed)
-                {
-                    AssertTimeAccessAllowedInFixedPhase(nameof(ElapsedTime));
-                    return _systemRunner.FixedElapsedTime;
-                }
-
-                if (phaseDefault == PhaseDefault.Variable)
-                {
-                    return _systemRunner.VariableElapsedTime;
-                }
-
-                throw TrecsAssert.CreateException(
-                    "Cannot access ElapsedTime in context {0} - use FixedElapsedTime or VariableElapsedTime explicitly instead",
-                    DebugName
-                );
-            }
-        }
-
-        /// <summary>
-        /// Phase-aware deterministic random number generator. Returns <see cref="FixedRng"/>
-        /// in fixed-update or <see cref="VariableRng"/> in variable-update systems. Each phase
-        /// has an independent stream to preserve determinism.
-        /// </summary>
-        public ref Rng Rng
-        {
-            get
-            {
-                var phaseDefault = GetPhaseDefault();
-
-                if (phaseDefault == PhaseDefault.Fixed)
-                {
-                    AssertCanMakeStructuralChanges();
-                    return ref JobScheduler.Data.FixedRng;
-                }
-
-                if (phaseDefault == PhaseDefault.Variable)
-                {
-                    AssertCanAccessVariableData();
-                    return ref JobScheduler.Data.VariableRng;
-                }
-
-                throw TrecsAssert.CreateException(
-                    "Cannot access Rng in context {0} - use FixedRng or VariableRng explicitly instead",
-                    DebugName
-                );
-            }
-        }
+        public float ElapsedTime => ToConcurrent().ElapsedTime;
 
         /// <summary>
         /// Returns the frame count appropriate to the current phase —
@@ -254,96 +63,68 @@ namespace Trecs
         /// Variable phase. Throws if the accessor's phase is ambiguous (e.g.
         /// Unrestricted role) — use the explicit accessors in that case.
         /// </summary>
-        public int Frame
+        public int Frame => ToConcurrent().Frame;
+
+        /// <summary>
+        /// Number of fixed-update frames the simulation has executed. Deterministic
+        /// across record/replay; use as a stable time axis for replayable logic.
+        /// </summary>
+        public int FixedFrame => _data->Time.FixedFrame;
+
+        /// <summary>
+        /// Number of variable-update frames the host has driven. NOT deterministic
+        /// across record/replay — host frame rate is independent of the simulation.
+        /// A snapshot restore does not reset it.
+        /// Only readable from Variable or Unrestricted accessors.
+        /// </summary>
+        public int VariableFrame
         {
             get
             {
-                var phaseDefault = GetPhaseDefault();
-
-                if (phaseDefault == PhaseDefault.Fixed)
-                {
-                    return _systemRunner.FixedFrame;
-                }
-
-                if (phaseDefault == PhaseDefault.Variable)
-                {
-                    AssertCanAccessVariableData();
-                    return _systemRunner.VariableFrame;
-                }
-
-                throw TrecsAssert.CreateException(
-                    "Cannot access Frame in context {0} - use FixedFrame or VariableFrame explicitly instead",
-                    DebugName
-                );
+                ToConcurrent().AssertCanUseVariableData();
+                return _data->Time.VariableFrame;
             }
         }
 
         /// <summary>
-        /// Deterministic RNG seeded for the fixed-update phase. Identical across
-        /// record/replay — safe for use in gameplay logic that must reproduce on
-        /// replay. Only callable from Fixed or Unrestricted accessors.
+        /// Configured fixed-update step length, in seconds. Constant per world.
+        /// Safe to read from any phase.
         /// </summary>
-        public ref Rng FixedRng
+        public float FixedDeltaTime
         {
             get
             {
-                AssertCanMakeStructuralChanges();
-                return ref JobScheduler.Data.FixedRng;
+                CheckFixedTimeAllowed();
+                return _data->Time.FixedDeltaTime;
             }
         }
 
         /// <summary>
-        /// Deterministic RNG seeded for the variable-update phase. Only callable from
-        /// Variable or Unrestricted accessors. Not deterministic across record/replay
-        /// — use <see cref="FixedRng"/> for replayable randomness.
+        /// Accumulated fixed-step time the simulation has consumed (<c>FixedFrame</c> ×
+        /// <see cref="FixedDeltaTime"/>). Advances only by fixed steps, so it is
+        /// deterministic across record/replay.
         /// </summary>
-        public ref Rng VariableRng
+        public float FixedElapsedTime
         {
             get
             {
-                AssertCanAccessVariableData();
-
-                return ref JobScheduler.Data.VariableRng;
+                CheckFixedTimeAllowed();
+                return _data->Time.FixedElapsedTime;
             }
         }
 
         /// <summary>
-        /// Human-readable name for this accessor, surfaced in error messages and
-        /// editor tooling. System accessors default to the system's type name;
-        /// user-created accessors take the name passed to <c>CreateAccessor</c>.
+        /// Wall-clock delta for the current variable-update frame, in seconds.
+        /// Only readable from Variable or Unrestricted accessors.
         /// </summary>
-        public string DebugName
+        public float VariableDeltaTime
         {
-            get { return _debugName; }
+            get
+            {
+                ToConcurrent().AssertCanUseVariableData();
+                return _data->Time.VariableDeltaTime;
+            }
         }
-
-        /// <summary>
-        /// Per-world unique integer identifier for this accessor. Stable across
-        /// the accessor's lifetime; used internally for access tracking and as a
-        /// hash key in tooling.
-        /// </summary>
-        public int Id { get; }
-
-        /// <summary>
-        /// Static metadata about the owning <see cref="World"/> — registered
-        /// templates, groups, components, system list. Safe to read from any
-        /// phase.
-        /// </summary>
-        public WorldInfo WorldInfo => _worldInfo;
-
-        /// <summary>Whether there are any outstanding jobs that haven't completed yet.</summary>
-        public bool HasOutstandingJobs => JobScheduler.HasOutstandingJobs;
-
-        /// <summary>
-        /// Handle for the world's auto-created global entity.
-        /// </summary>
-        public EntityHandle GlobalEntityHandle => _world.GlobalEntityHandle;
-
-        /// <summary>
-        /// Transient index for the world's global entity. Prefer
-        /// <see cref="GlobalEntityHandle"/> outside hot loops.
-        /// </summary>
-        public EntityIndex GlobalEntityIndex => _worldInfo.GlobalEntityIndex;
 
         /// <summary>
         /// Accumulated wall-clock time delivered by the variable-update phase:
@@ -357,50 +138,8 @@ namespace Trecs
         {
             get
             {
-                AssertCanAccessVariableData();
-
-                return _systemRunner.VariableElapsedTime;
-            }
-        }
-
-        /// <summary>
-        /// Configured fixed-update step length, in seconds. Constant per world.
-        /// Safe to read from any phase.
-        /// </summary>
-        public float FixedDeltaTime
-        {
-            get
-            {
-                AssertTimeAccessAllowedInFixedPhaseIfInFixedPhase(nameof(FixedDeltaTime));
-                return _systemRunner.FixedDeltaTime;
-            }
-        }
-
-        /// <summary>
-        /// Wall-clock delta for the current variable-update frame, in seconds.
-        /// Only readable from Variable or Unrestricted accessors.
-        /// </summary>
-        public float VariableDeltaTime
-        {
-            get
-            {
-                AssertCanAccessVariableData();
-
-                return _systemRunner.VariableDeltaTime;
-            }
-        }
-
-        /// <summary>
-        /// Accumulated fixed-step time the simulation has consumed (<c>FixedFrame</c> ×
-        /// <see cref="FixedDeltaTime"/>). Advances only by fixed steps, so it is
-        /// deterministic across record/replay.
-        /// </summary>
-        public float FixedElapsedTime
-        {
-            get
-            {
-                AssertTimeAccessAllowedInFixedPhaseIfInFixedPhase(nameof(FixedElapsedTime));
-                return _systemRunner.FixedElapsedTime;
+                ToConcurrent().AssertCanUseVariableData();
+                return _data->Time.VariableElapsedTime;
             }
         }
 
@@ -418,500 +157,257 @@ namespace Trecs
         {
             get
             {
-                AssertCanAccessVariableData();
-                return _systemRunner.InterpolatedFixedElapsedTime;
+                ToConcurrent().AssertCanUseVariableData();
+                return _data->Time.FixedElapsedTime + _data->Time.InterpolationOffset;
             }
         }
 
-        // InterpolatedFixedElapsedTime minus FixedElapsedTime, exact at any
-        // elapsed time.
-        internal float InterpolationOffset
-        {
-            get
-            {
-                AssertCanAccessVariableData();
-                return _systemRunner.InterpolationOffset;
-            }
-        }
+        internal float InterpolationOffset => _data->Time.InterpolationOffset;
 
         /// <summary>
-        /// Number of fixed-update frames the simulation has executed. Deterministic
-        /// across record/replay; use as a stable time axis for replayable logic.
+        /// Transient index for the world's global entity. Prefer
+        /// <see cref="GlobalEntityHandle"/> outside hot loops.
         /// </summary>
-        public int FixedFrame => _systemRunner.FixedFrame;
+        public EntityIndex GlobalEntityIndex => new(0, _data->Facts.Global);
 
         /// <summary>
-        /// Number of variable-update frames the host has driven. NOT deterministic
-        /// across record/replay — host frame rate is independent of the simulation.
-        /// A snapshot restore does not reset it.
-        /// Only readable from Variable or Unrestricted accessors.
+        /// Handle for the world's auto-created global entity.
         /// </summary>
-        public int VariableFrame
+        public EntityHandle GlobalEntityHandle => GlobalEntityIndex.ToHandle(ToConcurrent());
+
+        [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
+        [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
+        void CheckFixedTimeAllowed()
         {
-            get
-            {
-                AssertCanAccessVariableData();
-                return _systemRunner.VariableFrame;
-            }
+            ref var time = ref _data->Time;
+            if (
+                !(
+                    time.IsExecutingSystems == 0
+                    || !ToConcurrent().IsFixed
+                    || time.PoisonFixedTime == 0
+                )
+            )
+                throw new InvalidOperationException(
+                    "Cannot read wall time in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. Use FixedFrame as a tick counter instead."
+                );
         }
 
-        /// <summary>
-        /// Entry point for subscribing to entity lifecycle and frame events
-        /// (<c>OnAdded</c>, <c>OnRemoved</c>, <c>OnFixedUpdateCompleted</c>, etc).
-        /// </summary>
-        public EntityEventsBuilder Events
-        {
-            get
-            {
-                AssertCanAccessEvents();
-                return _eventsManager.Events(_worldInfo, this, _systemRunner);
-            }
-        }
+        internal ref JobSchedulerData Data => ref *_data;
 
-        internal World World
-        {
-            get { return _world; }
-        }
+        public ConcurrentWorld ToConcurrent() => new(_state, isOnMainThread: true);
 
-        internal IReadOnlyList<int> SortedFixedSystems => _systemRunner.SortedFixedSystems;
-
-        internal IReadOnlyList<int> SortedInputSystems
-        {
-            get { return _systemRunner.SortedInputSystems; }
-        }
-
-        internal IReadOnlyList<int> SortedEarlyPresentationSystems
-        {
-            get { return _systemRunner.SortedEarlyPresentationSystems; }
-        }
-
-        internal IReadOnlyList<int> SortedPresentationSystems
-        {
-            get { return _systemRunner.SortedPresentationSystems; }
-        }
-
-        internal IReadOnlyList<int> SortedLatePresentationSystems
-        {
-            get { return _systemRunner.SortedLatePresentationSystems; }
-        }
-
-        internal RuntimeJobScheduler JobScheduler => _systemRunner.JobScheduler;
-        internal WorldSafetyManager SafetyManager => _systemRunner.SafetyManager;
-
-        // Fixed and Unrestricted roles share the gate for simulation-state mutation:
-        // entity structural changes (Add/Remove/Move, set ops, SetSystemPaused),
-        // heap mutation (Alloc/Write/Set/Clone/Dispose), and the FixedRng stream.
-        // Used by ToNative to seed the Burst-job-side AllowSimulationMutation flag,
-        // and by AssertCanMakeStructuralChanges for the main-thread structural gate.
-        bool CanMutateSimulation => IsUnrestricted || IsFixed;
-
-        /// <summary>
-        /// Track an externally-scheduled job (not scheduled through Trecs).
-        /// The job will be completed at the next phase boundary.
-        /// Optionally chain <c>.Writes</c> / <c>.WritesGlobal</c> to declare component
-        /// dependencies so other systems wait when accessing those components.
-        /// </summary>
-        /// <param name="handle">The externally-scheduled job to track.</param>
-        /// <param name="name">
-        /// Optional short identifier shown as the per-job <c>"Wait: {name}"</c>
-        /// profiling span label inside <c>CompleteAllOutstanding</c>. Defaults to
-        /// <c>"ExternalJob"</c>.
-        /// </param>
-        public ExternalJobTracker TrackExternalJob(JobHandle handle, string name = "ExternalJob")
-        {
-            JobScheduler.TrackJob(handle, name);
-            return new ExternalJobTracker(JobScheduler, _worldInfo, handle, name);
-        }
-
-        /// <summary>
-        /// Starts every job scheduled so far on the workers now, instead of at the next
-        /// interval kick (<see cref="World.SetJobKickInterval"/>). For the end of a system
-        /// that schedules heavy jobs, when the systems after it keep the main thread busy.
-        /// A kick costs main-thread time, so one after every system is slower than the interval.
-        /// Restarts the interval.
-        /// </summary>
-        public void KickJobs()
-        {
-            _systemRunner.KickJobs();
-        }
-
-        /// <summary>
-        /// Ensure it is safe to access a component on the main thread by completing outstanding
-        /// jobs that read or write the given component in the given group.
-        /// </summary>
-        public bool SyncMainThread<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            return JobScheduler.SyncMainThread(ResourceId.Component<T>(), group);
-        }
-
-        /// <summary>
-        /// Forces immediate processing of all deferred structural changes (adds, removes, moves).
-        /// Normally submission happens automatically between system phases; call this only when
-        /// you need entities to be visible before the next automatic submission point.
-        /// Cannot be called during system execution.
-        /// </summary>
-        public void Submit()
-        {
-            TrecsAssert.That(
-                !_systemRunner.IsExecutingSystems,
-                "WorldAccessor accessor {0} cannot submit entities during system execution",
-                DebugName
-            );
-            _world.Submit();
-        }
-
-        /// <summary>
-        /// Schedules moving the entity to the partition where the dimension containing
-        /// <typeparamref name="T"/> now has <typeparamref name="T"/> as its active
-        /// variant. All other dimensions and tags are preserved. For presence/absence
-        /// dimensions this sets the tag present; for multi-variant dimensions it
-        /// switches the active variant. Throws if <typeparamref name="T"/> is not
-        /// declared as a partition variant on the entity's template (via
-        /// <see cref="IPartitionedBy{T1}"/> / <see cref="IPartitionedBy{T1, T2}"/>),
-        /// or if another SetTag/UnsetTag has already touched the same dimension on
-        /// this entity in the current submission.
-        /// </summary>
-        internal void SetTag<T>(EntityIndex entityIndex)
-            where T : struct, ITag
-        {
-            AssertCanMakeStructuralChangesToGroup(entityIndex.GroupIndex);
-            _structuralOps.QueueSetTag(Id, entityIndex, Tag<T>.Value);
-        }
-
-        internal void SetTag<T>(EntityHandle entityHandle)
-            where T : struct, ITag => SetTag<T>(entityHandle.ToIndex(_world));
-
-        /// <summary>
-        /// Schedules clearing <typeparamref name="T"/> from the entity, moving it to
-        /// the absent partition of <typeparamref name="T"/>'s presence/absence
-        /// dimension. Only valid when <typeparamref name="T"/> is declared via
-        /// <see cref="IPartitionedBy{T1}"/> (arity-1 form). For multi-variant
-        /// dimensions there is no "absent" partition — use
-        /// <see cref="SetTag{T}(EntityIndex)"/> to switch variants instead.
-        /// </summary>
-        internal void UnsetTag<T>(EntityIndex entityIndex)
-            where T : struct, ITag
-        {
-            AssertCanMakeStructuralChangesToGroup(entityIndex.GroupIndex);
-            _structuralOps.QueueUnsetTag(Id, entityIndex, Tag<T>.Value);
-        }
-
-        internal void UnsetTag<T>(EntityHandle entityHandle)
-            where T : struct, ITag => UnsetTag<T>(entityHandle.ToIndex(_world));
-
-        /// <summary>
-        /// Schedules removal of an entity. The removal is deferred until the next entity submission.
-        /// </summary>
-        internal void RemoveEntity(EntityIndex entityIndex)
-        {
-            AssertCanMakeStructuralChangesToGroup(entityIndex.GroupIndex);
-
-            _structuralOps.RemoveEntity(entityIndex);
-
-            AccessRecorder?.OnEntityRemoved(_debugName, entityIndex.GroupIndex);
-        }
-
-        public void RemoveEntitiesWithTags(TagSet tags)
-        {
-            var groups = WorldInfo.GetGroupsWithTags(tags);
-            foreach (var group in groups)
-            {
-                AssertCanMakeStructuralChangesToGroup(group);
-                var count = CountEntitiesInGroup(group);
-                _structuralOps.RemoveAllEntitiesInGroup(group, count);
-                AccessRecorder?.OnEntityRemoved(_debugName, group);
-            }
-        }
-
-        public void RemoveEntitiesWithTags<T1>()
-            where T1 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2, T3>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2, T3>.Value);
-
-        public void RemoveEntitiesWithTags<T1, T2, T3, T4>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag => RemoveEntitiesWithTags(TagSet<T1, T2, T3, T4>.Value);
-
-        internal void RemoveEntity(EntityHandle entityHandle)
-        {
-            RemoveEntity(entityHandle.ToIndex(_world));
-        }
-
-        /// <summary>
-        /// NOTE: Get groups list from WorldInfo so that it is cached
-        /// </summary>
-        public int CountEntitiesInGroups(ReadOnlyList<GroupIndex> groups)
-        {
-            var totalCount = 0;
-
-            foreach (var group in groups)
-            {
-                totalCount += _entitiesDb.CountEntitiesInGroup(group);
-            }
-
-            return totalCount;
-        }
-
-        public int CountEntitiesWithTags(TagSet tags)
-        {
-            return CountEntitiesInGroups(_worldInfo.GetGroupsWithTags(tags));
-        }
-
-        public int CountEntitiesWithTags<T1>()
-            where T1 : struct, ITag => CountEntitiesWithTags(TagSet<T1>.Value);
-
-        public int CountEntitiesWithTags<T1, T2>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag => CountEntitiesWithTags(TagSet<T1, T2>.Value);
-
-        public int CountEntitiesWithTags<T1, T2, T3>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => CountEntitiesWithTags(TagSet<T1, T2, T3>.Value);
-
-        public int CountEntitiesWithTags<T1, T2, T3, T4>()
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag => CountEntitiesWithTags(TagSet<T1, T2, T3, T4>.Value);
-
-        /// <summary>
-        /// Creates a new entity in the group identified by the given tags and returns an
-        /// <see cref="EntityInitializer"/> for setting initial component values. The entity is
-        /// not visible to queries until the next entity submission
-        /// </summary>
-        public EntityInitializer AddEntity(
-            TagSet tags,
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-        {
-            var group = _worldInfo.GetSingleGroupWithTags(tags);
-
-            AssertCanMakeStructuralChangesToGroup(group);
-
-            var initializer = _structuralOps.AddEntity(group, callerFile, callerLine);
-
-            AccessRecorder?.OnEntityAdded(_debugName, group);
-
-            return initializer;
-        }
-
-        public EntityInitializer AddEntity<T1>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag => AddEntity(TagSet<T1>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag => AddEntity(TagSet<T1, T2>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2, T3>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => AddEntity(TagSet<T1, T2, T3>.Value, callerFile, callerLine);
-
-        public EntityInitializer AddEntity<T1, T2, T3, T4>(
-            [CallerFilePath] string callerFile = "",
-            [CallerLineNumber] int callerLine = 0
-        )
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag =>
-            AddEntity(TagSet<T1, T2, T3, T4>.Value, callerFile, callerLine);
-
-        public int CountEntitiesInGroup(GroupIndex group)
-        {
-            return _entitiesDb.CountEntitiesInGroup(group);
-        }
-
-        public int CountAllEntities()
-        {
-            int total = 0;
-            foreach (var group in _worldInfo.AllGroups)
-            {
-                total += _entitiesDb.CountEntitiesInGroup(group);
-            }
-            return total;
-        }
-
-        // ── Warmup ────────────────────────────────────────────────────
-        // Per-group component-array slots are normally lazy: the first
-        // AddEntity into a group triggers the IComponentArray allocations,
-        // which keeps world startup cheap even when templates declare many
-        // partitions. The Warmup* methods let callers opt back into the
-        // eager behavior — either world-wide or for specific hot groups —
-        // when they'd rather pay the allocation cost up front than at
-        // first-add time.
-
-        /// <summary>
-        /// Eagerly materializes the component-array slots for <paramref name="group"/>
-        /// and grows each to hold at least <paramref name="initialCapacity"/> entities.
-        /// Safe to call multiple times; capacities only grow.
-        /// </summary>
-        public void Warmup(GroupIndex group, int initialCapacity = 1)
-        {
-            TrecsAssert.That(!group.IsNull, "Cannot warm up null group");
-            TrecsAssert.That(initialCapacity >= 0, "initialCapacity must be non-negative");
-            var template = _worldInfo.GetResolvedTemplateForGroup(group);
-            _structuralOps.WarmupGroup(group, initialCapacity, template.ComponentBuilders);
-        }
-
-        /// <summary>
-        /// Warms up every group whose tag set contains <paramref name="tags"/>
-        /// — i.e. every group an entity added with these tags could land in
-        /// after the resolver picks a partition. <paramref name="initialCapacity"/>
-        /// is per-group. Throws if no groups match.
-        /// </summary>
-        public void Warmup(TagSet tags, int initialCapacity = 1)
-        {
-            var groups = _worldInfo.GetGroupsWithTags(tags);
-            TrecsAssert.That(groups.Count > 0, "No groups found for tags {0}", tags);
-            for (int i = 0; i < groups.Count; i++)
-            {
-                Warmup(groups[i], initialCapacity);
-            }
-        }
-
-        public void Warmup<T1>(int initialCapacity = 1)
-            where T1 : struct, ITag => Warmup(TagSet<T1>.Value, initialCapacity);
-
-        public void Warmup<T1, T2>(int initialCapacity = 1)
-            where T1 : struct, ITag
-            where T2 : struct, ITag => Warmup(TagSet<T1, T2>.Value, initialCapacity);
-
-        public void Warmup<T1, T2, T3>(int initialCapacity = 1)
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag => Warmup(TagSet<T1, T2, T3>.Value, initialCapacity);
-
-        public void Warmup<T1, T2, T3, T4>(int initialCapacity = 1)
-            where T1 : struct, ITag
-            where T2 : struct, ITag
-            where T3 : struct, ITag
-            where T4 : struct, ITag => Warmup(TagSet<T1, T2, T3, T4>.Value, initialCapacity);
-
-        /// <summary>
-        /// Warms up every group in the world — matches the pre-0.x eager-allocation
-        /// behavior. Call this from setup code if you'd rather pay the allocation
-        /// cost up front than at first-entity time.
-        /// </summary>
-        public void WarmupAllGroups(int initialCapacityPerGroup = 1)
-        {
-            foreach (var group in _worldInfo.AllGroups)
-            {
-                Warmup(group, initialCapacityPerGroup);
-            }
-        }
-
-        public ComponentBufferAccessor<T> ComponentBuffer<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            return new ComponentBufferAccessor<T>(this, group);
-        }
-
-        internal ComponentAccessor<T> Component<T>(EntityIndex entityIndex)
-            where T : unmanaged, IEntityComponent
-        {
-            return new ComponentAccessor<T>(this, entityIndex);
-        }
-
-        internal ComponentAccessor<T> Component<T>(EntityHandle entityHandle)
-            where T : unmanaged, IEntityComponent
-        {
-            return new ComponentAccessor<T>(this, entityHandle.ToIndex(_entitiesDb));
-        }
-
-        internal bool TryComponent<T>(
-            EntityIndex entityIndex,
-            out ComponentAccessor<T> componentRef
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            SyncAndRecordRead<T>(entityIndex.GroupIndex);
-            if (_entitiesDb.TryQueryEntitiesAndIndex<T>(entityIndex, out _, out _))
-            {
-                componentRef = new ComponentAccessor<T>(this, entityIndex);
-                return true;
-            }
-            componentRef = default;
-            return false;
-        }
-
-        internal bool TryComponent<T>(
-            EntityHandle entityHandle,
-            out ComponentAccessor<T> componentRef
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            return TryComponent<T>(entityHandle.ToIndex(_entitiesDb), out componentRef);
-        }
+        public QueryBuilder Query() => new(this, default);
 
         /// <summary>
         /// Returns a <see cref="ComponentAccessor{T}"/> for the global (singleton) entity.
         /// Use this for world-wide state that isn't tied to any specific entity.
         /// </summary>
         public ComponentAccessor<T> GlobalComponent<T>()
+            where T : unmanaged, IEntityComponent => new(this, GroupIndex.Null, 0);
+
+        /// <inheritdoc cref="EntityIndex.Component{T}(WorldAccessor)"/>
+        public ComponentAccessor<T> Component<T>(EntityIndex entity)
+            where T : unmanaged, IEntityComponent => new(this, entity.GroupIndex, entity.Index);
+
+        public ComponentBufferAccessor<T> ComponentBuffer<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => new(this, group);
+
+        /// <inheritdoc cref="EntityHandle.Component{T}(WorldAccessor)"/>
+        public ComponentAccessor<T> Component<T>(EntityHandle entity)
+            where T : unmanaged, IEntityComponent => Component<T>(entity.ToIndex(ToConcurrent()));
+
+        /// <inheritdoc cref="EntityIndex.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
+        public bool TryComponent<T>(EntityIndex entity, out ComponentAccessor<T> component)
             where T : unmanaged, IEntityComponent
         {
-            return Component<T>(_worldInfo.GlobalEntityIndex);
-        }
-
-        public QueryBuilder Query()
-        {
-            return new QueryBuilder(this);
-        }
-
-        /// <summary>
-        /// Pre-reserve a batch of EntityHandles on the main thread for use in parallel jobs.
-        /// Must be called before job scheduling, not from within a job.
-        /// Uses a two-phase algorithm: drains the recycled free list first, then bulk-allocates
-        /// fresh sequential IDs. Much faster than individual ClaimId calls.
-        /// </summary>
-        public NativeArray<EntityHandle> ReserveEntityHandles(int count, Allocator allocator)
-        {
-            return _structuralOps.BatchClaimIds(count, allocator);
-        }
-
-        /// <summary>
-        /// Returns a Burst-compatible <see cref="NativeWorldAccessor"/> for use in parallel jobs.
-        /// Bundles entity lifecycle operations (add/remove/move), set mutations, entity
-        /// reference resolution, and shared pointer resolution. The thread index is managed internally.
-        /// <para>
-        /// Structural operations (Add/Remove/SetTag/UnsetTag) and set mutations on the returned
-        /// accessor are only allowed from <see cref="AccessorRole.Fixed"/> /
-        /// <see cref="AccessorRole.Unrestricted"/> roles, including against
-        /// <see cref="VariableUpdateOnlyAttribute"/> templates — VUO templates can
-        /// only have entities added / removed via the main-thread path, not via jobs.
-        /// Read-only operations (entity reference resolution, shared pointer
-        /// resolution) are available from any context.
-        /// </para>
-        /// </summary>
-        public NativeWorldAccessor ToNative() =>
-            _structuralOps.GetNativeWorldAccessor(
-                Id,
-                (CanMutateSimulation ? NativeWorldAccessorFlags.AllowSimulationMutation : 0)
-                    | (IsUnrestricted || !IsFixed ? NativeWorldAccessorFlags.AllowVariableData : 0),
-                IsFixed
+            component = Component<T>(entity);
+            int column = _data->GetAccessColumn(
+                Index,
+                entity.GroupIndex,
+                TypeId<T>.Value,
+                isWrite: false
             );
+            return column != ComponentTable.NoColumn && entity.Index < _data->Table[column].Count;
+        }
+
+        /// <inheritdoc cref="EntityHandle.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
+        public bool TryComponent<T>(EntityHandle entity, out ComponentAccessor<T> component)
+            where T : unmanaged, IEntityComponent
+        {
+            if (!entity.TryToIndex(ToConcurrent(), out var index))
+            {
+                component = default;
+                return false;
+            }
+
+            return TryComponent(index, out component);
+        }
+
+        /// <summary>
+        /// The job completes at the next phase boundary, like one that Trecs scheduled. Declare
+        /// what it reads and writes on the result, so later access waits for it.
+        /// </summary>
+        public ExternalJobTracker TrackExternalJob(JobHandle handle)
+        {
+            var job = new PendingJob { Handle = handle };
+            _data->Tracker.Track(job);
+            return new ExternalJobTracker(this, job);
+        }
+
+        public bool GroupHasTag<T>(GroupIndex group)
+            where T : struct, ITag => _data->Facts.HasTag(group, TypeId<T>.Value.Value);
+
+        public bool GroupHasComponent<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent =>
+            _data->Table.Find(TypeId<T>.Value, group) != ComponentTable.NoColumn;
+
+        public int CountEntitiesInGroup(GroupIndex group)
+        {
+            int column = _data->Table.FindFirst(group);
+            return column == ComponentTable.NoColumn ? 0 : _data->Table[column].Count;
+        }
+
+        public int CountAllEntities()
+        {
+            int count = 0;
+            for (int g = 0; g < _data->Facts.Count; g++)
+            {
+                count += CountEntitiesInGroup(GroupIndex.FromIndex(g));
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// The entity gets its handle now. The adds of one accessor keep the order of the calls.
+        /// Submit checks that each component without a default got a value.
+        /// </summary>
+        public EntityInitializer AddEntity(TagSet tags) => ToConcurrent().AddEntity(tags);
+
+        public EntityInitializer AddEntity<T1>()
+            where T1 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1>());
+
+        public EntityInitializer AddEntity<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2>());
+
+        public EntityInitializer AddEntity<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3>());
+
+        public EntityInitializer AddEntity<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => AddEntity(TagSet.BurstableFromTags<T1, T2, T3, T4>());
+
+        public int CountEntitiesWithTags(TagSet tags) => Query().WithTags(tags).Count();
+
+        public int CountEntitiesWithTags<T1>()
+            where T1 : struct, ITag => Query().WithTags<T1>().Count();
+
+        public int CountEntitiesWithTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => Query().WithTags<T1, T2>().Count();
+
+        public int CountEntitiesWithTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => Query().WithTags<T1, T2, T3>().Count();
+
+        public int CountEntitiesWithTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => Query().WithTags<T1, T2, T3, T4>().Count();
+
+        /// <summary>
+        /// Phase-aware deterministic random number generator. Returns <see cref="FixedRng"/>
+        /// in fixed-update or <see cref="VariableRng"/> in variable-update systems. Each phase
+        /// has an independent stream to preserve determinism.
+        /// </summary>
+        public ref Rng Rng
+        {
+            get
+            {
+                var world = ToConcurrent();
+                CheckHasPhase(world);
+                if (world.CanMutateSimulation)
+                {
+                    return ref _data->FixedRng;
+                }
+
+                return ref _data->VariableRng;
+            }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckHasPhase(in ConcurrentWorld world)
+        {
+            if (world.CanMutateSimulation == world.CanUseVariableData)
+                throw new InvalidOperationException(
+                    "An Unrestricted-role accessor has no phase: use FixedRng or VariableRng"
+                );
+        }
+
+        /// <summary>
+        /// Deterministic RNG seeded for the fixed-update phase. Identical across
+        /// record/replay — safe for use in gameplay logic that must reproduce on
+        /// replay. Only callable from Fixed or Unrestricted accessors.
+        /// </summary>
+        public ref Rng FixedRng
+        {
+            get
+            {
+                ToConcurrent().AssertStructuralChangesAllowed();
+                return ref _data->FixedRng;
+            }
+        }
+
+        /// <summary>
+        /// Deterministic RNG seeded for the variable-update phase. Only callable from
+        /// Variable or Unrestricted accessors. Not deterministic across record/replay
+        /// — use <see cref="FixedRng"/> for replayable randomness.
+        /// </summary>
+        public ref Rng VariableRng
+        {
+            get
+            {
+                ToConcurrent().AssertCanUseVariableData();
+                return ref _data->VariableRng;
+            }
+        }
+
+        /// <summary>Removes, at the next submission, every entity that has the tags.</summary>
+        public void RemoveEntitiesWithTags(TagSet tags) => RemoveEntities(Query().WithTags(tags));
+
+        public void RemoveEntitiesWithTags<T1>()
+            where T1 : struct, ITag => RemoveEntities(Query().WithTags<T1>());
+
+        public void RemoveEntitiesWithTags<T1, T2>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2>());
+
+        public void RemoveEntitiesWithTags<T1, T2, T3>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2, T3>());
+
+        public void RemoveEntitiesWithTags<T1, T2, T3, T4>()
+            where T1 : struct, ITag
+            where T2 : struct, ITag
+            where T3 : struct, ITag
+            where T4 : struct, ITag => RemoveEntities(Query().WithTags<T1, T2, T3, T4>());
+
+        void RemoveEntities(in QueryBuilder query)
+        {
+            var world = ToConcurrent();
+            foreach (var entity in query.Indices())
+            {
+                world.RemoveEntity(entity);
+            }
+        }
 
         /// <summary>
         /// Returns a lazy-sync gateway for an entity set registered on the
@@ -925,500 +421,14 @@ namespace Trecs
         /// Cache the inner view (<c>.Read</c> / <c>.Write</c>) for repeated access in tight loops.
         /// </summary>
         public SetAccessor<T> Set<T>()
-            where T : struct, IEntitySet
-        {
-            return new SetAccessor<T>(ToSystemWorld());
-        }
+            where T : struct, IEntitySet => new(this);
 
         /// <summary>
         /// Returns an untyped gateway for a set referenced by runtime <see cref="SetId"/>.
         /// Use the typed <see cref="Set{T}"/> overload when the set type is known at compile time —
         /// this overload is intended for tooling and editor code that handles sets generically.
         /// </summary>
-        public SetByIdAccessor Set(SetId setId)
-        {
-            return new SetByIdAccessor(ToSystemWorld(), setId);
-        }
-
-        /// <summary>
-        /// Returns a read-only lookup view for any set.
-        /// Outstanding job writes are synced and flushed first.
-        /// Used internally by query iterators for unified set iteration.
-        /// </summary>
-        internal SetGroupLookup GetSetGroupLookup(SetId id)
-        {
-            SyncSetForRead(id);
-            return new SetGroupLookup(_structuralOps.GetSet(id));
-        }
-
-        /// <summary>
-        /// Enqueues an input component value for the next fixed-update frame. Only callable from
-        /// <see cref="SystemPhase.Input"/> systems. The value is applied to the entity's
-        /// <see cref="InputAttribute"/> component at the start of the next fixed-update tick.
-        /// </summary>
-        internal void AddInput<T>(EntityHandle entityHandle, in T value)
-            where T : unmanaged, IEntityComponent
-        {
-            AssertCanAddInputsSystem();
-
-            _entityInputQueue.AddInput(_systemRunner.FixedFrame, entityHandle, value);
-        }
-
-        internal void AddInput<T>(EntityIndex entityIndex, in T value)
-            where T : unmanaged, IEntityComponent
-        {
-            AssertCanAddInputsSystem();
-
-            _entityInputQueue.AddInput(
-                _systemRunner.FixedFrame,
-                entityIndex.ToHandle(_entitiesDb),
-                value
-            );
-        }
-
-        internal NativeComponentBufferRead<T> GetBufferRead<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(slot);
-            SyncAndRecordRead<T>(group);
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, _) = GetValues<T>(slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeComponentBufferRead<T>(nb, slot.Safety);
-#else
-            return new NativeComponentBufferRead<T>(nb);
-#endif
-        }
-
-        internal NativeComponentBufferWrite<T> GetBufferWrite<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(slot);
-            SyncAndRecord<T>(group);
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, _) = GetValues<T>(slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new NativeComponentBufferWrite<T>(nb, slot.Safety);
-#else
-            return new NativeComponentBufferWrite<T>(nb);
-#endif
-        }
-
-        // The group's array of T, or nothing while the group has not materialized its arrays.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static (NativeBuffer<T> buffer, int count) GetValues<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent
-        {
-            var array = slot.Array;
-            if (array == null)
-            {
-                return (default, 0);
-            }
-
-            var buffer = ((IComponentArray<T>)array).GetValues(out var count);
-            return (buffer, count);
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertGroupHasComponent<T1>(GroupIndex group)
-            where T1 : unmanaged, IEntityComponent
-        {
-            AssertGroupHasComponent<T1>(_world.ComponentSlots.Get<T1>(group), group);
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertGroupHasComponent<T1>(ComponentSlot slot, GroupIndex group)
-            where T1 : unmanaged, IEntityComponent
-        {
-            TrecsAssert.That(
-                slot.Declaration != null,
-                "GroupIndex {0} does not contain component {1} (system {2}). The query that resolved this group is missing a constraint that ensures every matched group contains {3}. Add .WithComponents<{4}>() to the query, narrow it via tags/sets, or set MatchByComponents = true on the iteration attribute.",
-                group,
-                typeof(T1),
-                DebugName,
-                typeof(T1),
-                typeof(T1)
-            );
-        }
-
-        // Component access rules — see docs/advanced/heap-allocation-rules.md
-        // for the full matrix. In short:
-        //   - [VariableUpdateOnly] components are render-only territory: only
-        //     Variable-role / input-system / Unrestricted-role accessors may
-        //     read or write them.
-        //   - A template declared [VariableUpdateOnly] propagates VUO to every
-        //     component on it: same rules apply.
-        //   - Non-[VariableUpdateOnly] components are simulation state: any
-        //     accessor may read, only Fixed-role (or Unrestricted-role) may write.
-        //   - [Constant] components are immutable after entity creation.
-        //     Init-time writes go through EntityInitializer.SetRawImpl, which
-        //     bypasses this path; any write that reaches GetBufferWrite /
-        //     GetComponentWrite is therefore post-creation and illegal.
-        [
-            Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"),
-            Conditional("UNITY_DOTS_DEBUG")
-        ]
-        void AssertCanWriteComponent<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            AssertCanWriteComponent<T>(_world.ComponentSlots.Get<T>(group));
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanWriteComponent<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent => AssertCanWriteComponent(slot, typeof(T));
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanWriteComponent(ComponentSlot slot, System.Type component)
-        {
-            var template = slot.Template;
-            var dec = slot.Declaration;
-
-            // AssertGroupHasComponent reports the missing-component case with a
-            // better message; skip rather than asserting twice.
-            if (dec == null)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                !dec.IsConstant,
-                "Cannot write [Constant] component {0} (context {1}). Constant components are immutable after entity creation — set them via the EntityInitializer at AddEntity time instead.",
-                component,
-                DebugName
-            );
-
-            if (IsUnrestricted)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                !dec.IsInput,
-                "Cannot write [Input] component {0} from {1}-role accessor {2}. Input components are externally driven — values must be supplied via World.AddInput<T>(...) inside an [ExecuteIn(SystemPhase.Input)] system so that recording / playback can replay them deterministically.",
-                component,
-                _role,
-                DebugName
-            );
-
-            if (IsFixed)
-            {
-                TrecsAssert.That(
-                    !slot.IsVariableUpdateOnly,
-                    "Cannot write [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components are render-rate state and can only be touched by Variable-role / Input-system / Unrestricted-role accessors.",
-                    component,
-                    DebugName,
-                    template.DebugName,
-                    template.VariableUpdateOnly ? " — template-level VUO" : ""
-                );
-            }
-            else
-            {
-                TrecsAssert.That(
-                    slot.IsVariableUpdateOnly,
-                    "Cannot write component {0} from {1}-role accessor {2}. Components written outside the Fixed role must be declared [VariableUpdateOnly] on the field or template — they are otherwise treated as simulation state and writing them at render cadence breaks determinism for snapshots and replay.",
-                    component,
-                    _role,
-                    DebugName
-                );
-            }
-        }
-
-        // While a Fixed-role system is executing, only its own accessor may
-        // touch ECS state. Unrestricted-role accessors and other-system
-        // accessors are both rejected — they scramble debug attribution by
-        // recording access under the wrong DebugName, and Unrestricted-role
-        // accessors smuggle in non-deterministic state. The SystemRunner tracks the
-        // currently-executing Fixed accessor's id; it leaves the tracker
-        // at 0 outside Fixed execute, in which case this assertion is a
-        // no-op.
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertIsCurrentlyExecutingAccessor()
-        {
-            var currentId = _systemRunner.CurrentlyExecutingAccessorId;
-            if (currentId == 0)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                Id == currentId,
-                "Accessor {0} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state — pass the system's WorldAccessor down rather than holding a separate accessor on a service or capturing one from another system.",
-                DebugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanReadComponent<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            // Only Fixed-role gets gated on reads — all other roles
-            // (Variable / None) and input-system accessors read everything.
-            // None implies !IsFixed, so the one check covers both.
-            if (!IsFixed)
-            {
-                return;
-            }
-
-            AssertCanReadComponent<T>(_world.ComponentSlots.Get<T>(group));
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanReadComponent<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent => AssertCanReadComponent(slot, typeof(T));
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanReadComponent(ComponentSlot slot, System.Type component)
-        {
-            if (!IsFixed || slot.Declaration == null)
-            {
-                return;
-            }
-
-            var template = slot.Template;
-            TrecsAssert.That(
-                !slot.IsVariableUpdateOnly,
-                "Cannot read [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components carry non-deterministic render-rate state, so reading them from Fixed would let that non-determinism leak into the simulation.",
-                component,
-                DebugName,
-                template.DebugName,
-                template.VariableUpdateOnly ? " — template-level VUO" : ""
-            );
-        }
-
-        // ForJobScheduling variants — exposed to source-generated code via the
-        // public extension methods in Trecs.Internal.JobGenSchedulingExtensions.
-        // Skip SyncMainThread because the caller uses RuntimeJobScheduler
-        // to compute dependencies and track the job handle instead.
-
-        internal (NativeComponentBufferRead<T> buffer, int count) GetBufferReadForJobScheduling<T>(
-            GroupIndex group
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(slot);
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, count) = GetValues<T>(slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return (new NativeComponentBufferRead<T>(nb, slot.Safety), count);
-#else
-            return (new NativeComponentBufferRead<T>(nb), count);
-#endif
-        }
-
-        internal (
-            NativeComponentBufferWrite<T> buffer,
-            int count
-        ) GetBufferWriteForJobScheduling<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(slot);
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, count) = GetValues<T>(slot);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return (new NativeComponentBufferWrite<T>(nb, slot.Safety), count);
-#else
-            return (new NativeComponentBufferWrite<T>(nb), count);
-#endif
-        }
-
-        internal NativeComponentRead<T> GetComponentReadForJobScheduling<T>(EntityIndex entityIndex)
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(entityIndex.GroupIndex);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(slot);
-            var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new(new NativeComponentBufferRead<T>(buf, slot.Safety), (int)index);
-#else
-            return new(new NativeComponentBufferRead<T>(buf), (int)index);
-#endif
-        }
-
-        internal NativeComponentWrite<T> GetComponentWriteForJobScheduling<T>(
-            EntityIndex entityIndex
-        )
-            where T : unmanaged, IEntityComponent
-        {
-            var slot = _world.ComponentSlots.Get<T>(entityIndex.GroupIndex);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(slot);
-            var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new(new NativeComponentBufferWrite<T>(buf, slot.Safety), (int)index);
-#else
-            return new(new NativeComponentBufferWrite<T>(buf), (int)index);
-#endif
-        }
-
-        internal SystemWorld ToSystemWorld()
-        {
-            AssertIsCurrentlyExecutingAccessor();
-            return AsSystemWorld();
-        }
-
-        internal SystemWorld AsSystemWorld()
-        {
-            if (_systemWorld < 0)
-            {
-                _systemWorld = JobScheduler.AddWorld(this);
-            }
-
-            return new SystemWorld(JobScheduler, _systemWorld);
-        }
-
-        internal EventsManager EventsManager => _eventsManager;
-
-        void SyncAndRecord<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent =>
-            SyncForAccess(group, TypeId<T>.Value, isWrite: true);
-
-        void SyncAndRecordRead<T>(GroupIndex group)
-            where T : unmanaged, IEntityComponent =>
-            SyncForAccess(group, TypeId<T>.Value, isWrite: false);
-
-        // As SystemWorld does: its checks, the sync-point warning and the access log.
-        void SyncForAccess(GroupIndex group, TypeId component, bool isWrite)
-        {
-            var world = AsSystemWorld();
-            ref var data = ref world.Data;
-            int column = data.GetAccessColumn(world.Index, group, component, isWrite);
-            if (column != ComponentTable.NoColumn)
-            {
-                data.CompleteForAccess(world.Index, column, isWrite);
-            }
-        }
-
-        internal NativeComponentRead<T> GetComponentRead<T>(EntityIndex entityIndex)
-            where T : unmanaged, IEntityComponent
-        {
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent<T>(entityIndex.GroupIndex);
-            SyncAndRecordRead<T>(entityIndex.GroupIndex);
-            var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetReadHandle(
-                ResourceId.Component<T>(),
-                entityIndex.GroupIndex
-            );
-            return new(new NativeComponentBufferRead<T>(buf, safety), (int)index);
-#else
-            return new(new NativeComponentBufferRead<T>(buf), (int)index);
-#endif
-        }
-
-        internal NativeComponentWrite<T> GetComponentWrite<T>(EntityIndex entityIndex)
-            where T : unmanaged, IEntityComponent
-        {
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent<T>(entityIndex.GroupIndex);
-            SyncAndRecord<T>(entityIndex.GroupIndex);
-            var buf = _entitiesDb.QueryEntitiesAndIndex<T>(entityIndex, out var index);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS
-            var safety = SafetyManager.GetWriteHandle(
-                ResourceId.Component<T>(),
-                entityIndex.GroupIndex
-            );
-            return new(new NativeComponentBufferWrite<T>(buf, safety), (int)index);
-#else
-            return new(new NativeComponentBufferWrite<T>(buf), (int)index);
-#endif
-        }
-
-        internal EntitySetStorage GetSetDirect(EntitySet entitySet)
-        {
-            return _structuralOps.GetSet(entitySet);
-        }
-
-        /// <summary>
-        /// Returns a set reference for job scheduling (no sync).
-        /// Used by generated scheduling code to avoid unnecessary sync points.
-        /// </summary>
-        internal EntitySetStorage GetSetForJobScheduling<T>()
-            where T : struct, IEntitySet
-        {
-            return _structuralOps.GetSet(EntitySet<T>.Value);
-        }
-
-        internal EntitySetStorage GetSetForJobScheduling(SetId setId)
-        {
-            return _structuralOps.GetSet(setId);
-        }
-
-        /// <summary>
-        /// Sync outstanding writer jobs for this set, then flush their buffered writes.
-        /// Use this before reading set data on the main thread.
-        /// </summary>
-        internal void SyncSetForRead(SetId setId)
-        {
-            var setCollection = _structuralOps.GetSet(setId);
-
-            if (_systemRunner.JobScheduler.HasOutstandingJobs)
-            {
-                var resourceId = ResourceId.Set(setId);
-                var registered = setCollection._registeredGroups;
-                for (int i = 0; i < registered.Length; i++)
-                {
-                    _systemRunner.JobScheduler.SyncMainThreadForRead(resourceId, registered[i]);
-                }
-            }
-
-            setCollection.FlushJobWrites();
-        }
-
-        /// <summary>
-        /// Sync ALL outstanding jobs (readers and writers) for this set, then flush
-        /// buffered writes. Use this before mutating set data on the main thread.
-        /// </summary>
-        internal void SyncSetForWrite(SetId setId)
-        {
-            AssertCanMakeStructuralChanges();
-            var setCollection = _structuralOps.GetSet(setId);
-
-            if (_systemRunner.JobScheduler.HasOutstandingJobs)
-            {
-                var resourceId = ResourceId.Set(setId);
-                var registered = setCollection._registeredGroups;
-                for (int i = 0; i < registered.Length; i++)
-                {
-                    _systemRunner.JobScheduler.SyncMainThread(resourceId, registered[i]);
-                }
-            }
-
-            setCollection.FlushJobWrites();
-        }
-
-        internal EntityHandleMap GetEntityHandleMap()
-        {
-            return _entitiesDb.GetEntityHandleMap();
-        }
-
-        internal NativeEntityHandleBuffer GetEntityHandleBufferForJobScheduling(GroupIndex group)
-        {
-            return JobScheduler.Data.GetHandleBuffer(group);
-        }
-
-        /// <summary>
-        /// Returns the registry entry for every system in this world, in registration
-        /// order. The returned list is stable for the lifetime of the world; indices
-        /// match <see cref="SystemEntry.DeclarationIndex"/> and can be used with
-        /// <see cref="SetSystemEnabled"/> / <see cref="SetSystemPaused"/>. Use this to
-        /// build custom groupings (e.g. "all systems matching some game tag") that
-        /// drive enable / pause calls.
-        /// </summary>
-        public IReadOnlyList<SystemEntry> GetSystems()
-        {
-            return _systemRunner.Systems;
-        }
+        public SetByIdAccessor Set(SetId setId) => new(this, setId);
 
         /// <summary>
         /// <b>Deterministic</b> pause / resume. Paused state IS in snapshots and recordings —
@@ -1438,18 +448,15 @@ namespace Trecs
         /// </summary>
         public void SetSystemPaused(int systemIndex, bool paused)
         {
-            AssertCanMakeStructuralChanges();
-            _systemEnableState.SetSystemPaused(systemIndex, paused);
+            ToConcurrent().AssertStructuralChangesAllowed();
+            _data->EnableBits.SetPaused(systemIndex, paused);
         }
 
         /// <summary>
         /// Returns whether the system at <paramref name="systemIndex"/> is currently paused
         /// (deterministic, see <see cref="SetSystemPaused"/>).
         /// </summary>
-        public bool IsSystemPaused(int systemIndex)
-        {
-            return _systemEnableState.IsSystemPaused(systemIndex);
-        }
+        public bool IsSystemPaused(int systemIndex) => _data->EnableBits.IsPaused(systemIndex);
 
         /// <summary>
         /// <b>Non-deterministic</b> on / off toggle for a system, scoped to a
@@ -1466,18 +473,16 @@ namespace Trecs
         /// </summary>
         public void SetSystemEnabled(int systemIndex, EnableChannel channel, bool enabled)
         {
-            AssertCanAccessVariableData();
-            _systemEnableState.SetSystemEnabled(systemIndex, channel, enabled);
+            ToConcurrent().AssertCanUseVariableData();
+            _data->EnableBits.SetEnabled(systemIndex, channel, enabled);
         }
 
         /// <summary>
         /// Returns whether the given <paramref name="channel"/> currently has the system
         /// enabled (non-deterministic, see <see cref="SetSystemEnabled"/>).
         /// </summary>
-        public bool IsSystemEnabled(int systemIndex, EnableChannel channel)
-        {
-            return _systemEnableState.IsSystemEnabled(systemIndex, channel);
-        }
+        public bool IsSystemEnabled(int systemIndex, EnableChannel channel) =>
+            _data->EnableBits.IsEnabled(systemIndex, channel);
 
         /// <summary>
         /// Returns true iff the system would run on the next tick — i.e. no
@@ -1485,420 +490,396 @@ namespace Trecs
         /// Convenience for debug UIs and tests that want a single "is this system
         /// actually live" query.
         /// </summary>
-        public bool IsSystemEffectivelyEnabled(int systemIndex)
+        public bool IsSystemEffectivelyEnabled(int systemIndex) =>
+            _data->EnableBits.IsEffectivelyEnabled(systemIndex);
+
+        // Waits for the jobs that write the set, then takes in what they added and removed.
+        internal EntitySetStorage SyncSetForRead(SetId id) => SyncSet(id, isWrite: false);
+
+        // Also waits for the jobs that read the set.
+        internal EntitySetStorage SyncSetForWrite(SetId id)
         {
-            return _systemEnableState.IsSystemEffectivelyEnabled(systemIndex);
+            ToConcurrent().AssertStructuralChangesAllowed();
+            return SyncSet(id, isWrite: true);
         }
 
-        // ── Heap properties ─────────────────────────────────────────
-        // Formerly on HeapAccessor; folded in so pointer types can take
-        // WorldAccessor directly without an intermediate accessor class.
-
-        internal bool CanMutateHeap => IsUnrestricted || IsFixed;
-
-        internal UniqueHeap UniqueHeap => _heapAllocator.UniqueHeap;
-
-        internal SharedHeap SharedHeap => _heapAllocator.SharedHeap;
-
-        /// <summary>
-        /// The world's shared <see cref="Trecs.BlobCache"/>. Most game code reaches the
-        /// cache through <see cref="SharedPtr{T}"/> / <see cref="NativeSharedPtr{T}"/>;
-        /// this accessor is for code that needs to talk to the cache directly — async
-        /// preload, non-ECS anchoring.
-        /// </summary>
-        public BlobCache BlobCache => _heapAllocator.SharedHeap.BlobCache;
-
-        internal NativeSharedHeap NativeSharedHeap => _heapAllocator.NativeSharedHeap;
-
-        internal InputNativeUniqueHeap InputNativeUniqueHeap =>
-            _heapAllocator.InputNativeUniqueHeap;
-
-        internal InputNativeSharedHeap InputNativeSharedHeap =>
-            _heapAllocator.InputNativeSharedHeap;
-
-        internal InputSharedHeap InputSharedHeap => _heapAllocator.InputSharedHeap;
-
-        internal InputUniqueHeap InputUniqueHeap => _heapAllocator.InputUniqueHeap;
-
-        internal NativeHeap NativeUniqueChunkStore => _heapAllocator.NativeUniqueChunkStore;
-
-        /// <summary>
-        /// Job-safe resolver for <see cref="NativeSharedPtr{T}"/> dereferences inside
-        /// Burst-compiled job structs. Copy by-value into the job's fields; the resolver
-        /// stays valid for the duration of the job.
-        /// </summary>
-        internal ref NativeSharedPtrResolver NativeSharedPtrResolver
+        EntitySetStorage SyncSet(SetId id, bool isWrite)
         {
-            get { return ref _heapAllocator.NativeSharedHeap.Resolver; }
-        }
-
-        /// <summary>
-        /// Job-safe resolver for <see cref="NativeUniquePtr{T}"/> and
-        /// <see cref="TrecsList{T}"/> dereferences inside Burst-compiled job structs.
-        /// Backed by the shared <see cref="NativeHeap"/>; the per-allocation
-        /// TypeId tag carries which heap owns the slot, so a single resolver covers
-        /// every native-heap pointer type.
-        ///
-        /// <para>Carries this accessor's role: a Variable-role resolver fails fast
-        /// at Write-open time inside Burst jobs (Read access is unaffected).</para>
-        /// </summary>
-        internal ref NativeHeapResolver NativeHeapResolver
-        {
-            get { return ref _chunkStoreResolver; }
-        }
-
-        // ── Heap assertions ────────────────────────────────────────
-        // Centralized main-thread gate for managed heap operations. Every
-        // Alloc / Write-open path on a pointer type routes through
-        // AssertCanAddInputsHeap or AssertCanMutateHeap below, both of which
-        // call into this.
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertHeapMainThread()
-        {
-            TrecsAssert.That(
-                UnityThreadHelper.IsMainThread,
-                "Heap entry points must be called from the main thread; " + "Accessor {0}",
-                _debugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertCanMutateHeap()
-        {
-            AssertHeapMainThread();
-            TrecsAssert.That(
-                !JobScheduler.HasGlobalReader,
-                "Cannot mutate the heap from accessor {0} while a snapshot copy reads its pages: from Presentation, or from a FixedUpdateCompleted handler after the capture.",
-                _debugName
-            );
-
-            if (IsUnrestricted || IsFixed)
+            bool found = _data->Sets.TryGetValue(id, out var set);
+            if (!found)
+                ThrowSetMissing(id.Value);
+            ref var tracker = ref _data->Tracker;
+            if (tracker.OutstandingCount > 0)
             {
-                return;
+                int resource = ResourceId.Set(id).Value;
+                var groups = set._registeredGroups;
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    int slot = tracker.GetSlot(resource, groups[i]);
+                    if (isWrite)
+                    {
+                        tracker.CompleteForWrite(slot);
+                    }
+                    else
+                    {
+                        tracker.CompleteForRead(slot);
+                    }
+                }
             }
 
-            if (IsInput)
+            set.FlushJobWrites();
+            return set;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowSetMissing(int set) =>
+            throw new InvalidOperationException(
+                $"The world has no set {set}: add it with WorldBuilder.AddSet"
+            );
+
+        // Group null: the globals. False: the group lacks the component.
+        internal bool TrackComponent<T>(in PendingJob job, GroupIndex group, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            int column = _data->GetAccessColumn(Index, group, TypeId<T>.Value, isWrite);
+            if (column == ComponentTable.NoColumn)
             {
-                TrecsAssert.That(
-                    false,
-                    "Cannot mutate the persistent heap from input-system accessor {0}. Use an Input pointer type (InputSharedPtr.Alloc, InputNativeSharedPtr.Alloc, InputUniquePtr.Alloc, InputNativeUniquePtr.Alloc) for input-side allocations; mutating persistent heap entries from an input system would land in the deterministic snapshot but not in the input replay log, producing desyncs.",
-                    _debugName
-                );
+                return false;
+            }
+
+            if (isWrite)
+            {
+                _data->Tracker.TrackWrite(job, column);
             }
             else
             {
-                TrecsAssert.That(
-                    false,
-                    "Cannot mutate the heap from Variable-role accessor {0}. The Trecs heap is simulation state — Alloc, Write, Set, Clone, Acquire, Dispose, and EnsureCapacity are only allowed from Fixed-role or Unrestricted-role accessors. Read access is always allowed. See Accessor Roles in the docs.",
-                    _debugName
+                _data->Tracker.TrackRead(job, column);
+            }
+
+            return true;
+        }
+
+        internal void TrackComponent<T>(in PendingJob job, TagSet tags, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            var query = Query().WithTags(tags);
+            var groups = _data->Queries[_data->GetQuery(Index, query.Terms)];
+            for (int i = groups.start; i < groups.end; i++)
+            {
+                TrackComponent<T>(job, _data->Groups[i].Group, isWrite);
+            }
+        }
+
+        /// <summary>
+        /// For source-generated code: registers an entity callback that runs in Burst, for the groups
+        /// of <paramref name="query"/>.
+        /// </summary>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public EntityCallbackSubscription RegisterCallback<T>(
+            in QueryBuilder query,
+            int priority,
+            EntityCallbackEvents events,
+            in T callback
+        )
+            where T : unmanaged, IEntityCallback
+        {
+            int type = JobType<T>.Index;
+            CheckCallbackTypeRegistered(type);
+            int found = _data->GetQuery(Index, query.Terms);
+            int plan = _data->GetPlan(
+                new JobPlanKey
+                {
+                    World = Index,
+                    JobType = type,
+                    Query = found,
+                }
+            );
+
+            int size = UnsafeUtility.SizeOf<T>();
+            var copy = UnsafeUtility.Malloc(size, 16, Allocator.Persistent);
+            *(T*)copy = callback;
+            ref var registry = ref _data->Callbacks;
+            var subscription = registry.AddRecord(
+                new EntityCallbackRecord
+                {
+                    World = Index,
+                    JobType = type,
+                    Plan = plan,
+                    Data = copy,
+                    Size = size,
+                }
+            );
+            var groups = _data->Queries[found];
+            for (int i = groups.start; i < groups.end; i++)
+            {
+                registry.AddEntry(
+                    events,
+                    _data->Groups[i].Group,
+                    i - groups.start,
+                    priority,
+                    subscription.Record
                 );
             }
+
+            return subscription;
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertCanAddInputsHeap()
+        static void CheckCallbackTypeRegistered(int type)
         {
-            AssertHeapMainThread();
-            TrecsAssert.That(
-                IsUnrestricted || IsInput,
-                "Attempted to use input-only functionality from a non-Input accessor {0}",
-                _debugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanAddInputsSystem()
-        {
-            TrecsAssert.That(
-                IsUnrestricted || IsInput,
-                "Attempted to use input-only functionality from a non-Input accessor {0}",
-                DebugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertCanMakeStructuralChanges()
-        {
-            AssertIsCurrentlyExecutingAccessor();
-
-            // Unrestricted-role accessors bypass; otherwise structural changes
-            // require a Fixed-role accessor regardless of whether systems
-            // are currently executing. Fixed services that init/teardown
-            // world state run their structural ops at construction or in
-            // Initialize and stay deterministic; reactive observers fire
-            // during submission with the registering system's accessor;
-            // both are Fixed-role so this rule lets them through. Variable
-            // and input-system service accessors don't get a "we're
-            // between frames" loophole — that's a footgun. Init-time
-            // setup that touches mixed state should use AccessorRole.Unrestricted.
-            TrecsAssert.That(
-                CanMutateSimulation,
-                "Attempted to modify fixed state from {0} (role {1}). Structural changes require a Fixed-role or Unrestricted-role accessor.",
-                DebugName,
-                _role
-            );
-        }
-
-        // A Fixed-role accessor that resolves a query to one or more
-        // VUO-template groups is leaking render-cadence state into the
-        // simulation. Reject at query construction time rather than
-        // silently filtering — silent filters hide the underlying bug
-        // (the predicate was wrong, not the iteration count). Shared
-        // between QueryBuilder and SparseQueryBuilder.
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertNoVariableUpdateOnlyGroupsForFixedRole(ReadOnlyList<GroupIndex> groups)
-        {
-            if (!IsFixed)
-            {
-                return;
-            }
-
-            for (int i = 0; i < groups.Count; i++)
-            {
-                var group = groups[i];
-                var template = _worldInfo.GetResolvedTemplateForGroup(group);
-                TrecsAssert.That(
-                    !template.VariableUpdateOnly,
-                    "Query from Fixed-role accessor {0} resolved to [VariableUpdateOnly] template {1} (group {2}). VUO templates are render-cadence state and must not be queried from Fixed — narrow the predicate (e.g. add a WithoutTags constraint) or move the query to a Variable / Input system.",
-                    DebugName,
-                    template.DebugName,
-                    group
+            if (type <= 0)
+                throw new InvalidOperationException(
+                    "Unity registers entity callback types at load, but not a generic one that no code names"
                 );
-            }
         }
 
-        // Per-group structural-change rule. The "default" group is sim
-        // state and Fixed/Unrestricted-only (per AssertCanMakeStructuralChanges
-        // above). A [VariableUpdateOnly] template flips that: its groups
-        // are render-cadence so Variable-role, input-system, and
-        // Unrestricted-role accessors may add / remove / move entities there,
-        // while Fixed
-        // is rejected outright (Fixed must not touch VUO state at all).
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal void AssertCanMakeStructuralChangesToGroup(GroupIndex group)
-        {
-            AssertIsCurrentlyExecutingAccessor();
+        internal void RemoveCallback(in EntityCallbackSubscription subscription) =>
+            _data->Callbacks.Remove(subscription);
 
-            if (IsUnrestricted)
-            {
-                return;
-            }
-
-            var template = _worldInfo.GetResolvedTemplateForGroup(group);
-
-            if (template.VariableUpdateOnly)
-            {
-                TrecsAssert.That(
-                    !IsFixed,
-                    "Cannot modify VUO template {0} from Fixed-role accessor {1}. The template is declared [VariableUpdateOnly], so structural changes (add/remove/move) must come from Variable-role / input-system / Unrestricted-role accessors.",
-                    template.DebugName,
-                    DebugName
-                );
-                return;
-            }
-
-            TrecsAssert.That(
-                IsFixed,
-                "Attempted to modify fixed-template state from {0} (role {1}, template {2}). Structural changes on non-VUO templates require a Fixed-role or Unrestricted-role accessor.",
-                DebugName,
-                _role,
-                template.DebugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanAccessEvents()
-        {
-            // Subscriptions must happen during initialize, not execute
-            // (execute-time subscriptions create unserializable state)
-            TrecsAssert.That(
-                !_systemRunner.IsExecutingSystems,
-                "Attempted to use event functionality from system execute method {0}",
-                DebugName
-            );
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanAccessVariableData()
-        {
-            TrecsAssert.That(
-                IsUnrestricted || !IsFixed,
-                "Attempted to use variable-update functionality from Fixed-role accessor {0}",
-                DebugName
-            );
-        }
-
-        void AssertTimeAccessAllowedInFixedPhase(string memberName)
-        {
-            TrecsAssert.That(
-                !_systemRunner.AssertNoTimeInFixedPhase,
-                "Cannot access {0} in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. "
-                    + "Wall-time values are not part of the deterministic simulation contract - use FixedFrame as a tick counter instead. (Context: {1})",
-                memberName,
-                DebugName
-            );
-        }
-
-        void AssertTimeAccessAllowedInFixedPhaseIfInFixedPhase(string memberName)
-        {
-            if (GetPhaseDefault() == PhaseDefault.Fixed)
-            {
-                AssertTimeAccessAllowedInFixedPhase(memberName);
-            }
-        }
-
-        PhaseDefault GetPhaseDefault()
-        {
-            if (!_systemRunner.IsExecutingSystems)
-            {
-                return PhaseDefault.None;
-            }
-
-            if (IsFixed)
-            {
-                return PhaseDefault.Fixed;
-            }
-
-            return PhaseDefault.Variable;
-        }
-
-        enum PhaseDefault
-        {
-            Fixed,
-            Variable,
-            None,
-        }
-    }
-}
-
-namespace Trecs.Internal // Unsupported internal APIs
-{
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class WorldAccessorBaseExtensions
-    {
+        /// <summary>
+        /// For source-generated code: registers hook <paramref name="hook"/> of this world's system
+        /// for <paramref name="worldEvent"/>.
+        /// </summary>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ref NativeHeapResolver GetNativeHeapResolver(this WorldAccessor world)
-        {
-            return ref world.NativeHeapResolver;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static SystemRunner GetSystemRunner(this WorldAccessor world)
-        {
-            return world.World.GetSystemRunner();
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntitySubmitter GetEntitySubmitter(this WorldAccessor world)
-        {
-            return world.World.GetEntitySubmitter();
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static World GetWorld(this WorldAccessor world)
-        {
-            return world.World;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntityQuerier GetEntityQuerier(this WorldAccessor world)
-        {
-            return world.World.GetEntityQuerier();
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntityInputQueue GetEntityInputQueue(this WorldAccessor world)
-        {
-            return world.World.GetEntityInputQueue();
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedFixedSystems(this WorldAccessor world)
-        {
-            return world.SortedFixedSystems;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedInputSystems(this WorldAccessor world)
-        {
-            return world.SortedInputSystems;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedEarlyPresentationSystems(this WorldAccessor world)
-        {
-            return world.SortedEarlyPresentationSystems;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedPresentationSystems(this WorldAccessor world)
-        {
-            return world.SortedPresentationSystems;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedLatePresentationSystems(this WorldAccessor world)
-        {
-            return world.SortedLatePresentationSystems;
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static bool SyncMainThread(
-            this WorldAccessor world,
-            TypeId componentId,
-            GroupIndex group
+        public EntityCallbackSubscription RegisterEventHook(
+            int hook,
+            WorldEvent worldEvent,
+            int priority
         )
         {
-            return world.JobScheduler.SyncMainThread(ResourceId.Component(componentId), group);
+            var subscription = _data->Callbacks.AddRecord(
+                new EntityCallbackRecord
+                {
+                    IsSystemHook = 1,
+                    World = Index,
+                    Hook = hook,
+                }
+            );
+            AddEventHook(subscription, worldEvent, priority);
+            return subscription;
+        }
+
+        /// <summary>For source-generated code: the hook of <paramref name="subscription"/> also runs for <paramref name="worldEvent"/>.</summary>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public void AddEventHook(
+            in EntityCallbackSubscription subscription,
+            WorldEvent worldEvent,
+            int priority
+        ) =>
+            _data->Callbacks.AddEntry(
+                EntityCallbackRegistry.Channel(worldEvent),
+                0,
+                priority,
+                subscription.Record
+            );
+    }
+
+    /// <summary>
+    /// What <see cref="WorldAccessor.TrackExternalJob"/> returns: declares the components of the
+    /// job, as <see cref="ExternalJobTracker"/> does.
+    /// </summary>
+    public readonly struct ExternalJobTracker
+    {
+        readonly WorldAccessor _world;
+        readonly PendingJob _job;
+
+        internal ExternalJobTracker(WorldAccessor world, PendingJob job)
+        {
+            _world = world;
+            _job = job;
+        }
+
+        public ExternalJobTracker ReadsGlobal<T>()
+            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: false);
+
+        public ExternalJobTracker WritesGlobal<T>()
+            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: true);
+
+        public ExternalJobTracker Reads<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => Group<T>(group, isWrite: false);
+
+        public ExternalJobTracker Writes<T>(GroupIndex group)
+            where T : unmanaged, IEntityComponent => Group<T>(group, isWrite: true);
+
+        /// <summary>Groups of the tags that lack the component are skipped.</summary>
+        public ExternalJobTracker Reads<T>(TagSet tags)
+            where T : unmanaged, IEntityComponent
+        {
+            _world.TrackComponent<T>(_job, tags, isWrite: false);
+            return this;
+        }
+
+        /// <inheritdoc cref="Reads{T}(TagSet)"/>
+        public ExternalJobTracker Writes<T>(TagSet tags)
+            where T : unmanaged, IEntityComponent
+        {
+            _world.TrackComponent<T>(_job, tags, isWrite: true);
+            return this;
+        }
+
+        ExternalJobTracker Group<T>(GroupIndex group, bool isWrite)
+            where T : unmanaged, IEntityComponent
+        {
+            bool found = _world.TrackComponent<T>(_job, group, isWrite);
+            if (!found)
+                ThrowGroupLacksComponent(group.Index);
+            return this;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void ThrowGroupLacksComponent(int group) =>
+            throw new InvalidOperationException($"Group {group} lacks the component");
+    }
+
+    /// <summary>
+    /// Like <see cref="ComponentAccessor{T}"/>, for Burst code on the main thread: waits for the
+    /// jobs that use the component.
+    /// </summary>
+    public readonly struct ComponentAccessor<T>
+        where T : unmanaged, IEntityComponent
+    {
+        readonly WorldAccessor _world;
+
+        // Null: the global entity's group.
+        readonly GroupIndex _group;
+        readonly int _index;
+
+        internal ComponentAccessor(WorldAccessor world, GroupIndex group, int index)
+        {
+            _world = world;
+            _group = group;
+            _index = index;
+        }
+
+        public ref readonly T Read
+        {
+            get
+            {
+                ref var data = ref _world.Data;
+                int column = FindColumn(isWrite: false);
+                data.CompleteForAccess(_world.Index, column, isWrite: false);
+                return ref GetValue(column);
+            }
+        }
+
+        public ref T Write
+        {
+            get
+            {
+                ref var data = ref _world.Data;
+                int column = FindColumn(isWrite: true);
+                data.CompleteForAccess(_world.Index, column, isWrite: true);
+                return ref GetValue(column);
+            }
+        }
+
+        int FindColumn(bool isWrite)
+        {
+            int column = _world.Data.GetAccessColumn(
+                _world.Index,
+                _group,
+                TypeId<T>.Value,
+                isWrite
+            );
+            CheckEntityColumn(column);
+            return column;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckEntityColumn(int column)
+        {
+            if (column == ComponentTable.NoColumn)
+                throw new InvalidOperationException(
+                    "The entity lacks the component, or this system may not use it"
+                );
+        }
+
+        ref T GetValue(int column)
+        {
+            ref var values = ref _world.Data.Table[column];
+            CheckEntityIndex(_index, values.ReadableCount);
+            return ref values.Values.Reinterpret<T>()[_index];
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckEntityIndex(int index, int count)
+        {
+            if ((uint)index >= (uint)count)
+                throw new InvalidOperationException(
+                    $"Entity index {index} is past the end of its group, which has {count} entities"
+                );
         }
     }
 
-    // The same for a SystemWorld, in C#.
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class SystemWorldBaseExtensions
+    /// <summary>
+    /// Like <see cref="ComponentBufferAccessor{T}"/>, for Burst code on the main thread: waits for
+    /// the jobs that use the component in the group.
+    /// </summary>
+    public readonly struct ComponentBufferAccessor<T>
+        where T : unmanaged, IEntityComponent
     {
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ref NativeHeapResolver GetNativeHeapResolver(this SystemWorld world) =>
-            ref world.Accessor.GetNativeHeapResolver();
+        readonly WorldAccessor _world;
+        readonly GroupIndex _group;
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static SystemRunner GetSystemRunner(this SystemWorld world) =>
-            world.Accessor.GetSystemRunner();
+        internal ComponentBufferAccessor(WorldAccessor world, GroupIndex group)
+        {
+            _world = world;
+            _group = group;
+        }
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntitySubmitter GetEntitySubmitter(this SystemWorld world) =>
-            world.Accessor.GetEntitySubmitter();
+        public GroupIndex GroupIndex => _group;
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static World GetWorld(this SystemWorld world) => world.Accessor.GetWorld();
+        public ComponentBufferRead<T> Read
+        {
+            get
+            {
+                int column = FindColumn(isWrite: false);
+                ref var data = ref _world.Data;
+                data.CompleteForAccess(_world.Index, column, isWrite: false);
+                ref var values = ref data.Table[column];
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                return new ComponentBufferRead<T>(values.Values.Reinterpret<T>(), values.Safety);
+#else
+                return new ComponentBufferRead<T>(values.Values.Reinterpret<T>());
+#endif
+            }
+        }
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntityQuerier GetEntityQuerier(this SystemWorld world) =>
-            world.Accessor.GetEntityQuerier();
+        public ComponentBufferWrite<T> Write
+        {
+            get
+            {
+                int column = FindColumn(isWrite: true);
+                ref var data = ref _world.Data;
+                data.CompleteForAccess(_world.Index, column, isWrite: true);
+                ref var values = ref data.Table[column];
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                return new ComponentBufferWrite<T>(values.Values.Reinterpret<T>(), values.Safety);
+#else
+                return new ComponentBufferWrite<T>(values.Values.Reinterpret<T>());
+#endif
+            }
+        }
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static EntityInputQueue GetEntityInputQueue(this SystemWorld world) =>
-            world.Accessor.GetEntityInputQueue();
+        int FindColumn(bool isWrite)
+        {
+            int column = _world.Data.GetAccessColumn(
+                _world.Index,
+                _group,
+                TypeId<T>.Value,
+                isWrite
+            );
+            CheckGroupColumn(column);
+            return column;
+        }
 
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedFixedSystems(this SystemWorld world) =>
-            world.Accessor.GetSortedFixedSystems();
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedInputSystems(this SystemWorld world) =>
-            world.Accessor.GetSortedInputSystems();
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedEarlyPresentationSystems(
-            this SystemWorld world
-        ) => world.Accessor.GetSortedEarlyPresentationSystems();
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedPresentationSystems(this SystemWorld world) =>
-            world.Accessor.GetSortedPresentationSystems();
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static IReadOnlyList<int> GetSortedLatePresentationSystems(this SystemWorld world) =>
-            world.Accessor.GetSortedLatePresentationSystems();
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        static void CheckGroupColumn(int column)
+        {
+            if (column == ComponentTable.NoColumn)
+                throw new InvalidOperationException(
+                    "The group lacks the component, or this system may not use it"
+                );
+        }
     }
 }

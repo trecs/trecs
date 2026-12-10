@@ -31,7 +31,7 @@ namespace Trecs.Tests
                 QTestEntityAB.Template
             );
 
-        static GroupIndex SpawnA(SystemWorld a, int count)
+        static GroupIndex SpawnA(WorldAccessor a, int count)
         {
             for (int i = 0; i < count; i++)
             {

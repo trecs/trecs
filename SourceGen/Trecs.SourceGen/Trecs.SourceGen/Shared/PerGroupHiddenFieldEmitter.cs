@@ -43,20 +43,20 @@ namespace Trecs.SourceGen.Shared
                 sb.AppendLine($"{indent}{visibility} int {f}GlobalIndexOffset;");
             }
 
-            // NativeWorldAccessor.
+            // ConcurrentWorld.
             if (hasNativeWorldAccessor)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
-                sb.AppendLine($"{indent}{visibility} NativeWorldAccessor {f}nwa;");
+                sb.AppendLine($"{indent}{visibility} ConcurrentWorld {f}nwa;");
             }
 
-            // NativeEntityHandleBuffer — populated per-group at schedule time so the Execute
+            // EntityHandleBuffer — populated per-group at schedule time so the Execute
             // shim can materialize the user's EntityHandle parameter as `__EntityHandles[i]`
             // (no dictionary lookup, just an indexed read).
             if (needsEntityHandleBuffer)
             {
                 sb.AppendLine($"{indent}{GeneratedCodeAttributes.Line}");
-                sb.AppendLine($"{indent}{visibility} NativeEntityHandleBuffer {f}EntityHandles;");
+                sb.AppendLine($"{indent}{visibility} EntityHandleBuffer {f}EntityHandles;");
             }
         }
 
@@ -89,7 +89,7 @@ namespace Trecs.SourceGen.Shared
                 sb.AppendLine($"{indent}{p}job.{f}GlobalIndexOffset = {p}queryIndexOffset;");
 
             if (hasNativeWorldAccessor)
-                sb.AppendLine($"{indent}{p}job.{f}nwa = {p}world.ToNative();");
+                sb.AppendLine($"{indent}{p}job.{f}nwa = {p}world.ToConcurrent();");
 
             if (needsEntityHandleBuffer)
                 sb.AppendLine(

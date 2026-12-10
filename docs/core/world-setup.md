@@ -138,7 +138,7 @@ var accessor = world.CreateAccessor(AccessorRole.Unrestricted);
 - **[Time](../advanced/time-and-rng.md)** — `DeltaTime`, `ElapsedTime`, `Frame` (phase-aware)
 - **[RNG](../advanced/time-and-rng.md)** — `Rng`, `FixedRng`, `VariableRng`
 - **[Heap](../experimental/pointers.md)** — `BlobCache` and heap allocation APIs for use with `SharedPtr.Alloc` / `UniquePtr.Alloc` / native variants
-- **[Jobs](../performance/jobs-and-burst.md)** — `ToNative()` for job-safe access
+- **[Jobs](../performance/jobs-and-burst.md)** — `ToConcurrent()` for job-safe access
 - **Global entity** — `GlobalEntityHandle` returns the `EntityHandle` for the world's singleton global entity, and `GlobalComponent<T>()` gives direct component access to it
 - **System control** — `SetSystemEnabled` / `SetSystemPaused` / `IsSystemEffectivelyEnabled` for toggling systems at runtime
 - **Metadata** — `WorldInfo` for template and storage introspection

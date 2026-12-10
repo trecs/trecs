@@ -334,7 +334,7 @@ namespace Trecs.Internal
 
         void SetInputSystemsEnabled(bool enable)
         {
-            if (_world == null || _worldOwner.IsDisposed)
+            if (!_world.IsCreated || _worldOwner.IsDisposed)
                 return;
             var systems = _worldOwner.GetSystems();
             for (int i = 0; i < systems.Count; i++)

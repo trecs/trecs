@@ -45,7 +45,7 @@ World.Set<HighlightedParticle>().DeferredClear();
 
 A queued `DeferredClear()` **supersedes** any `DeferredAdd` / `DeferredRemove` queued for the same set in the same submission, regardless of call order. For sequential semantics within a single frame ("clear, then add these"), use the immediate APIs below.
 
-From a Burst job, `NativeWorldAccessor.Set<T>()` returns a `NativeSetAccessor<T>` with the same `DeferredAdd` / `DeferredRemove` / `DeferredClear` methods. For non-deferred mutations from jobs, use a `NativeSetCommandBuffer<T>` instead — see the [immediate section below](#immediate).
+From a Burst job, `ConcurrentWorld.Set<T>()` returns a `DeferredSetAccessor<T>` with the same `DeferredAdd` / `DeferredRemove` / `DeferredClear` methods. For non-deferred mutations from jobs, use a `SetCommandBuffer<T>` instead — see the [immediate section below](#immediate).
 
 ### Immediate
 
@@ -59,7 +59,7 @@ highlighted.Remove(handle);
 highlighted.Clear();
 ```
 
-In a Burst job, use a `NativeSetCommandBuffer<T>` captured as a job field:
+In a Burst job, use a `SetCommandBuffer<T>` captured as a job field:
 
 ```csharp
 // In a Burst job
@@ -127,7 +127,7 @@ public partial class RenderSystem : ISystem
 Notes:
 
 - Cache the `SetWrite<T>` returned by `Set<T>().Write` outside the loop. Each `.Write` access syncs outstanding job writes; caching syncs once, then writes hit the buffer directly.
-- From a Burst job, capture a `NativeSetCommandBuffer<T>` as a field for thread-safe `Add` / `Remove` / `Clear`. Job-side `Clear` wipes pre-existing contents and supersedes any `Add` / `Remove` queued in the same writer-job-cycle — analogous to `Set<T>().DeferredClear()`.
+- From a Burst job, capture a `SetCommandBuffer<T>` as a field for thread-safe `Add` / `Remove` / `Clear`. Job-side `Clear` wipes pre-existing contents and supersedes any `Add` / `Remove` queued in the same writer-job-cycle — analogous to `Set<T>().DeferredClear()`.
 
 ## Sets vs Partitions
 

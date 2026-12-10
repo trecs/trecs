@@ -9,15 +9,15 @@ namespace Trecs
     /// <summary>
     /// Lightweight Burst-compatible handle for a single set's deferred add/remove/clear state.
     /// Used by the main-thread <see cref="SetAccessor{T}"/> and the Burst-side
-    /// <see cref="NativeSetAccessor{T}"/> for queueing add/remove/clear ops.
+    /// <see cref="DeferredSetAccessor{T}"/> for queueing add/remove/clear ops.
     /// <para>
     /// <b>AddQueue / RemoveQueue slot layout:</b> these per-set <see cref="AtomicNativeBags"/>
     /// are written from two paths:
     /// <list type="bullet">
     ///   <item><description>The main-thread <see cref="SetAccessor{T}.DeferredAdd(EntityIndex)"/> /
     ///     <see cref="SetAccessor{T}.DeferredRemove(EntityIndex)"/> path always writes to slot 0.</description></item>
-    ///   <item><description>The job-side <see cref="NativeSetAccessor{T}.DeferredAdd(EntityIndex)"/> /
-    ///     <see cref="NativeSetAccessor{T}.DeferredRemove(EntityIndex)"/> path writes to
+    ///   <item><description>The job-side <see cref="DeferredSetAccessor{T}.DeferredAdd(EntityIndex)"/> /
+    ///     <see cref="DeferredSetAccessor{T}.DeferredRemove(EntityIndex)"/> path writes to
     ///     <c>_threadIndex</c>, which is populated by <c>[NativeSetThreadIndex]</c>
     ///     and ranges over <c>[0, JobsUtility.MaxJobThreadCount)</c>.</description></item>
     /// </list>

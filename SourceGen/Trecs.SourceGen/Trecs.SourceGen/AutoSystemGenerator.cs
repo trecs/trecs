@@ -901,8 +901,7 @@ namespace Trecs.SourceGen
         private static void GenerateInitialize(OptimizedStringBuilder sb, AutoSystemModel model)
         {
             var info = model.Info;
-            const string worldType = "SystemWorld";
-            const string accessor = "__world.Accessor";
+            const string worldType = "WorldAccessor";
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, $"{worldType} __world;");
             sb.AppendLine();
@@ -912,10 +911,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(2, "WorldAccessor Trecs.Internal.ISystemInternal.World");
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, $"get => {accessor};");
+            sb.AppendLine(3, "get => __world;");
             sb.AppendLine(
                 3,
-                $"set {{ TrecsAssert.That({accessor} == null, \"World has already been set\"); __world = value; }}"
+                "set { TrecsAssert.That(!__world.IsCreated, \"World has already been set\"); __world = value; }"
             );
             sb.AppendLine(2, "}");
             sb.AppendLine();

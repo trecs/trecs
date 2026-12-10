@@ -5,7 +5,7 @@ namespace Trecs.Samples.Interpolation
 {
     public class SceneInitializer
     {
-        readonly SystemWorld _world;
+        readonly WorldAccessor _world;
         readonly int _entitiesPerRing;
         readonly float _orbitRadius;
         readonly float _orbitSpeed;

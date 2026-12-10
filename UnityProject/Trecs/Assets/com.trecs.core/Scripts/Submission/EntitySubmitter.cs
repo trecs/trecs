@@ -92,7 +92,7 @@ namespace Trecs.Internal
         readonly AtomicNativeBags _nativeMoveOperationQueue;
 
         // Fast-path AddEntity staging bags — per-thread × per-group raw-byte slots.
-        // Written by NativeWorldAccessor.AddEntity from Burst jobs; drained by
+        // Written by ConcurrentWorld.AddEntity from Burst jobs; drained by
         // DrainFastAddBags during FlushNativeOperations.
         PerGroupAddBags _perGroupAddBags;
 
@@ -111,7 +111,7 @@ namespace Trecs.Internal
         readonly List<(int accessorId, EntityIndex from, Tag tag, bool isSet)> _managedTagOps =
             new();
 
-        NativeList<NativeTagOp> _tagOpsScratch;
+        NativeList<TagOp> _tagOpsScratch;
         EntityIndex[] _coalescedKeys = new EntityIndex[64];
         CoalescedEntityChange[] _coalescedValues = new CoalescedEntityChange[64];
         int _coalescedCount;
@@ -195,7 +195,7 @@ namespace Trecs.Internal
             );
             _removalsScratch = new NativeList<RemovalEntry>(16, Allocator.Persistent);
             _swapsScratch = new NativeList<SwapEntry>(16, Allocator.Persistent);
-            _tagOpsScratch = new NativeList<NativeTagOp>(16, Allocator.Persistent);
+            _tagOpsScratch = new NativeList<TagOp>(16, Allocator.Persistent);
             _cachedSrcArrays = new List<IComponentArray>();
             _cachedDstArrays = new List<IComponentArray>();
             _cachedDeferredHandleFrees = new NativeList<DeferredHandleFreeEntry>(
@@ -413,7 +413,7 @@ namespace Trecs.Internal
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public EntityInitializer AddEntity(
+        internal ManagedEntityInitializer AddEntity(
             GroupIndex group,
             IComponentBuilder[] componentsToBuild,
             string descriptorName,
@@ -444,7 +444,7 @@ namespace Trecs.Internal
             // Store the reference so AddEntities() can call SetEntityHandle with correct indices.
             _groupedEntityToAdd.AddPendingReference(group, reference);
 
-            return new EntityInitializer(
+            return new ManagedEntityInitializer(
                 group,
                 dic,
                 reference,
@@ -928,7 +928,7 @@ namespace Trecs.Internal
             //     down and places removed values at slots
             //     [newCount, originalCount). ComponentArray.SetCount(newCount)
             //     then shrinks only the logical count — NativeList.Length
-            //     stays at originalCount, so NativeComponentBufferRead/Write
+            //     stays at originalCount, so ComponentBufferRead/Write
             //     views still cover those tail slots.
             //
             //   - Handles: the R3a/R3c sequence captures each removed
@@ -1516,52 +1516,43 @@ namespace Trecs.Internal
             );
         }
 
-        internal unsafe NativeWorldAccessor ProvideNativeWorldAccessor(
+        internal unsafe AccessorState ProvideAccessorState(
             int accessorId,
-            NativeWorldAccessorFlags flags,
+            int schedulerIndex,
+            AccessorFlags flags,
             bool isFixed
         )
         {
-            bool canMutateSimulation =
-                (flags & NativeWorldAccessorFlags.AllowSimulationMutation) != 0;
-
-            // Stamp the chunk-store resolver with the same role bit so the Burst-job
-            // Write paths reachable through it (TrecsList.Write, NativeUniquePtr.Write)
-            // reject Variable-role callers at Open time. Reads stay unaffected.
-            var chunkStoreResolver = new NativeHeapResolver(
-                in _nativeUniqueChunkStore.Resolver,
-                canMutateHeap: canMutateSimulation
-            );
-
+            bool canMutateSimulation = (flags & AccessorFlags.AllowSimulationMutation) != 0;
             var layouts = _worldInfo.ComponentLayouts;
-            var headersPtr = (NativeTemplateLayoutHeader*)
-                NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(layouts.Headers);
-            var entriesPtr = (NativeComponentLayoutEntry*)
-                NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(layouts.Entries);
-
-            var fastAdd = new FastAddNativeInfo(
-                _perGroupAddBags,
-                _worldInfo.TagSetIdToGroupNative,
-                headersPtr,
-                entriesPtr,
-                layouts.TypeIdToCi
-            );
-
-            return new NativeWorldAccessor(
-                _nativeMoveOperationQueue,
-                _nativeRemoveOperationQueue,
-                accessorId,
-                _entitiesQuerier._entityLocator,
-                flags,
-                _nativeSharedHeap.Resolver,
-                _inputNativeSharedHeap.Resolver,
-                chunkStoreResolver,
-                _setStore.DeferredQueues,
-                fastAdd,
-                (WorldTime*)UnsafeUtility.AddressOf(ref _jobScheduler.Data.Time),
-                _jobScheduler.Data.Table.RemovedStarts,
-                isFixed
-            );
+            return new AccessorState
+            {
+                MoveQueue = _nativeMoveOperationQueue,
+                RemoveQueue = _nativeRemoveOperationQueue,
+                AccessorId = accessorId,
+                SchedulerIndex = schedulerIndex,
+                EntityIds = _entitiesQuerier._entityLocator,
+                Flags = flags,
+                SharedPtrResolver = _nativeSharedHeap.Resolver,
+                InputSharedPtrResolver = _inputNativeSharedHeap.Resolver,
+                // Stamped with the role, so the Write paths of Burst jobs (TrecsList.Write,
+                // NativeUniquePtr.Write) reject Variable-role callers at Open time.
+                ChunkStoreResolver = new NativeHeapResolver(
+                    in _nativeUniqueChunkStore.Resolver,
+                    canMutateHeap: canMutateSimulation
+                ),
+                DeferredQueues = _setStore.DeferredQueues,
+                FastAddBags = _perGroupAddBags,
+                TagSetToGroup = _worldInfo.TagSetIdToGroupNative,
+                LayoutHeadersPtr = (NativeTemplateLayoutHeader*)
+                    NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(layouts.Headers),
+                LayoutEntriesPtr = (NativeComponentLayoutEntry*)
+                    NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(layouts.Entries),
+                TypeIdToCi = layouts.TypeIdToCi,
+                RemovedStarts = _jobScheduler.Data.Table.RemovedStarts,
+                Time = (WorldTime*)UnsafeUtility.AddressOf(ref _jobScheduler.Data.Time),
+                IsFixed = (byte)(isFixed ? 1 : 0),
+            };
         }
 
         internal NativeArray<EntityHandle> BatchClaimIds(int count, Allocator allocator)
@@ -1575,7 +1566,7 @@ namespace Trecs.Internal
             public int PrimaryAccessorId;
         }
 
-        void CoalesceSortedTagOps(NativeList<NativeTagOp> sortedOps)
+        void CoalesceSortedTagOps(NativeList<TagOp> sortedOps)
         {
             int totalOps = sortedOps.Length;
 
@@ -1591,7 +1582,7 @@ namespace Trecs.Internal
 
             unsafe
             {
-                var opsPtr = (NativeTagOp*)sortedOps.GetUnsafeReadOnlyPtr();
+                var opsPtr = (TagOp*)sortedOps.GetUnsafeReadOnlyPtr();
 
                 int i = 0;
                 while (i < totalOps)
@@ -1838,7 +1829,7 @@ namespace Trecs.Internal
                             ref var buffer = ref _nativeMoveOperationQueue.GetBag(i);
                             while (!buffer.IsEmpty)
                             {
-                                tagOps.Add(buffer.Dequeue<NativeTagOp>());
+                                tagOps.Add(buffer.Dequeue<TagOp>());
                             }
                         }
 
@@ -1847,7 +1838,7 @@ namespace Trecs.Internal
                         {
                             var op = _managedTagOps[i];
                             tagOps.Add(
-                                new NativeTagOp
+                                new TagOp
                                 {
                                     AccessorId = op.accessorId,
                                     EntityIndex = op.from,
@@ -2051,7 +2042,7 @@ namespace Trecs.Internal
                 }
 
                 // Claim ids for fire-and-forget native adds (void-handle
-                // overloads on NativeWorldAccessor) post-sort, so the
+                // overloads on ConcurrentWorld) post-sort, so the
                 // assigned ids land in deterministic sort-key order rather
                 // than bag-thread arrival order. Pre-reserved handles are
                 // left as-is.

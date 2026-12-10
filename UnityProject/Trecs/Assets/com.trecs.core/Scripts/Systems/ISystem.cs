@@ -6,7 +6,7 @@ namespace Trecs
     /// Core interface implemented by all user systems. Source generation adds a
     /// <c>World</c> property and lifecycle wiring, and calls only the members below that the
     /// system declares. A class has a <see cref="WorldAccessor"/> as its World, a struct a
-    /// <see cref="SystemWorld"/>. <see cref="RunInBurstAttribute"/> on the system puts its static entity callbacks,
+    /// <see cref="WorldAccessor"/>. <see cref="RunInBurstAttribute"/> on the system puts its static entity callbacks,
     /// its <c>[WrapAsJob]</c> jobs and, in a struct, the three methods below in Burst. By default systems run in the
     /// <see cref="SystemPhase.Fixed"/> phase — apply <see cref="ExecuteInAttribute"/>
     /// to change the phase.

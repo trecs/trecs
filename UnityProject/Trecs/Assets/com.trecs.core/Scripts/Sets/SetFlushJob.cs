@@ -8,14 +8,14 @@ namespace Trecs
 {
     /// <summary>
     /// Burst-compiled job that drains per-thread <see cref="AtomicNativeBags"/> produced by
-    /// <see cref="NativeSetCommandBuffer{TSet}"/> into the actual <see cref="SetGroupEntry"/>
+    /// <see cref="SetCommandBuffer{TSet}"/> into the actual <see cref="SetGroupEntry"/>
     /// data, making the writes visible to subsequent reader jobs.
     ///
     /// Scheduled eagerly after every writer job by
     /// <see cref="JobGenSchedulingExtensions.TrackNativeSetCommandBufferDepsForJob{TSet}"/>,
     /// and tracked as the new writer so readers naturally depend on it.
     ///
-    /// If the writer queued a <see cref="NativeSetCommandBuffer{TSet}.Clear"/>, all
+    /// If the writer queued a <see cref="SetCommandBuffer{TSet}.Clear"/>, all
     /// pre-existing set contents are cleared and the queued add/remove bags are drained
     /// without applying — analogous to deferred-clear semantics at submission time.
     ///

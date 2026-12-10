@@ -6,7 +6,7 @@ using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs
 {
-    // Builder returned by NativeWorldAccessor.AddEntity. Writes each .Set<T>
+    // Builder returned by ConcurrentWorld.AddEntity. Writes each .Set<T>
     // component into a fixed offset within the entity's pre-reserved slot in the
     // PerGroupAddBags cell — no variable-length tail, no per-component TypeId tag.
     //
@@ -21,7 +21,7 @@ namespace Trecs
     // The struct stores raw pointers because it's a ref-struct returned by a
     // Burst-compiled job-safe method; bounds-checked NativeArray indexer access
     // would force the indexer through its safety handle on every .Set call.
-    public readonly unsafe ref struct NativeEntityInitializer
+    public readonly unsafe ref struct EntityInitializer
     {
         readonly byte* _slotComponentBytes;
         readonly TemplateComponentMask* _setMaskPtr;
@@ -33,7 +33,7 @@ namespace Trecs
         readonly long _groupKeyPrefix;
         readonly EntityHandle _handle;
 
-        internal NativeEntityInitializer(
+        internal EntityInitializer(
             byte* slotComponentBytes,
             TemplateComponentMask* setMaskPtr,
             NativeComponentLayoutEntry* layoutEntriesBase,
@@ -55,7 +55,7 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public NativeEntityInitializer Set<T>(in T component)
+        public EntityInitializer Set<T>(in T component)
             where T : unmanaged, IEntityComponent
         {
             int typeIdValue = TypeId<T>.Value.Value;
@@ -80,7 +80,7 @@ namespace Trecs
         public EntityHandle Handle => _handle;
 
         /// <summary>Throws if a component without a default is not set. Debug only.</summary>
-        public NativeEntityInitializer AssertComplete()
+        public EntityInitializer AssertComplete()
         {
 #if (ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG) && !TRECS_IS_PROFILING
             for (int ci = 0; ci < _componentCount; ci++)

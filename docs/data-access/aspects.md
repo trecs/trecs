@@ -18,11 +18,11 @@ Without `[Unwrap]`, the property returns the wrapping struct itself (`ref Positi
 
 Beyond component properties, the source generator emits:
 
-- **`Remove(WorldAccessor)` / `Remove(NativeWorldAccessor)`** — schedules entity removal.
-- **`SetTag<T>(WorldAccessor)` / `SetTag<T>(NativeWorldAccessor)`** — sets a tag on the entity.
-- **`UnsetTag<T>(WorldAccessor)` / `UnsetTag<T>(NativeWorldAccessor)`** — unsets a tag.
+- **`Remove(WorldAccessor)` / `Remove(ConcurrentWorld)`** — schedules entity removal.
+- **`SetTag<T>(WorldAccessor)` / `SetTag<T>(ConcurrentWorld)`** — sets a tag on the entity.
+- **`UnsetTag<T>(WorldAccessor)` / `UnsetTag<T>(ConcurrentWorld)`** — unsets a tag.
 - **`static Query(WorldAccessor)`** — returns a builder for manual iteration (see [below](#manual-aspect-queries)).
-- **`Handle(WorldAccessor)` / `Handle(NativeWorldAccessor)`** — resolves to a stable `EntityHandle`.
+- **`Handle(WorldAccessor)` / `Handle(ConcurrentWorld)`** — resolves to a stable `EntityHandle`.
 - **`Boid(WorldAccessor, EntityHandle)` / `Boid(WorldAccessor, EntityIndex)`** — constructors for building an aspect view directly
 - **`NativeFactory`** — nested struct for cross-entity aspect lookups in Burst jobs. Declare as a `[FromWorld]` field; call `factory.Create(entityIndex)` to construct the aspect. See [Advanced Jobs](../advanced/advanced-jobs.md).
 

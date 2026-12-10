@@ -42,7 +42,7 @@ namespace Trecs.Samples
             World.Events.OnDeserializeCompleted(OnDeserializeCompleted).AddTo(_subscriptions);
         }
 
-        SystemWorld World { get; set; }
+        WorldAccessor World { get; set; }
 
         public void RegisterFactory(int prefabId, Func<GameObject> factory)
         {

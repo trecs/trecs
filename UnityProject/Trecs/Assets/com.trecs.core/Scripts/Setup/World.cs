@@ -236,11 +236,10 @@ namespace Trecs
 
         internal WorldAccessor GetAccessorById(int id) => _accessorRegistry.GetAccessorById(id);
 
-        internal Dictionary<ISystem, WorldAccessor> ExecuteAccessors =>
-            _accessorRegistry.ExecuteAccessors;
-
         internal ReadOnlyIterableDictionary<int, WorldAccessor> AccessorsById =>
             _accessorRegistry.AccessorsById;
+
+        internal IAccessRecorder AccessRecorder => _accessRecorder;
 
         public WorldInfo WorldInfo
         {
@@ -673,7 +672,7 @@ namespace Trecs
                 );
             }
 
-            EntityInitializer initializer;
+            ManagedEntityInitializer initializer;
 
             using (TrecsProfiling.Start("AddEntity"))
             {
@@ -705,17 +704,18 @@ namespace Trecs
 #endif
 
                 var systemInternal = (ISystemInternal)system;
-                if (systemInternal.World == null)
+                if (!systemInternal.World.IsCreated)
                 {
                     systemInternal.World = CreateAccessorForSystem(system.GetType());
                 }
 
+                var record = systemInternal.World.Record;
                 TrecsAssert.That(
-                    systemInternal.World.System == null,
+                    record.System == null,
                     "System {0} shares its accessor with another system",
                     system.GetType()
                 );
-                systemInternal.World.System = systemInternal;
+                record.System = systemInternal;
             }
         }
 
@@ -842,7 +842,6 @@ namespace Trecs
 
             _systemAddLocked = true;
             InitializeSystemAccessors(); // This has to happen before LoadSystems
-            _accessorRegistry.Close();
 
             var loadInfo = _systemLoader.LoadSystems(this, _systems);
 
@@ -937,7 +936,7 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Creates a standalone <see cref="SystemWorld"/> with the given <see cref="AccessorRole"/>.
+        /// Creates a standalone <see cref="WorldAccessor"/> with the given <see cref="AccessorRole"/>.
         /// The role controls component read/write rules, structural-change rules, and heap-allocation
         /// rules — see <see cref="AccessorRole"/> for the full matrix. Pick <see cref="AccessorRole.Unrestricted"/>
         /// only for non-system code (lifecycle hooks, debug tooling, event callbacks, networking,
@@ -946,7 +945,7 @@ namespace Trecs
         /// gain input-system permissions — input-queue access is only granted to system-owned
         /// accessors created from a system declared with <c>[ExecuteIn(SystemPhase.Input)]</c>.
         /// </summary>
-        public SystemWorld CreateAccessor(
+        public WorldAccessor CreateAccessor(
             AccessorRole role,
             string debugName = null,
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
@@ -964,13 +963,12 @@ namespace Trecs
             int callerLine = 0;
 #endif
             return CreateAccessorImpl(
-                    role: role,
-                    isInput: false,
-                    debugName: debugName,
-                    createdAtFile: callerFile,
-                    createdAtLine: callerLine
-                )
-                .AsSystemWorld();
+                role: role,
+                isInput: false,
+                debugName: debugName,
+                createdAtFile: callerFile,
+                createdAtLine: callerLine
+            );
         }
 
         /// <summary>
@@ -1011,32 +1009,20 @@ namespace Trecs
         )
         {
             TrecsAssert.IsNotNull(debugName);
-
-            var accessor = new WorldAccessor(
-                ClaimAccessorIdInternal(),
-                this,
-                systemRunnerInfo: _systemRunner,
-                systemEnableState: _systemEnableState,
-                heapAllocator: _heapAllocator,
-                structuralOps: _structuralOps,
-                entitiesDb: _querier,
-                worldInfo: _worldInfo,
-                eventsManager: _eventsManager,
-                entityInputQueue: _entityInputQueue,
-                role: role,
-                isInput: isInput,
-                debugName: debugName,
-                createdAtFile: createdAtFile,
-                createdAtLine: createdAtLine
+            var scheduler = _systemRunner.JobScheduler;
+            int index = scheduler.AddWorld(
+                new AccessorRecord(
+                    this,
+                    ClaimAccessorIdInternal(),
+                    role,
+                    isInput,
+                    debugName,
+                    createdAtFile,
+                    createdAtLine
+                )
             );
-
+            var accessor = new WorldAccessor(scheduler, index);
             _accessorRegistry.RegisterById(accessor);
-
-            if (_accessRecorder != null)
-            {
-                accessor.AccessRecorder = _accessRecorder;
-            }
-
             return accessor;
         }
 
@@ -1052,10 +1038,6 @@ namespace Trecs
             _accessRecorder = recorder;
             _accessLogDrained = 0;
             DrainAccessLog();
-            foreach (var kvp in _accessorRegistry.AccessorsById)
-            {
-                kvp.Value.AccessRecorder = recorder;
-            }
             _entitySubmitter.SetAccessRecorder(recorder);
         }
 
@@ -1153,12 +1135,6 @@ namespace Trecs.Internal
         public static WorldAccessor GetAccessorById(this World world, int id)
         {
             return world.GetAccessorById(id);
-        }
-
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public static Dictionary<ISystem, WorldAccessor> GetExecuteAccessors(this World world)
-        {
-            return world.ExecuteAccessors;
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]

@@ -286,7 +286,7 @@ namespace Trecs.Tests
         {
             using var env = CreateMcEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var init = a.AddEntity<McBase, McAlive>()
                 .Set(new TestInt { Value = 7 })
@@ -313,7 +313,7 @@ namespace Trecs.Tests
         {
             using var env = CreateMcEnv();
             var a = env.Accessor;
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             var init = a.AddEntity<McBase, McAlive>()
                 .Set(new TestInt { Value = 7 })
@@ -626,7 +626,7 @@ namespace Trecs.Tests
     [BurstCompile]
     struct ParallelSetPoisonedJob : IJobFor
     {
-        public NativeWorldAccessor World;
+        public ConcurrentWorld World;
         public GroupIndex SourceGroup;
 
         public void Execute(int index)
@@ -638,7 +638,7 @@ namespace Trecs.Tests
     [BurstCompile]
     struct ParallelSetDeadJob : IJobFor
     {
-        public NativeWorldAccessor World;
+        public ConcurrentWorld World;
         public GroupIndex SourceGroup;
 
         public void Execute(int index)
@@ -667,7 +667,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var sourceGroup = a.WorldInfo.GetSingleGroupWithTags<McBase, McAlive>();
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // batch=1 lets Unity dispatch entities across multiple workers. Even
             // when it doesn't (low-core machines, EditMode), the test exercises
@@ -698,7 +698,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var sourceGroup = a.WorldInfo.GetSingleGroupWithTags<McBase, McAlive>();
-            var nativeEcs = a.ToNative();
+            var nativeEcs = a.ToConcurrent();
 
             // Two sequential parallel jobs on independent dims. Each job may
             // place ops in different bag slots for the same entity — at

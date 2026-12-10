@@ -38,7 +38,7 @@ namespace Trecs.Internal
         readonly JobSchedulerData* _data;
 
         // By index, as Burst code names them: Data.Worlds holds their native accessors.
-        readonly List<WorldAccessor> _worlds = new();
+        readonly List<AccessorRecord> _worlds = new();
 
         // By ComponentTypeIndex: a lookup for each group list; most types have one or two.
         List<CachedLookup>[] _lookupsByType = new List<CachedLookup>[64];
@@ -86,17 +86,20 @@ namespace Trecs.Internal
         internal ref JobTracker Tracker => ref _data->Tracker;
 
         /// <returns>Its index among the worlds of the scheduler.</returns>
-        internal int AddWorld(WorldAccessor world)
+        internal int AddWorld(AccessorRecord world)
         {
             _worlds.Add(world);
-            _data->Worlds.Add(world.ToNative());
+            var state = AllocatorManager.Allocate<AccessorState>(_data->Worlds.Allocator);
+            *state = world.BuildState(_worlds.Count - 1);
+            state->Scheduler = _data;
+            _data->Worlds.Add(new ConcurrentWorld(state));
             FixedString64Bytes name = default;
             name.CopyFromTruncated(world.DebugName ?? "");
             _data->WorldNames.Add(name);
             return _worlds.Count - 1;
         }
 
-        internal WorldAccessor GetWorld(int index) => _worlds[index];
+        internal AccessorRecord GetWorld(int index) => _worlds[index];
 
         /// <summary>The lookup over these groups, shared by all who ask for it.</summary>
         internal int GetLookup<T>(ReadOnlyList<GroupIndex> groups)
@@ -342,7 +345,7 @@ namespace Trecs.Internal
 
         /// <summary>
         /// Track a job handle that doesn't have specific component access patterns.
-        /// Used for jobs that perform structural operations (e.g. NativeWorldAccessor)
+        /// Used for jobs that perform structural operations (e.g. ConcurrentWorld)
         /// or other work that just needs to complete at the next phase boundary. Main thread only.
         /// See <see cref="TrackJobRead"/> for the <paramref name="name"/> contract.
         /// </summary>

@@ -18,7 +18,7 @@ namespace Trecs.Samples.FeedingFrenzy101
         [WrapAsJob]
         static void Execute(
             in ConsumingFish fish,
-            in NativeWorldAccessor world,
+            in ConcurrentWorld world,
             [FromWorld(typeof(FrenzyTags.Meal))] in MealNutritionView.NativeFactory mealFactory
         )
         {

@@ -35,7 +35,7 @@ public class Diagnostics_TRECS015_996_999_CatchAllTests
                     public int* Ptr;
 
                     [Trecs.FromWorld]
-                    public Trecs.NativeComponentBufferRead<CPos> Buffer;
+                    public Trecs.ComponentBufferRead<CPos> Buffer;
 
                     public void Execute() { }
                 }

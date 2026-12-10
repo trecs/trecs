@@ -33,7 +33,7 @@ namespace Trecs.Samples.FeedingFrenzy101
                 .AddTo(_disposables);
         }
 
-        SystemWorld World { get; }
+        WorldAccessor World { get; }
 
         [ForEachEntity]
         void OnFishRemoved(in TargetMeal targetMeal)

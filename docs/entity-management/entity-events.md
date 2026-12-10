@@ -17,7 +17,7 @@ public partial class FishSystem : ISystem
 
     [OnRemoved]
     [ForEachEntity(typeof(FrenzyTags.Fish))]
-    static void OnFishRemoved(in TargetMeal targetMeal, in NativeWorldAccessor world)
+    static void OnFishRemoved(in TargetMeal targetMeal, WorldAccessor world)
     {
         if (targetMeal.Value.Exists(world))
             targetMeal.Value.Remove(world);
@@ -27,7 +27,7 @@ public partial class FishSystem : ISystem
 }
 ```
 
-A **static** method runs in Burst with `[RunInBurst]` on it or on the system, else in C#. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `NativeWorldAccessor`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
+A **static** method runs in Burst with `[RunInBurst]` on it or on the system, else in C#. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `ConcurrentWorld`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
 
 An **instance** method runs in C#, with access to the fields of the system.
 

@@ -10,13 +10,13 @@ In exchange, it skips the handle-to-index resolution that `EntityHandle` does in
 Every entity-targeted method on `EntityHandle` has a matching overload on `EntityIndex`:
 
 ```csharp
-// Inside a system, `World` is the system's SystemWorld.
+// Inside a system, `World` is the system's WorldAccessor.
 EntityIndex idx = handle.ToIndex(World);
 idx.SetTag<BallTags.Resting>(World);
 idx.Component<Position>(World).Write = newPos;
 ```
 
-The methods accept either a `WorldAccessor` (main thread) or a `NativeWorldAccessor` (jobs).
+The methods accept either a `WorldAccessor` (main thread) or a `ConcurrentWorld` (jobs).
 
 To convert back to a stable handle when you need to cross a submission boundary:
 

@@ -224,7 +224,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark
         partial struct SpawnMealJob : IJobFor
         {
             [FromWorld]
-            public NativeWorldAccessor World;
+            public ConcurrentWorld World;
 
             [ReadOnly]
             public NativeArray<EntityHandle> ReservedRefs;

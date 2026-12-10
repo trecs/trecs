@@ -27,7 +27,7 @@ namespace Trecs.Tests
         partial struct SumJob
         {
             [FromGlobalEntity]
-            public NativeComponentWrite<TestGlobalInt> Total;
+            public ComponentWrite<TestGlobalInt> Total;
 
             [ForEachEntity(typeof(TestAlpha))]
             readonly void Execute(in TestInt value) => Total.Value.Value += value.Value;

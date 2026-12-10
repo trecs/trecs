@@ -216,7 +216,7 @@ namespace Trecs.Internal
 
         void SetInputSystemsEnabled(bool enable)
         {
-            if (_accessor == null || _world.IsDisposed)
+            if (!_accessor.IsCreated || _world.IsDisposed)
             {
                 return;
             }
@@ -340,7 +340,7 @@ namespace Trecs.Internal
         bool TryGetRunner(out SystemRunner runner)
         {
             runner = null;
-            if (_accessor == null || _world.IsDisposed)
+            if (!_accessor.IsCreated || _world.IsDisposed)
             {
                 return false;
             }
@@ -505,7 +505,7 @@ namespace Trecs.Internal
         /// </summary>
         public void ClearFutureInputsAtCurrentFrame()
         {
-            if (_accessor == null || _world.IsDisposed)
+            if (!_accessor.IsCreated || _world.IsDisposed)
             {
                 return;
             }

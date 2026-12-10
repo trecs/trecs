@@ -6,8 +6,6 @@ namespace Trecs
 {
     internal class EcsStructuralOps
     {
-        static readonly TrecsProfilerMarker _addEntityMarker = new("EntitySubmitter.AddEntity");
-
         readonly TrecsLog _log;
 
         readonly EntitySubmitter _entitySubmitter;
@@ -45,40 +43,6 @@ namespace Trecs
         {
             TrecsAssert.That(!_isDisposed);
             _entitySubmitter.Preallocate(group, initialCapacity, componentBuilders);
-        }
-
-        internal EntityInitializer AddEntity(
-            GroupIndex group,
-            string callerFile = "",
-            int callerLine = 0
-        )
-        {
-            TrecsAssert.That(!_isDisposed);
-
-            var resolvedTemplate = _worldInfo.GetResolvedTemplateForGroup(group);
-
-            if (_log.IsTraceEnabled())
-            {
-                _log.Trace(
-                    "Constructing entity with components {0}",
-                    resolvedTemplate
-                        .ComponentDeclarations.Select(c => c.ComponentType.ToString())
-                        .Join(", ")
-                );
-            }
-
-            _log.Trace("Building new entity of type {0}", resolvedTemplate);
-
-            using (_addEntityMarker.Auto())
-            {
-                return _entitySubmitter.AddEntity(
-                    group,
-                    resolvedTemplate.ComponentBuilders,
-                    resolvedTemplate.DebugName,
-                    callerFile,
-                    callerLine
-                );
-            }
         }
 
         internal void QueueSetTag(int accessorId, EntityIndex from, Tag tag)
@@ -144,14 +108,20 @@ namespace Trecs
             return result;
         }
 
-        internal NativeWorldAccessor GetNativeWorldAccessor(
+        internal AccessorState GetAccessorState(
             int accessorId,
-            NativeWorldAccessorFlags flags,
+            int schedulerIndex,
+            AccessorFlags flags,
             bool isFixed
         )
         {
             TrecsAssert.That(!_isDisposed);
-            return _entitySubmitter.ProvideNativeWorldAccessor(accessorId, flags, isFixed);
+            return _entitySubmitter.ProvideAccessorState(
+                accessorId,
+                schedulerIndex,
+                flags,
+                isFixed
+            );
         }
 
         internal NativeArray<EntityHandle> BatchClaimIds(int count, Allocator allocator)

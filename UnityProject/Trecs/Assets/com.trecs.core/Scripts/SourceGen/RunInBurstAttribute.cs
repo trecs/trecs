@@ -13,7 +13,7 @@ namespace Trecs
     /// <remarks>
     /// Use this, not <c>[BurstCompile]</c>, on the methods of a system. Burst compiles a static
     /// <c>[BurstCompile]</c> method as a direct call, and a direct call refuses components by
-    /// value and <c>in NativeWorldAccessor</c>.
+    /// value and <c>in ConcurrentWorld</c>.
     /// </remarks>
     [AttributeUsage(
         AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Method,

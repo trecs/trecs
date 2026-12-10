@@ -338,7 +338,7 @@ namespace Trecs
             _eventsManager = eventsManager;
             _world = world;
             _groups = groups;
-            _debugName = world?.DebugName;
+            _debugName = world.IsCreated ? world.DebugName : null;
 
             AssertNoVariableUpdateOnlyGroupsForFixedRole();
         }
@@ -355,7 +355,7 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void AssertNoVariableUpdateOnlyGroupsForFixedRole()
         {
-            if (_world == null || _world.Role != AccessorRole.Fixed)
+            if (!_world.IsCreated || _world.Role != AccessorRole.Fixed)
             {
                 return;
             }
@@ -443,21 +443,21 @@ namespace Trecs
         }
 
         public EntityEventsSubscription OnAdded(
-            Action<GroupIndex, EntityRange, SystemWorld> observer
+            Action<GroupIndex, EntityRange, WorldAccessor> observer
         )
         {
             return OnAdded((group, indices) => observer(group, indices, _world));
         }
 
         public EntityEventsSubscription OnRemoved(
-            Action<GroupIndex, EntityRange, SystemWorld> observer
+            Action<GroupIndex, EntityRange, WorldAccessor> observer
         )
         {
             return OnRemoved((group, indices) => observer(group, indices, _world));
         }
 
         public EntityEventsSubscription OnMoved(
-            Action<GroupIndex, EntityRange, SystemWorld> observer
+            Action<GroupIndex, EntityRange, WorldAccessor> observer
         )
         {
             return OnMoved((from, to, indices) => observer(to, indices, _world));

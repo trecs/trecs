@@ -132,7 +132,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
         [WrapAsJob]
         static void RunWrapAsJobAspect(
             in Fish fish,
-            in NativeWorldAccessor world,
+            in ConcurrentWorld world,
             [PassThroughArgument] IdleBobSystemSettings settings
         )
         {
@@ -151,7 +151,7 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
             in UniformScale uniformScale,
             ref Position position,
             EntityHandle entityHandle,
-            in NativeWorldAccessor world,
+            in ConcurrentWorld world,
             [PassThroughArgument] IdleBobSystemSettings settings
         )
         {
@@ -260,14 +260,14 @@ namespace Trecs.Samples.FeedingFrenzyBenchmark.Sets
             public float BobBaseY;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeEntitySetIndices<FrenzySets.NotEating> FilterIndices;
+            public JobSetIndices<FrenzySets.NotEating> FilterIndices;
 
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferRead<UniformScale> Scales;
+            public ComponentBufferRead<UniformScale> Scales;
 
             [NativeDisableParallelForRestriction]
             [FromWorld(typeof(FrenzyTags.Fish))]
-            public NativeComponentBufferWrite<Position> Positions;
+            public ComponentBufferWrite<Position> Positions;
 
             public void Execute(int i)
             {

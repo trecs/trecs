@@ -4,7 +4,7 @@ namespace Trecs.Samples.JobSystem
 {
     /// <summary>
     /// Same logic implemented two ways: main-thread and [WrapAsJob].
-    /// The job version must be static and use NativeWorldAccessor instead of World.
+    /// The job version must be static and use ConcurrentWorld instead of World.
     /// The source generator creates the Burst-compiled job struct automatically.
     /// </summary>
     [RunInBurst]
@@ -21,7 +21,7 @@ namespace Trecs.Samples.JobSystem
         static void ExecuteAsJob(
             in Velocity velocity,
             ref Position position,
-            in NativeWorldAccessor world
+            in ConcurrentWorld world
         )
         {
             position.Value += world.DeltaTime * velocity.Value;

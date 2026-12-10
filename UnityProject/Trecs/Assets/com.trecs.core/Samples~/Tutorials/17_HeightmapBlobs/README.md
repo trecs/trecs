@@ -54,7 +54,7 @@ selects which path to demonstrate:
   struct with the height grid inline (`FixedArray256<float>`), behind a
   `NativeSharedPtr<NativeHeightmapData>` component. `NativeHeightmapFollower`
   is a `[WrapAsJob]` Burst job that resolves the pointer via
-  `NativeWorldAccessor.SharedPtrResolver` and reads the heights inline.
+  `ConcurrentWorld.SharedPtrResolver` and reads the heights inline.
   Capped at 256 cells by the inline storage.
 
 - **`NativeSharedPtrTakingOwnership`** — `NativeHeightmapDataLarge` is a

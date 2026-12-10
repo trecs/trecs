@@ -68,7 +68,7 @@ Shows accessing a *different* entity type inside a `[WrapAsJob]` method — `[Fr
 [WrapAsJob]
 static void Execute(
     in ConsumingFish fish,
-    in NativeWorldAccessor world,
+    in ConcurrentWorld world,
     [FromWorld(typeof(FrenzyTags.Meal))]
         in MealNutritionView.NativeFactory mealFactory
 )
@@ -97,7 +97,7 @@ Applies sinusoidal bobbing to idle fish. The per-iteration `EntityHandle` gives 
 ```csharp
 [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
 [WrapAsJob]
-static void Execute(in Fish fish, EntityHandle handle, in NativeWorldAccessor world)
+static void Execute(in Fish fish, EntityHandle handle, in ConcurrentWorld world)
 {
     float phaseOffset = handle.Id * GoldenRatio;
     float y = 0.3f * fish.UniformScale * math.sin(3f * world.ElapsedTime + phaseOffset);
@@ -111,7 +111,7 @@ static void Execute(in Fish fish, EntityHandle handle, in NativeWorldAccessor wo
 
 Shrinks all fish over time, removes those too small, and colors them by current size.
 
-Shows `[PassThroughArgument]` for passing configuration into a job, and entity removal from a parallel job via `NativeWorldAccessor`:
+Shows `[PassThroughArgument]` for passing configuration into a job, and entity removal from a parallel job via `ConcurrentWorld`:
 
 ```csharp
 [ForEachEntity(typeof(FrenzyTags.Fish))]
@@ -120,7 +120,7 @@ static void ExecuteImpl(
     ref UniformScale scale,
     ref ColorComponent color,
     EntityHandle handle,
-    in NativeWorldAccessor world,
+    in ConcurrentWorld world,
     [PassThroughArgument] Settings settings
 )
 {
@@ -150,7 +150,7 @@ public partial class VisualSmoothingSystem : ISystem
 {
     [ForEachEntity(typeof(FrenzyTags.Fish))]
     [WrapAsJob]
-    static void Execute(in Fish fish, in NativeWorldAccessor world)
+    static void Execute(in Fish fish, in ConcurrentWorld world)
     {
         float t = math.saturate(world.DeltaTime * ChaseSpeed);
         fish.Position = math.lerp(fish.Position, fish.SimPosition, t);

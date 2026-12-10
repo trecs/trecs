@@ -319,10 +319,10 @@ namespace Trecs.SourceGen
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 2,
-                $"void {methodName}(GroupIndex __group, EntityRange __indices, SystemWorld __systemWorld{customArgsDecStr})"
+                $"void {methodName}(GroupIndex __group, EntityRange __indices, WorldAccessor __systemWorld{customArgsDecStr})"
             );
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "var __world = __systemWorld.Accessor;");
+            sb.AppendLine(3, "var __world = __systemWorld;");
             GenerateRangeIteration(sb, methodName, v, 3);
             sb.AppendLine(2, "}");
             sb.AppendLine();
@@ -352,9 +352,9 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, $"void {methodName}(SystemWorld __systemWorld{customArgsDecStr})");
+            sb.AppendLine(2, $"void {methodName}(WorldAccessor __systemWorld{customArgsDecStr})");
             sb.AppendLine(2, "{");
-            sb.AppendLine(3, "var __world = __systemWorld.Accessor;");
+            sb.AppendLine(3, "var __world = __systemWorld;");
 
             if (v.HasSet)
             {
@@ -514,7 +514,7 @@ namespace Trecs.SourceGen
             {
                 sb.AppendLine(indentLevel, $"var {worldName} = {builderVar}.World;");
                 if (NeedsSystemWorld(v))
-                    sb.AppendLine(indentLevel, $"var __systemWorld = (SystemWorld){worldName};");
+                    sb.AppendLine(indentLevel, $"var __systemWorld = (WorldAccessor){worldName};");
             }
 
             EmitSetAccessorDeclarations(sb, v, indentLevel, worldName);
@@ -575,7 +575,7 @@ namespace Trecs.SourceGen
             {
                 sb.AppendLine(indentLevel, $"var {worldName} = {builderVar}.World;");
                 if (NeedsSystemWorld(v))
-                    sb.AppendLine(indentLevel, $"var __systemWorld = (SystemWorld){worldName};");
+                    sb.AppendLine(indentLevel, $"var __systemWorld = (WorldAccessor){worldName};");
             }
 
             EmitSetAccessorDeclarations(sb, v, indentLevel, worldName);

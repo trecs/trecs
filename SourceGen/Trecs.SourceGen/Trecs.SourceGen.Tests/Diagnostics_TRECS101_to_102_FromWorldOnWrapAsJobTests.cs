@@ -64,7 +64,7 @@ public class Diagnostics_TRECS101_to_102_FromWorldOnWrapAsJobTests
                     [Trecs.WrapAsJob]
                     static void Process(
                         in PlayerView player,
-                        [Trecs.FromWorld] in Trecs.NativeComponentBufferRead<CMeal> meals
+                        [Trecs.FromWorld] in Trecs.ComponentBufferRead<CMeal> meals
                     ) { }
                 }
             }

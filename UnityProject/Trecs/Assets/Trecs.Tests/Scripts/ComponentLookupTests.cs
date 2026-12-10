@@ -7,16 +7,16 @@ using NAssert = NUnit.Framework.Assert;
 namespace Trecs.Tests
 {
     [TestFixture]
-    public class NativeComponentLookupTests
+    public class ComponentLookupTests
     {
-        static NativeComponentLookupRead<TestInt> CreateLookupRead(SystemWorld a, TagSet tags) =>
-            a.Accessor.CreateNativeComponentLookupReadForJob<TestInt>(
-                a.Accessor.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+        static ComponentLookupRead<TestInt> CreateLookupRead(WorldAccessor a, TagSet tags) =>
+            a.CreateNativeComponentLookupReadForJob<TestInt>(
+                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 
-        static NativeComponentLookupWrite<TestInt> CreateLookupWrite(SystemWorld a, TagSet tags) =>
-            a.Accessor.CreateNativeComponentLookupWriteForJob<TestInt>(
-                a.Accessor.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
+        static ComponentLookupWrite<TestInt> CreateLookupWrite(WorldAccessor a, TagSet tags) =>
+            a.CreateNativeComponentLookupWriteForJob<TestInt>(
+                a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 
         #region Read Lookup — Single GroupIndex
@@ -246,7 +246,7 @@ namespace Trecs.Tests
     {
         [NativeDisableParallelForRestriction]
         [FromWorld(Tag = typeof(TestGamma))]
-        NativeComponentLookupWrite<TestInt> _values;
+        ComponentLookupWrite<TestInt> _values;
 
         [ForEachEntity(Tag = typeof(TestGamma))]
         void Execute(EntityIndex self, ref TestVec vec)
@@ -276,7 +276,7 @@ namespace Trecs.Tests
             var all = new LookupWriteAcrossGroupsJob().ScheduleParallel(a);
 
             // Each group job is the writer of its own group's iterated component.
-            var scheduler = a.Accessor.GetJobSchedulerForJob();
+            var scheduler = a.GetJobSchedulerForJob();
             var groupA = a.WorldInfo.GetSingleGroupWithTags(partitionA);
             var groupB = a.WorldInfo.GetSingleGroupWithTags(partitionB);
             var jobA = scheduler.IncludeReadDep(default, ResourceId.Component<TestVec>(), groupA);

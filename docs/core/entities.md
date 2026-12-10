@@ -56,7 +56,7 @@ Note that `.AssertComplete()` is optional.  This verifies that every non-optiona
 
 ## Creating entities in jobs
 
-Entities can also be created from Burst jobs via [`NativeWorldAccessor`](../performance/jobs-and-burst.md#nativeworldaccessor). There are two forms depending on whether you need the handle afterward.
+Entities can also be created from Burst jobs via [`ConcurrentWorld`](../performance/jobs-and-burst.md#nativeworldaccessor). There are two forms depending on whether you need the handle afterward.
 
 **Pre-reserved handles** — use when the caller needs to track the entity after the add (subsequent move, remove, or component lookup by handle):
 
@@ -76,7 +76,7 @@ nativeAccessor.AddEntity<MyTag>(sortKey: (uint)i)
     .Set(new MyComponent { Value = 42 });
 ```
 
-The submitter claims an `EntityHandle` for each fire-and-forget add on the main thread *after* the deterministic sort runs, so id assignment follows sort-key order rather than bag-thread arrival order. The entity is still addressable by tag / query after [submission](../entity-management/structural-changes.md) — the caller just doesn't get a handle back from the add site. The returned `NativeAnonymousEntityInitializer` exposes only `.Set<T>()` (no `.Handle` property), reflecting the API contract.
+The submitter claims an `EntityHandle` for each fire-and-forget add on the main thread *after* the deterministic sort runs, so id assignment follows sort-key order rather than bag-thread arrival order. The entity is still addressable by tag / query after [submission](../entity-management/structural-changes.md) — the caller just doesn't get a handle back from the add site. The returned `AnonymousEntityInitializer` exposes only `.Set<T>()` (no `.Handle` property), reflecting the API contract.
 
 The two forms compose freely in the same job — mix them per call site based on whether you need the handle.
 

@@ -5,13 +5,13 @@ namespace Trecs
     /// and index pair, exposing the component via <see cref="Value"/>. Obtained from
     /// <c>[FromWorld]</c> fields on job structs.
     /// </summary>
-    public readonly struct NativeComponentRead<T>
+    public readonly struct ComponentRead<T>
         where T : unmanaged, IEntityComponent
     {
-        readonly NativeComponentBufferRead<T> _buffer;
+        readonly ComponentBufferRead<T> _buffer;
         readonly int _index;
 
-        public NativeComponentRead(NativeComponentBufferRead<T> buffer, int index)
+        public ComponentRead(ComponentBufferRead<T> buffer, int index)
         {
             _buffer = buffer;
             _index = index;

@@ -16,7 +16,7 @@ The `Flavor` field on `SampleSettings` (or `FlavorOverride` from tests) selects 
 
 - **`ManagedSharedPtr`** — `HeightmapData` is a managed class holding a `float[]`, lives on the world's shared heap behind a 12-byte `SharedPtr<HeightmapData>` component. The class is marked `[Immutable]` and structurally audited by TRECS126 (class adoption path). `ManagedHeightmapFollower` runs on the main thread and dereferences via `heightmap.Value.Get(World)`.
 
-- **`NativeSharedPtrInline`** — `NativeHeightmapData` is an unmanaged struct with the height grid inline (`FixedArray256<float>`), behind a `NativeSharedPtr<NativeHeightmapData>` component. `NativeHeightmapFollower` is a `[WrapAsJob]` Burst job that resolves the pointer via `NativeWorldAccessor.SharedPtrResolver` and reads the heights inline. Simplest seed path: `NativeSharedPtr.Alloc(in value)` does a memcpy of the built blob into the heap slot. Capped at 256 cells by the inline storage.
+- **`NativeSharedPtrInline`** — `NativeHeightmapData` is an unmanaged struct with the height grid inline (`FixedArray256<float>`), behind a `NativeSharedPtr<NativeHeightmapData>` component. `NativeHeightmapFollower` is a `[WrapAsJob]` Burst job that resolves the pointer via `ConcurrentWorld.SharedPtrResolver` and reads the heights inline. Simplest seed path: `NativeSharedPtr.Alloc(in value)` does a memcpy of the built blob into the heap slot. Capped at 256 cells by the inline storage.
 
 - **`NativeSharedPtrTakingOwnership`** — `NativeHeightmapDataLarge` is a small header struct (descriptor) with a `BlobArray<float> Heights` field whose data lives in the same allocation via relative offsets. Seeded via [`BlobBuilder`](../experimental/blob-builder.md) + `NativeSharedPtr.AllocTakingOwnership`: the builder reserves space for the root and heights together, fills the heights into its working buffer, then memcpys the buffer into a single persistent heap allocation that the heap takes ownership of. Saves the stack-to-field copy the inline flavor pays, and has no inline cap; same Burst-job read path as the inline variant.
 
@@ -127,7 +127,7 @@ if (!NativeSharedPtr.TryGet(world, blobId, out _nativeLargeAnchor))
 
 ## Sampling in a Burst job
 
-The native flavor's sampling system is a `[WrapAsJob]` static method that resolves the pointer through the `NativeWorldAccessor`:
+The native flavor's sampling system is a `[WrapAsJob]` static method that resolves the pointer through the `ConcurrentWorld`:
 
 ```csharp
 [ForEachEntity(typeof(SampleTags.Character), typeof(SampleTags.NativeFollower))]
@@ -135,7 +135,7 @@ The native flavor's sampling system is a `[WrapAsJob]` static method that resolv
 static void Execute(
     in NativeHeightmapRef heightmap,
     ref Position position,
-    in NativeWorldAccessor world)
+    in ConcurrentWorld world)
 {
     var data = heightmap.Value.Read(world).Value;
     // ... bilinear sample over data.Heights, write to position.Value.y
@@ -161,7 +161,7 @@ Same as Sample 14: the scene initializer holds the seeder anchor (`SharedPtr` / 
 
 - **Content-derived `BlobId`** — hash the inputs that determine the blob's content via `UniqueHashGenerator.Generate(descriptor)` and feed the result into `new BlobId(hash)`
 - **`SharedPtr.GetOrAlloc(world, id, factory)`** — cache-miss-only factory invocation; same recipe ⇒ skip the rebuild
-- **`NativeSharedPtr` + `[WrapAsJob]`** — Burst-job sampling of an unmanaged shared blob via `NativeWorldAccessor`
+- **`NativeSharedPtr` + `[WrapAsJob]`** — Burst-job sampling of an unmanaged shared blob via `ConcurrentWorld`
 - **`BlobBuilder` + `BlobArray<T>`** — relocatable single-allocation blob layout via relative offsets; seed-site `using` block with no `unsafe` code. See [BlobBuilder](../experimental/blob-builder.md).
 - **`BlitSerializer<T>` + `UniqueHashGenerator`** — the bytes-to-hash pipeline for any blittable typed input
 - **Off-snapshot storage** — immutable shared blobs sit outside the per-frame snapshot path; only the `BlobId` round-trips on snapshot / rollback

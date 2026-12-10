@@ -43,7 +43,7 @@ namespace Trecs.Internal
 
         internal NativeSharedPtrResolver(NativeArray<IntPtr> chunkDirectory)
         {
-            _chunkDirectory = chunkDirectory;
+            _chunkDirectory = NativeHeapResolver.WithFreeSafety(chunkDirectory);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

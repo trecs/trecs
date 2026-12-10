@@ -7,7 +7,7 @@ using NAssert = NUnit.Framework.Assert;
 namespace Trecs.Tests
 {
     [TestFixture]
-    public class NativeEntityHandleBufferTests
+    public class EntityHandleBufferTests
     {
         #region Basic Indexing
 
@@ -23,7 +23,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
+            var buffer = a.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(3, buffer.Length);
         }
@@ -40,7 +40,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
+            var buffer = a.GetEntityHandleBufferForJob(group);
 
             // Buffer iteration order is group-storage order. For each slot,
             // the handle must match what GetEntityHandle(EntityIndex) reports.
@@ -95,7 +95,7 @@ namespace Trecs.Tests
             // The buffer must return the NEW handle (new Version), not the stale one.
             // If the two-load path ever reads a stale Version, this fails.
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
+            var buffer = a.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(1, buffer.Length);
             NAssert.AreEqual(newHandle, buffer[0]);
@@ -130,7 +130,7 @@ namespace Trecs.Tests
             a.Submit();
 
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
-            var buffer = a.Accessor.GetEntityHandleBufferForJob(group);
+            var buffer = a.GetEntityHandleBufferForJob(group);
 
             NAssert.AreEqual(2, buffer.Length);
 

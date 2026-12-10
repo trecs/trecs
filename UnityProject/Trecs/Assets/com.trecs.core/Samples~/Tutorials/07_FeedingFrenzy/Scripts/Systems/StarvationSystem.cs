@@ -11,7 +11,7 @@ namespace Trecs.Samples.FeedingFrenzy101
     ///
     /// Demonstrates: [WrapAsJob] with a single-tag filter that matches
     /// multiple partition groups (both Eating and NotEating fish), and
-    /// entity removal via NativeWorldAccessor in a parallel job.
+    /// entity removal via ConcurrentWorld in a parallel job.
     /// </summary>
     [RunInBurst]
     public partial class StarvationSystem : ISystem
@@ -29,7 +29,7 @@ namespace Trecs.Samples.FeedingFrenzy101
             ref UniformScale scale,
             ref ColorComponent color,
             EntityHandle handle,
-            in NativeWorldAccessor world,
+            in ConcurrentWorld world,
             [PassThroughArgument] Settings settings
         )
         {

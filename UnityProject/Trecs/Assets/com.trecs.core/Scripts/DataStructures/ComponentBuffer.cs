@@ -18,7 +18,7 @@ namespace Trecs
     /// </summary>
     [NativeContainer]
     [NativeContainerIsReadOnly]
-    public readonly unsafe struct NativeComponentBufferRead<T>
+    public readonly unsafe struct ComponentBufferRead<T>
         where T : unmanaged
     {
         readonly NativeBuffer<T> _nb;
@@ -27,7 +27,7 @@ namespace Trecs
         readonly AtomicSafetyHandle m_Safety;
 
         static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
-            NativeComponentBufferRead<T>
+            ComponentBufferRead<T>
         >();
 #endif
 
@@ -41,7 +41,7 @@ namespace Trecs
                 if (s_staticSafetyId.Data == 0)
                 {
                     s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
-                        NativeComponentBufferRead<T>
+                        ComponentBufferRead<T>
                     >();
                 }
 
@@ -50,18 +50,18 @@ namespace Trecs
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeComponentBufferRead(NativeBuffer<T> nb, AtomicSafetyHandle safety)
+        public ComponentBufferRead(NativeBuffer<T> nb, AtomicSafetyHandle safety)
         {
             _nb = nb;
             m_Safety = safety;
-            CollectionHelper.SetStaticSafetyId<NativeComponentBufferRead<T>>(
+            CollectionHelper.SetStaticSafetyId<ComponentBufferRead<T>>(
                 ref m_Safety,
                 ref s_staticSafetyId.Data
             );
         }
 #else
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeComponentBufferRead(NativeBuffer<T> nb)
+        public ComponentBufferRead(NativeBuffer<T> nb)
         {
             _nb = nb;
         }
@@ -103,10 +103,10 @@ namespace Trecs
 
     /// <summary>
     /// Writable safety-checked view over a single group's component buffer.
-    /// See <see cref="NativeComponentBufferRead{T}"/> for safety details.
+    /// See <see cref="ComponentBufferRead{T}"/> for safety details.
     /// </summary>
     [NativeContainer]
-    public readonly unsafe struct NativeComponentBufferWrite<T>
+    public readonly unsafe struct ComponentBufferWrite<T>
         where T : unmanaged
     {
         readonly NativeBuffer<T> _nb;
@@ -115,7 +115,7 @@ namespace Trecs
         readonly AtomicSafetyHandle m_Safety;
 
         static readonly SharedStatic<int> s_staticSafetyId = SharedStatic<int>.GetOrCreate<
-            NativeComponentBufferWrite<T>
+            ComponentBufferWrite<T>
         >();
 #endif
 
@@ -127,7 +127,7 @@ namespace Trecs
                 if (s_staticSafetyId.Data == 0)
                 {
                     s_staticSafetyId.Data = AtomicSafetyHandle.NewStaticSafetyId<
-                        NativeComponentBufferWrite<T>
+                        ComponentBufferWrite<T>
                     >();
                 }
 
@@ -135,7 +135,7 @@ namespace Trecs
             }
         }
 
-        internal NativeComponentBufferWrite(
+        internal ComponentBufferWrite(
             NativeBuffer<T> nb,
             AtomicSafetyHandle safety,
             int staticSafetyId
@@ -147,18 +147,18 @@ namespace Trecs
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeComponentBufferWrite(NativeBuffer<T> nb, AtomicSafetyHandle safety)
+        public ComponentBufferWrite(NativeBuffer<T> nb, AtomicSafetyHandle safety)
         {
             _nb = nb;
             m_Safety = safety;
-            CollectionHelper.SetStaticSafetyId<NativeComponentBufferWrite<T>>(
+            CollectionHelper.SetStaticSafetyId<ComponentBufferWrite<T>>(
                 ref m_Safety,
                 ref s_staticSafetyId.Data
             );
         }
 #else
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeComponentBufferWrite(NativeBuffer<T> nb)
+        public ComponentBufferWrite(NativeBuffer<T> nb)
         {
             _nb = nb;
         }

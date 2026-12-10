@@ -327,7 +327,7 @@ namespace Trecs.Tests
     /// </summary>
     partial class FixedAlienAccessorReader : ISystem
     {
-        public SystemWorld AlienAccessor;
+        public WorldAccessor AlienAccessor;
 
         public void Execute()
         {
@@ -341,7 +341,7 @@ namespace Trecs.Tests
     [ExecuteIn(SystemPhase.Presentation)]
     partial class PresentationAlienAccessorReader : ISystem
     {
-        public SystemWorld AlienAccessor;
+        public WorldAccessor AlienAccessor;
 
         public void Execute()
         {
@@ -379,7 +379,7 @@ namespace Trecs.Tests
             // the standalone Globals template that this test fixture builds.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 7 });
+                World.AddInput(idx, new WritePhaseInputComp { Value = 7 });
                 return;
             }
         }
@@ -497,7 +497,7 @@ namespace Trecs.Tests
             // entity-resolution path so we don't need a particular target.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.Accessor.RemoveEntity(idx);
+                idx.Remove(World);
                 return;
             }
         }
@@ -512,7 +512,7 @@ namespace Trecs.Tests
             {
                 // Target tag is irrelevant — AssertCanMakeStructuralChanges
                 // throws before the dim is resolved.
-                World.Accessor.SetTag<WritePhaseSetTag>(idx);
+                idx.SetTag<WritePhaseSetTag>(World);
                 return;
             }
         }
@@ -551,7 +551,7 @@ namespace Trecs.Tests
             // rather than GlobalEntityHandle.
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 1 });
+                World.AddInput(idx, new WritePhaseInputComp { Value = 1 });
                 return;
             }
         }
@@ -564,7 +564,7 @@ namespace Trecs.Tests
         {
             foreach (var idx in World.Query().WithTags(TestTags.Alpha).Indices())
             {
-                World.Accessor.AddInput(idx, new WritePhaseInputComp { Value = 2 });
+                World.AddInput(idx, new WritePhaseInputComp { Value = 2 });
                 return;
             }
         }
