@@ -437,6 +437,12 @@ namespace Trecs
             where T4 : unmanaged, IEntityComponent =>
             new(_query.WithoutComponents<T1, T2, T3, T4>(), _set);
 
+        public SparseQueryBuilder WithComponents(ComponentTypeIdSet components) =>
+            new(_query.WithComponents(components), _set);
+
+        public SparseQueryBuilder WithoutComponents(ComponentTypeIdSet components) =>
+            new(_query.WithoutComponents(components), _set);
+
         public WorldAccessor World => _query.World;
 
         public EntityIndex SingleIndex()
