@@ -14,7 +14,7 @@ namespace Trecs
     /// For deferred mutations use <see cref="ConcurrentWorld.Set{TSet}"/>.
     /// <see cref="SetRead{T}"/> wraps one.
     /// </summary>
-    public struct JobSetRead<TSet>
+    public readonly struct JobSetRead<TSet>
         where TSet : struct, IEntitySet
     {
         [NativeDisableContainerSafetyRestriction]
@@ -34,7 +34,7 @@ namespace Trecs
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal bool Contains(EntityIndex entityIndex)
+        public bool Contains(EntityIndex entityIndex)
         {
             var group = entityIndex.GroupIndex;
             if (group.IsNull)

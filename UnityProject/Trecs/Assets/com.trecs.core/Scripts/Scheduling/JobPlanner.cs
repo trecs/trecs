@@ -69,7 +69,6 @@ namespace Trecs.Internal
             return data.Plans.Length - 1;
         }
 
-        /// <param name="group">Null: the global entity's group.</param>
         /// <returns>The column of a component in a group, with the role rules checked. NoColumn: the group lacks the component.</returns>
         public static int FindColumn(
             ref JobSchedulerData data,
@@ -79,11 +78,6 @@ namespace Trecs.Internal
             bool isWrite
         )
         {
-            if (group.IsNull)
-            {
-                group = data.Facts.Global;
-            }
-
             int column = data.Table.Find(component, group);
             if (column != ComponentTable.NoColumn)
             {
@@ -92,6 +86,45 @@ namespace Trecs.Internal
             }
 
             return column;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        public static void CheckAndLogColumnAccess(
+            ref JobSchedulerData data,
+            int world,
+            int column,
+            bool isWrite
+        )
+        {
+            ref var col = ref data.Table[column];
+            var key = new ColumnKey
+            {
+                World = world,
+                Group = col.Group,
+                Component = col.Component,
+                IsWrite = (byte)(isWrite ? 1 : 0),
+            };
+            if (!data.AccessColumns.ContainsKey(key))
+            {
+                AssertCanAccess(ref data, world, column, isWrite);
+                data.LogAccess(world, col.Group, col.Component, isWrite);
+                data.AccessColumns.Add(key, column);
+            }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        public static void CheckAndLogLookupAccess(
+            ref JobSchedulerData data,
+            int world,
+            int lookup,
+            bool isWrite
+        )
+        {
+            var columns = data.Lookups[lookup].Columns;
+            for (int i = columns.start; i < columns.end; i++)
+            {
+                CheckAndLogColumnAccess(ref data, world, data.ColumnIndices[i], isWrite);
+            }
         }
 
         static JobField MakeField(
@@ -107,6 +140,7 @@ namespace Trecs.Internal
                 Offset = spec.Offset,
                 StaticSafetyId = spec.StaticSafetyId,
                 Columns = new RangeInt(data.ColumnIndices.Length, 0),
+                Found = ComponentTable.NoColumn,
             };
             var tags =
                 spec.TagParameter < 0
@@ -177,18 +211,14 @@ namespace Trecs.Internal
                     break;
                 case JobFieldKind.SingleRead:
                 case JobFieldKind.SingleWrite:
+                {
+                    int resource = data.Table.GetResource(spec.Component);
                     for (int g = 0; g < data.Facts.Count; g++)
                     {
                         var group = GroupIndex.FromIndex(g);
                         if (data.Facts.HasTags(group, tags))
                         {
-                            int column = FindColumn(
-                                ref data,
-                                key.World,
-                                group,
-                                spec.Component,
-                                isWrite
-                            );
+                            int column = data.Table.Find(resource, group);
                             if (column != ComponentTable.NoColumn)
                             {
                                 AddColumn(ref data, ref field, column);
@@ -197,36 +227,15 @@ namespace Trecs.Internal
                     }
 
                     break;
+                }
                 case JobFieldKind.LookupRead:
                 case JobFieldKind.LookupWrite:
                     field.Lookup = data.GetLookup(data.Table.GetResource(spec.Component), tags);
-                    LogLookupAccess(ref data, key.World, tags, spec.Component, isWrite);
+                    CheckAndLogLookupAccess(ref data, key.World, field.Lookup, isWrite);
                     break;
             }
 
             return field;
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        static void LogLookupAccess(
-            ref JobSchedulerData data,
-            int world,
-            TagSet tags,
-            TypeId component,
-            bool isWrite
-        )
-        {
-            for (int g = 0; g < data.Facts.Count; g++)
-            {
-                var group = GroupIndex.FromIndex(g);
-                if (
-                    data.Facts.HasTags(group, tags)
-                    && data.Table.Find(component, group) != ComponentTable.NoColumn
-                )
-                {
-                    data.LogAccess(world, group, component, isWrite);
-                }
-            }
         }
 
         static void AddColumn(ref JobSchedulerData data, ref JobField field, int column)

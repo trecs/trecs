@@ -17,6 +17,8 @@ cd SourceGen/Trecs.SourceGen && ./build_and_install.sh
 
 Run tests via Unity Test Runner (Window > General > Test Runner) in **EditMode**.
 
+A cold `Unity.exe -batchmode -runTests` run takes several minutes for startup, compilation, and domain reload. Make all edits first. Pass `-testFilter` with only the changed test methods or the single fixture that the change touches.
+
 ## Code Style
 
 Uses [CSharpier](https://csharpier.com/) for formatting:

@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using Trecs.Internal;
 using Unity.Burst;
+using Unity.Jobs;
 using NAssert = NUnit.Framework.Assert;
 
 namespace Trecs.Tests
@@ -44,6 +45,50 @@ namespace Trecs.Tests
     /// </summary>
     [Immutable]
     sealed class WritePhaseHeapPayload { }
+
+    [BurstCompile]
+    partial struct LookupSimWriteJob : IJob
+    {
+        [FromWorld(Tag = typeof(TestAlpha))]
+        ComponentLookupWrite<WritePhaseSimComp> _lookup;
+
+        public void Execute() { }
+    }
+
+    [BurstCompile]
+    partial struct LookupRenderReadJob : IJob
+    {
+        [FromWorld(Tag = typeof(TestAlpha))]
+        ComponentLookupRead<WritePhaseRenderComp> _lookup;
+
+        public void Execute() { }
+    }
+
+    [BurstCompile]
+    partial struct LookupConstantWriteJob : IJob
+    {
+        [FromWorld(Tag = typeof(TestAlpha))]
+        ComponentLookupWrite<WritePhaseConstantComp> _lookup;
+
+        public void Execute() { }
+    }
+
+    [BurstCompile]
+    partial struct LookupInputWriteJob : IJob
+    {
+        [FromWorld(Tag = typeof(TestAlpha))]
+        ComponentLookupWrite<WritePhaseInputComp> _lookup;
+
+        public void Execute() { }
+    }
+
+    partial class FixedDeltaTimeReader : ISystem
+    {
+        public void Execute()
+        {
+            _ = World.DeltaTime;
+        }
+    }
 
     [ExecuteIn(SystemPhase.Presentation)]
     partial class PresentationSimWriter : ISystem
@@ -1140,6 +1185,73 @@ namespace Trecs.Tests
                 NAssert.AreEqual(7, env.Accessor.Component<WritePhaseInputComp>(idx).Read.Value);
                 return;
             }
+        }
+
+        [Test]
+        public void Lookup_EnforcesRoleConstantInputAndVuoRules()
+        {
+            using var env = CreateEnvWithSystem(new FixedSimWriter());
+            var fixedAccessor = env.World.CreateAccessor(AccessorRole.Fixed, "FixedLookupTest");
+            var variableAccessor = env.World.CreateAccessor(
+                AccessorRole.Variable,
+                "VariableLookupTest"
+            );
+
+            NAssert.Throws<InvalidOperationException>(() =>
+                new LookupSimWriteJob().Schedule(variableAccessor).Complete()
+            );
+            NAssert.Throws<InvalidOperationException>(() =>
+                new LookupRenderReadJob().Schedule(fixedAccessor).Complete()
+            );
+            NAssert.Throws<InvalidOperationException>(() =>
+                new LookupConstantWriteJob().Schedule(env.Accessor).Complete()
+            );
+            NAssert.Throws<InvalidOperationException>(() =>
+                new LookupInputWriteJob().Schedule(fixedAccessor).Complete()
+            );
+
+            // Legacy path: CreateNativeComponentLookupWriteForJob must enforce the same rules.
+            var groups = env.Accessor.WorldInfo.GetGroupsWithTagsAndComponents<WritePhaseSimComp>(
+                TagSet.FromTags(TestTags.Alpha)
+            );
+            int lookup = variableAccessor.GetLookupForJob<WritePhaseSimComp>(groups);
+            NAssert.Throws<InvalidOperationException>(() =>
+                variableAccessor.CreateNativeComponentLookupWriteForJob<WritePhaseSimComp>(lookup)
+            );
+        }
+
+        [Test]
+        public void RemoveEntitiesWithTags_FromVariable_OnEmptySimGroup_Throws()
+        {
+            using var env = CreateEnvWithSystem(new FixedSimWriter());
+            env.Accessor.RemoveEntitiesWithTags(TestTags.Alpha);
+            env.Accessor.Submit();
+            NAssert.AreEqual(0, env.Accessor.CountEntitiesWithTags(TestTags.Alpha));
+
+            var variableAccessor = env.World.CreateAccessor(
+                AccessorRole.Variable,
+                "VariableEmptyRemove"
+            );
+            NAssert.Throws<InvalidOperationException>(() =>
+                variableAccessor.RemoveEntitiesWithTags(TestTags.Alpha)
+            );
+        }
+
+        [Test]
+        public void DeltaTime_FromFixed_WithAssertNoTimeInFixedPhase_Throws()
+        {
+            var settings = new WorldSettings { AssertNoTimeInFixedPhase = true };
+            var builder = new WorldBuilder()
+                .SetSettings(settings)
+                .AddTemplate(TrecsTemplates.Globals.Template)
+                .AddTemplate(TestTemplates.SimpleAlpha)
+                .AddBlobStore(EcsTestHelper.CreateBlobStore());
+            var world = builder.Build();
+            world.AddSystem(new FixedDeltaTimeReader());
+            world.Initialize();
+            using var env = new TestEnvironment(world);
+
+            NAssert.Throws<InvalidOperationException>(() => env.World.Tick());
         }
     }
 }

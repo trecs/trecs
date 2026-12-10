@@ -341,7 +341,7 @@ namespace Trecs
                 {
                     subsetIds = new int[fullMask + 1];
                 }
-                subsetIds[0] = TypeIdSet.Null.Id;
+                subsetIds[0] = 0;
                 for (int i = 0; i < n; i++)
                 {
                     tagBits[i] = tagHolders[tags[i]];
@@ -359,7 +359,8 @@ namespace Trecs
                     {
                         lowest++;
                     }
-                    int from = (mask & (mask - 1)) * words;
+                    int prevMask = mask & (mask - 1);
+                    int from = prevMask * words;
                     int to = mask * words;
                     var bits = tagBits[lowest];
                     for (int w = 0; w < words; w++)
@@ -367,17 +368,9 @@ namespace Trecs
                         holders[to + w] = holders[from + w] & bits[w];
                     }
 
-                    // TagSet.FromTags adds in tag order, so the highest tag goes in last. Computed rather than
-                    // built: a subset no caller ever builds stays out of the TypeIdSet registry.
-                    int highest = n - 1;
-                    while ((mask & (1 << highest)) == 0)
-                    {
-                        highest--;
-                    }
-                    subsetIds[mask] = TypeIdSetRegistry.CombineId(
-                        subsetIds[mask & ~(1 << highest)],
-                        new TypeId(tags[highest].Value)
-                    );
+                    // Raw XOR of subset members; 0 -> 1 normalization happens once on insert,
+                    // matching NativeTypeIdSets.Add / Combine and TagSet.BurstableFromTags.
+                    subsetIds[mask] = subsetIds[prevMask] ^ tags[lowest].Value;
                 }
 
                 var template = _groupInfos[group.Index].ResolvedTemplate.Template;
@@ -408,7 +401,8 @@ namespace Trecs
                         continue;
                     }
 
-                    _tagSetIdToGroupNative.TryAdd(subsetIds[mask], group);
+                    int id = subsetIds[mask];
+                    _tagSetIdToGroupNative.TryAdd(id == 0 ? 1 : id, group);
                 }
             }
         }

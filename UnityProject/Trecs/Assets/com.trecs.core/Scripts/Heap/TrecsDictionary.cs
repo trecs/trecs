@@ -350,14 +350,16 @@ namespace Trecs
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
+            world.AssertCanMutateHeap();
             var size = GetBlockSize<TKey, TValue>(initialCapacity);
-            var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
+            ref var heap = ref world.ChunkStoreResolver.MutableHeap;
+            var handle = heap.Alloc(
                 size,
                 TrecsDictionaryLayout<TKey, TValue>.Alignment,
                 TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
                 out var address
             );
-            world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, world.AccessorId);
             TrecsDictionaryLayout<TKey, TValue>.SetCapacity(
                 (TrecsDictionaryHeader*)address.ToPointer(),
                 size
@@ -414,6 +416,7 @@ namespace Trecs
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public readonly unsafe void Dispose(in ConcurrentWorld world)
         {
+            world.AssertCanMutateHeap();
             var resolver = world.ChunkStoreResolver;
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);

@@ -25,22 +25,17 @@ namespace Trecs
 
         internal WorldSafetyManager SafetyManager => Runner.SafetyManager;
 
-        /// <summary>
-        /// Controls component read/write rules, structural-change rules and heap rules. See
-        /// <see cref="AccessorRole"/>.
-        /// </summary>
-        public AccessorRole Role => Record.Role;
+        bool IsFixed => _state->IsFixed != 0;
 
-        bool IsFixed => Record.IsFixed;
-
-        bool IsUnrestricted => Record.IsUnrestricted;
+        bool IsUnrestricted =>
+            (
+                _state->Flags
+                & (AccessorFlags.AllowSimulationMutation | AccessorFlags.AllowVariableData)
+            ) == (AccessorFlags.AllowSimulationMutation | AccessorFlags.AllowVariableData);
 
         bool IsInput => Record.IsInput;
 
-        bool CanMutateSimulation => Record.CanMutateSimulation;
-
-        /// <summary>True while the world runs the Execute methods of its systems.</summary>
-        public bool IsExecutingSystems => Runner.IsExecutingSystems;
+        bool CanMutateSimulation => (_state->Flags & AccessorFlags.AllowSimulationMutation) != 0;
 
         /// <summary>Pauses all phases. Not part of snapshots.</summary>
         public bool IsPaused
@@ -71,8 +66,6 @@ namespace Trecs
         public int CreatedAtLine => Record.CreatedAtLine;
 
         public WorldInfo WorldInfo => World.WorldInfo;
-
-        public bool HasOutstandingJobs => JobScheduler.HasOutstandingJobs;
 
         /// <summary>The world's shared <see cref="Trecs.BlobCache"/>, for async preload and non-ECS anchoring.</summary>
         public BlobCache BlobCache => World.HeapAllocator.SharedHeap.BlobCache;
@@ -241,15 +234,16 @@ namespace Trecs
         )
             where T : unmanaged, IEntityComponent
         {
-            var slot = World.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent(slot, typeof(T));
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, count) = GetValues<T>(slot);
+            int column = _data->GetAccessColumn(Index, group, TypeId<T>.Value, isWrite: false);
+            AssertGroupHasColumn<T>(column, group);
+            ref var values = ref _data->Table[column];
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return (new ComponentBufferRead<T>(nb, slot.Safety), count);
+            return (
+                new ComponentBufferRead<T>(values.Values.Reinterpret<T>(), values.Safety),
+                values.Count
+            );
 #else
-            return (new ComponentBufferRead<T>(nb), count);
+            return (new ComponentBufferRead<T>(values.Values.Reinterpret<T>()), values.Count);
 #endif
         }
 
@@ -258,59 +252,74 @@ namespace Trecs
         )
             where T : unmanaged, IEntityComponent
         {
-            var slot = World.ComponentSlots.Get<T>(group);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent(slot, typeof(T));
-            AssertGroupHasComponent<T>(slot, group);
-            var (nb, count) = GetValues<T>(slot);
+            int column = _data->GetAccessColumn(Index, group, TypeId<T>.Value, isWrite: true);
+            AssertGroupHasColumn<T>(column, group);
+            ref var values = ref _data->Table[column];
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return (new ComponentBufferWrite<T>(nb, slot.Safety), count);
+            return (
+                new ComponentBufferWrite<T>(values.Values.Reinterpret<T>(), values.Safety),
+                values.Count
+            );
 #else
-            return (new ComponentBufferWrite<T>(nb), count);
+            return (new ComponentBufferWrite<T>(values.Values.Reinterpret<T>()), values.Count);
 #endif
         }
 
         internal ComponentRead<T> GetComponentReadForJobScheduling<T>(EntityIndex entityIndex)
             where T : unmanaged, IEntityComponent
         {
-            var slot = World.ComponentSlots.Get<T>(entityIndex.GroupIndex);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanReadComponent(slot, typeof(T));
-            var buf = World.EntityQuerier.QueryEntitiesAndIndex<T>(entityIndex, out var index);
+            int column = _data->GetAccessColumn(
+                Index,
+                entityIndex.GroupIndex,
+                TypeId<T>.Value,
+                isWrite: false
+            );
+            AssertGroupHasColumn<T>(column, entityIndex.GroupIndex);
+            ref var values = ref _data->Table[column];
+            ComponentAccessor<T>.CheckEntityIndex(entityIndex.Index, values.ReadableCount);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new(new ComponentBufferRead<T>(buf, slot.Safety), (int)index);
+            return new(
+                new ComponentBufferRead<T>(values.Values.Reinterpret<T>(), values.Safety),
+                entityIndex.Index
+            );
 #else
-            return new(new ComponentBufferRead<T>(buf), (int)index);
+            return new(
+                new ComponentBufferRead<T>(values.Values.Reinterpret<T>()),
+                entityIndex.Index
+            );
 #endif
         }
 
         internal ComponentWrite<T> GetComponentWriteForJobScheduling<T>(EntityIndex entityIndex)
             where T : unmanaged, IEntityComponent
         {
-            var slot = World.ComponentSlots.Get<T>(entityIndex.GroupIndex);
-            AssertIsCurrentlyExecutingAccessor();
-            AssertCanWriteComponent(slot, typeof(T));
-            var buf = World.EntityQuerier.QueryEntitiesAndIndex<T>(entityIndex, out var index);
+            int column = _data->GetAccessColumn(
+                Index,
+                entityIndex.GroupIndex,
+                TypeId<T>.Value,
+                isWrite: true
+            );
+            AssertGroupHasColumn<T>(column, entityIndex.GroupIndex);
+            ref var values = ref _data->Table[column];
+            ComponentAccessor<T>.CheckEntityIndex(entityIndex.Index, values.ReadableCount);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-            return new(new ComponentBufferWrite<T>(buf, slot.Safety), (int)index);
+            return new(
+                new ComponentBufferWrite<T>(values.Values.Reinterpret<T>(), values.Safety),
+                entityIndex.Index
+            );
 #else
-            return new(new ComponentBufferWrite<T>(buf), (int)index);
+            return new(
+                new ComponentBufferWrite<T>(values.Values.Reinterpret<T>()),
+                entityIndex.Index
+            );
 #endif
         }
 
-        // The group's array of T, or nothing while the group has not materialized its arrays.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static (NativeBuffer<T> buffer, int count) GetValues<T>(ComponentSlot slot)
-            where T : unmanaged, IEntityComponent
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        internal void CheckLookupAccess(int lookup, bool isWrite)
         {
-            var array = slot.Array;
-            if (array == null)
-            {
-                return (default, 0);
-            }
-
-            var buffer = ((IComponentArray<T>)array).GetValues(out var count);
-            return (buffer, count);
+            _data->CheckIsExecutingAccessor(Index);
+            JobPlanner.CheckAndLogLookupAccess(ref *_data, Index, lookup, isWrite);
         }
 
         // ── Heap ──
@@ -478,91 +487,17 @@ namespace Trecs
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertGroupHasComponent<T>(ComponentSlot slot, GroupIndex group)
+        void AssertGroupHasColumn<T>(int column, GroupIndex group)
             where T : unmanaged, IEntityComponent
         {
             TrecsAssert.That(
-                slot.Declaration != null,
+                column != ComponentTable.NoColumn,
                 "GroupIndex {0} does not contain component {1} (system {2}). The query that resolved this group is missing a constraint that ensures every matched group contains {3}. Add .WithComponents<{4}>() to the query, narrow it via tags/sets, or set MatchByComponents = true on the iteration attribute.",
                 group,
                 typeof(T),
                 DebugName,
                 typeof(T),
                 typeof(T)
-            );
-        }
-
-        // [VariableUpdateOnly] components (or all of a VUO template): Variable, input and
-        // Unrestricted roles only. Others are simulation state: any role reads, Fixed and
-        // Unrestricted write. [Constant] components are set only at entity creation.
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanWriteComponent(ComponentSlot slot, System.Type component)
-        {
-            var dec = slot.Declaration;
-            // AssertGroupHasComponent reports a missing component.
-            if (dec == null)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                !dec.IsConstant,
-                "Cannot write [Constant] component {0} (context {1}). Constant components are immutable after entity creation — set them via the EntityInitializer at AddEntity time instead.",
-                component,
-                DebugName
-            );
-
-            if (IsUnrestricted)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                !dec.IsInput,
-                "Cannot write [Input] component {0} from {1}-role accessor {2}. Input components are externally driven — values must be supplied via World.AddInput<T>(...) inside an [ExecuteIn(SystemPhase.Input)] system so that recording / playback can replay them deterministically.",
-                component,
-                Role,
-                DebugName
-            );
-
-            if (IsFixed)
-            {
-                TrecsAssert.That(
-                    !slot.IsVariableUpdateOnly,
-                    "Cannot write [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components are render-rate state and can only be touched by Variable-role / Input-system / Unrestricted-role accessors.",
-                    component,
-                    DebugName,
-                    slot.Template.DebugName,
-                    slot.Template.VariableUpdateOnly ? " — template-level VUO" : ""
-                );
-            }
-            else
-            {
-                TrecsAssert.That(
-                    slot.IsVariableUpdateOnly,
-                    "Cannot write component {0} from {1}-role accessor {2}. Components written outside the Fixed role must be declared [VariableUpdateOnly] on the field or template — they are otherwise treated as simulation state and writing them at render cadence breaks determinism for snapshots and replay.",
-                    component,
-                    Role,
-                    DebugName
-                );
-            }
-        }
-
-        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        void AssertCanReadComponent(ComponentSlot slot, System.Type component)
-        {
-            if (!IsFixed || slot.Declaration == null)
-            {
-                return;
-            }
-
-            TrecsAssert.That(
-                !slot.IsVariableUpdateOnly,
-                "Cannot read [VariableUpdateOnly] component {0} from Fixed-role accessor {1} (template {2}{3}). [VariableUpdateOnly] components carry non-deterministic render-rate state, so reading them from Fixed would let that non-determinism leak into the simulation.",
-                component,
-                DebugName,
-                slot.Template.DebugName,
-                slot.Template.VariableUpdateOnly ? " — template-level VUO" : ""
             );
         }
 

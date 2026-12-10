@@ -237,16 +237,19 @@ namespace Trecs.Internal
             ref JobHandle dependency
         )
         {
+            data.CheckIsExecutingAccessor(request.World);
             var plan = data.GetPlan(request);
             Resolve(ref data, plan);
 
-            data.Tracker.BeginDependencies(dependency);
-            IncludeShared(ref data, plan, isOneJob: false);
-            int ownDependencies = data.Tracker.EndSharedDependencies();
-            FillShared(ref data, plan, job, request.IsRun);
+            if (request.IsRun)
+            {
+                RunGroups(ref data, request, plan, job, dependency);
+                return;
+            }
 
             JobHandle all = default;
             bool hasScheduled = false;
+            int sharedDependencies = 0;
             int offset = 0;
             for (int g = 0; g < plan.Groups.length; g++)
             {
@@ -258,23 +261,28 @@ namespace Trecs.Internal
                     continue;
                 }
 
-                data.Tracker.BeginOwnDependencies(ownDependencies);
+                if (!hasScheduled)
+                {
+                    data.Tracker.BeginDependencies(dependency);
+                    IncludeShared(ref data, plan, isOneJob: false);
+                    sharedDependencies = data.Tracker.EndSharedDependencies();
+                    FillShared(ref data, plan, job, isRun: false);
+                }
+
+                data.Tracker.BeginOwnDependencies(sharedDependencies);
                 IncludeGroup(ref data, plan, g);
 
                 FillGroup(ref data, plan, g, offset, job);
                 offset += count;
 
-                var handle = Schedule(
-                    request,
-                    plan,
-                    job,
-                    JobCount.Of(count, request.BatchSize),
-                    data.Tracker.CombineDependencies(ownDependencies)
-                );
-                if (request.IsRun)
-                {
-                    continue;
-                }
+                var handle = JobCount
+                    .Of(count, request.BatchSize)
+                    .Schedule(
+                        job,
+                        plan.ReflectionData,
+                        data.Tracker.CombineDependencies(),
+                        isRun: false
+                    );
 
                 TrackGroup(ref data, plan, g, MakePending(plan, handle));
                 all = hasScheduled ? JobHandle.CombineDependencies(all, handle) : handle;
@@ -297,24 +305,76 @@ namespace Trecs.Internal
             ref JobHandle dependency
         )
         {
+            data.CheckIsExecutingAccessor(request.World);
             var plan = data.GetPlan(request);
             Resolve(ref data, plan);
 
+            if (request.IsRun)
+            {
+                if (!dependency.Equals(default))
+                {
+                    dependency.Complete();
+                }
+
+                CompleteShared(ref data, plan);
+                FillShared(ref data, plan, job, isRun: true);
+                FillLookups(ref data, plan, job);
+                request.Count.Schedule(job, plan.ReflectionData, default, isRun: true);
+                return;
+            }
+
             data.Tracker.BeginDependencies(dependency);
             IncludeShared(ref data, plan, isOneJob: true);
-            FillShared(ref data, plan, job, request.IsRun);
+            FillShared(ref data, plan, job, isRun: false);
             FillLookups(ref data, plan, job);
-            var handle = Schedule(
-                request,
-                plan,
+            var handle = request.Count.Schedule(
                 job,
-                request.Count,
-                data.Tracker.CombineDependencies()
+                plan.ReflectionData,
+                data.Tracker.CombineDependencies(),
+                isRun: false
             );
-            if (!request.IsRun)
+            TrackShared(ref data, plan, MakePending(plan, handle), isOneJob: true);
+            dependency = handle;
+        }
+
+        static void RunGroups(
+            ref JobSchedulerData data,
+            in JobScheduleRequest request,
+            in JobPlan plan,
+            in JobData job,
+            JobHandle dependency
+        )
+        {
+            bool hasStarted = false;
+            int offset = 0;
+            for (int g = 0; g < plan.Groups.length; g++)
             {
-                TrackShared(ref data, plan, MakePending(plan, handle), isOneJob: true);
-                dependency = handle;
+                int countColumn = data.Groups[plan.Groups.start + g].CountColumn;
+                int count =
+                    countColumn == ComponentTable.NoColumn ? 0 : data.Table[countColumn].Count;
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                if (!hasStarted)
+                {
+                    if (!dependency.Equals(default))
+                    {
+                        dependency.Complete();
+                    }
+
+                    CompleteShared(ref data, plan);
+                    FillShared(ref data, plan, job, isRun: true);
+                    hasStarted = true;
+                }
+
+                CompleteGroup(ref data, plan, g);
+                FillGroup(ref data, plan, g, offset, job);
+                offset += count;
+                JobCount
+                    .Of(count, request.BatchSize)
+                    .Schedule(job, plan.ReflectionData, default, isRun: true);
             }
         }
 
@@ -342,22 +402,6 @@ namespace Trecs.Internal
             FillGroup(ref data, found, group, 0, callback);
         }
 
-        static JobHandle Schedule(
-            in JobScheduleRequest request,
-            in JobPlan plan,
-            in JobData job,
-            in JobCount count,
-            JobHandle dependency
-        )
-        {
-            if (request.IsRun)
-            {
-                dependency.Complete();
-            }
-
-            return count.Schedule(job, plan.ReflectionData, dependency, request.IsRun);
-        }
-
         static PendingJob MakePending(in JobPlan plan, JobHandle handle) =>
             new() { Handle = handle, NameId = plan.NameId };
 
@@ -368,13 +412,24 @@ namespace Trecs.Internal
                 ref var field = ref data.Fields.ElementAt(f);
                 if (field.Kind is JobFieldKind.SingleRead or JobFieldKind.SingleWrite)
                 {
-                    field.Found = FindSingle(ref data, field.Columns);
-                    if (field.Found == ComponentTable.NoColumn)
+                    int found = FindSingle(ref data, field.Columns);
+                    if (found == ComponentTable.NoColumn)
                     {
                         SchedulerFailure.ThrowOfJob(
                             plan,
                             "a [FromSingleEntity] or [FromGlobalEntity] field matches no entity, or more than one."
                         );
+                    }
+
+                    if (found != field.Found)
+                    {
+                        JobPlanner.CheckAndLogColumnAccess(
+                            ref data,
+                            plan.World,
+                            found,
+                            field.Kind == JobFieldKind.SingleWrite
+                        );
+                        field.Found = found;
                     }
                 }
             }
@@ -449,6 +504,67 @@ namespace Trecs.Internal
             }
         }
 
+        static void CompleteShared(ref JobSchedulerData data, in JobPlan plan)
+        {
+            for (int f = plan.Fields.start; f < plan.Fields.end; f++)
+            {
+                ref var field = ref data.Fields.ElementAt(f);
+                switch (field.Kind)
+                {
+                    case JobFieldKind.BufferRead:
+                        data.Tracker.CompleteForRead(GetColumn(ref data, field));
+                        break;
+                    case JobFieldKind.BufferWrite:
+                        data.Tracker.CompleteForWrite(GetColumn(ref data, field));
+                        break;
+                    case JobFieldKind.SingleRead:
+                        data.Tracker.CompleteForRead(field.Found);
+                        break;
+                    case JobFieldKind.SingleWrite:
+                        data.Tracker.CompleteForWrite(field.Found);
+                        break;
+                    case JobFieldKind.LookupRead:
+                        data.CompleteLookup(field.Lookup, isRead: true);
+                        break;
+                    case JobFieldKind.LookupWrite:
+                        data.CompleteLookup(field.Lookup, isRead: false);
+                        break;
+                }
+            }
+        }
+
+        static void CompleteGroup(ref JobSchedulerData data, in JobPlan plan, int group)
+        {
+            for (int f = plan.Fields.start; f < plan.Fields.end; f++)
+            {
+                ref var field = ref data.Fields.ElementAt(f);
+                if (field.Kind is JobFieldKind.IterationRead or JobFieldKind.IterationWrite)
+                {
+                    int column = GetColumn(ref data, field, group);
+                    CheckIterationColumn(plan, column);
+                    if (field.Kind == JobFieldKind.IterationRead)
+                    {
+                        data.Tracker.CompleteForRead(column);
+                    }
+                    else
+                    {
+                        data.Tracker.CompleteForWrite(column);
+                    }
+                }
+            }
+        }
+
+        static void CheckIterationColumn(in JobPlan plan, int column)
+        {
+            if (column == ComponentTable.NoColumn)
+            {
+                SchedulerFailure.ThrowOfJob(
+                    plan,
+                    "a group that its query matches has entities but lacks a component that it iterates. Add .WithComponents<T>() to the query, narrow it via tags, or set MatchByComponents = true on the iteration attribute."
+                );
+            }
+        }
+
         static void IncludeGroup(ref JobSchedulerData data, in JobPlan plan, int group)
         {
             for (int f = plan.Fields.start; f < plan.Fields.end; f++)
@@ -457,13 +573,7 @@ namespace Trecs.Internal
                 if (field.Kind is JobFieldKind.IterationRead or JobFieldKind.IterationWrite)
                 {
                     int column = GetColumn(ref data, field, group);
-                    if (column == ComponentTable.NoColumn)
-                    {
-                        SchedulerFailure.ThrowOfJob(
-                            plan,
-                            "a group that its query matches has entities but lacks a component that it iterates. Add .WithComponents<T>() to the query, narrow it via tags, or set MatchByComponents = true on the iteration attribute."
-                        );
-                    }
+                    CheckIterationColumn(plan, column);
 
                     if (field.Kind == JobFieldKind.IterationRead)
                     {

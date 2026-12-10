@@ -27,6 +27,7 @@ namespace Trecs
         )
             where T : unmanaged
         {
+            world.AssertCanMutateHeap();
             var resolver = world.ChunkStoreResolver;
             ref var heap = ref resolver.MutableHeap;
             var handle = heap.Alloc(
@@ -154,6 +155,7 @@ namespace Trecs
 
         public readonly void Dispose(in ConcurrentWorld world)
         {
+            world.AssertCanMutateHeap();
             CheckNotNull();
             var resolver = world.ChunkStoreResolver;
             AssertPersistentTypeHash(resolver.ResolveEntry(Handle).TypeHash);
@@ -187,12 +189,10 @@ namespace Trecs
         // implementation here is `internal readonly` — extensions delegate to it,
         // and the compile-time ref discipline is enforced at the extension's
         // `this ref` receiver. Same pattern as TrecsListExtensions.
-        internal readonly NativeUniqueWrite<T> Write(WorldAccessor world)
+        internal readonly NativeUniqueWrite<T> Write(in ConcurrentWorld world)
         {
             world.AssertCanMutateHeap();
-            // Pass the chunk store's raw (permissive) resolver since the role
-            // check happened above; reaching here means we're already authorized.
-            return WriteInternal(world.NativeUniqueChunkStore.Resolver);
+            return WriteInternal(world.ChunkStoreResolver);
         }
 
         /// <summary>
@@ -305,15 +305,14 @@ namespace Trecs
     public static class NativeUniquePtrExtensions
     {
         /// <summary>
-        /// Opens a main-thread write view. For in-job access use the
-        /// <see cref="Write{T}(ref NativeUniquePtr{T}, in NativeHeapResolver)"/>
-        /// overload.
+        /// Opens a write view on any thread. Works with both <see cref="WorldAccessor"/>
+        /// (via implicit conversion) and <see cref="ConcurrentWorld"/>.
         /// </summary>
         public static NativeUniqueWrite<T> Write<T>(
             this ref NativeUniquePtr<T> ptr,
-            WorldAccessor world
+            in ConcurrentWorld world
         )
-            where T : unmanaged => ptr.Write(world);
+            where T : unmanaged => ptr.Write(in world);
 
         /// <summary>
         /// Burst-compatible write view. Pass a resolver obtained via

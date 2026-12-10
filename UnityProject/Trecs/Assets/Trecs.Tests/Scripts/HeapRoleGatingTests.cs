@@ -326,5 +326,52 @@ namespace Trecs.Tests
 
             ptr.Dispose(unrestricted);
         }
+
+        [Test]
+        public void TrecsArrayWrite_FromVariableRoleAccessorAndResolver_Throws()
+        {
+            using var env = CreateEnv();
+            var unrestricted = env.Accessor;
+            var variableAccessor = env.World.CreateAccessor(
+                AccessorRole.Variable,
+                "VariableRoleTest"
+            );
+
+            var arr = TrecsArray.Alloc<int>(unrestricted, 4);
+            var resolver = variableAccessor.ToConcurrent().ChunkStoreResolver;
+
+            NAssert.Throws<InvalidOperationException>(() => arr.Write(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => arr.Write(in resolver));
+            NAssert.Throws<InvalidOperationException>(() => arr.Dispose(variableAccessor));
+
+            arr.Dispose(unrestricted);
+        }
+
+        [Test]
+        public void TrecsDictionaryMutations_FromVariableRoleAccessorAndResolver_Throws()
+        {
+            using var env = CreateEnv();
+            var unrestricted = env.Accessor;
+            var variableAccessor = env.World.CreateAccessor(
+                AccessorRole.Variable,
+                "VariableRoleTest"
+            );
+
+            NAssert.Throws<InvalidOperationException>(() =>
+                TrecsDictionary.Alloc<int, int>(variableAccessor, 4)
+            );
+
+            var dict = TrecsDictionary.Alloc<int, int>(unrestricted, 4);
+            var resolver = variableAccessor.ToConcurrent().ChunkStoreResolver;
+
+            NAssert.Throws<InvalidOperationException>(() => dict.Write(variableAccessor));
+            NAssert.Throws<InvalidOperationException>(() => dict.Write(in resolver));
+            NAssert.Throws<InvalidOperationException>(() =>
+                dict.EnsureCapacity(variableAccessor, 16)
+            );
+            NAssert.Throws<InvalidOperationException>(() => dict.Dispose(variableAccessor));
+
+            dict.Dispose(unrestricted);
+        }
     }
 }

@@ -132,6 +132,8 @@ highlightedWrite.Add(handle, world);
 highlightedWrite.Remove(handle, world);
 highlightedWrite.Clear();   // Order-insensitive: wins over any Add/Remove in this writer cycle.
 
+// Membership check and per-group iteration
+bool isHighlighted = highlightedRead.Contains(entityIndex);
 // Read-side iteration is via TryGetGroupEntry on a per-group basis.
 ```
 

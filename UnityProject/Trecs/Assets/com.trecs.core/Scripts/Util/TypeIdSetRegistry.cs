@@ -76,9 +76,11 @@ namespace Trecs.Internal
             var range = GetRange(set);
             int start = _members.Length;
             bool isAdded = false;
+            int id = member;
             for (int i = range.start; i < range.end; i++)
             {
                 int found = _members[i];
+                id ^= found;
                 if (!isAdded && member < found)
                 {
                     _members.Add(member);
@@ -93,7 +95,7 @@ namespace Trecs.Internal
                 _members.Add(member);
             }
 
-            return Intern(start, TypeIdSetRegistry.CombineId(set, new TypeId(member)));
+            return Intern(start, id == 0 ? 1 : id);
         }
 
         /// <returns>The union.</returns>
@@ -200,13 +202,6 @@ namespace Trecs.Internal
         static readonly Dictionary<int, string> _names = new() { { TypeIdSet.Null.Id, "Null" } };
 
         static TypeIdSetRegistry() => NativeTypeIdSets.Clear();
-
-        /// <summary>Id of the set with member added, member not yet in it. Null.Id stands for the empty set. Registers nothing.</summary>
-        public static int CombineId(int setId, TypeId member)
-        {
-            int id = setId ^ member.Value;
-            return id == 0 ? 1 : id;
-        }
 
         public static TypeIdSet FromSingle(TypeId member) =>
             new(NativeTypeIdSets.Shared.FromSingle(member.Value));

@@ -124,8 +124,10 @@ namespace Trecs.Internal
             this WorldAccessor world,
             int lookup
         )
-            where T : unmanaged, IEntityComponent =>
-            new(
+            where T : unmanaged, IEntityComponent
+        {
+            world.CheckLookupAccess(lookup, isWrite: false);
+            return new(
                 world.JobScheduler.Data.GetLookup(lookup)
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 ,
@@ -133,6 +135,7 @@ namespace Trecs.Internal
                 ComponentLookupRead<T>.StaticSafetyId
 #endif
             );
+        }
 
         /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -140,8 +143,10 @@ namespace Trecs.Internal
             this WorldAccessor world,
             int lookup
         )
-            where T : unmanaged, IEntityComponent =>
-            new(
+            where T : unmanaged, IEntityComponent
+        {
+            world.CheckLookupAccess(lookup, isWrite: true);
+            return new(
                 world.JobScheduler.Data.GetLookup(lookup)
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 ,
@@ -149,6 +154,7 @@ namespace Trecs.Internal
                 ComponentLookupWrite<T>.StaticSafetyId
 #endif
             );
+        }
 
         // ── NativeFactory helpers (buffer extraction from lookups) ──
 

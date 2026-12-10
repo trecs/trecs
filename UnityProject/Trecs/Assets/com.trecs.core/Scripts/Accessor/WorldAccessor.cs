@@ -44,24 +44,54 @@ namespace Trecs
         public int Id => _state->AccessorId;
 
         /// <summary>
-        /// Phase-aware time step. Returns <see cref="FixedDeltaTime"/> in fixed-update systems
-        /// or <see cref="VariableDeltaTime"/> in variable-update systems. Throws if called from
-        /// an ambiguous context (e.g. a standalone accessor).
+        /// Controls component read/write rules, structural-change rules and heap rules. See
+        /// <see cref="AccessorRole"/>.
         /// </summary>
-        public float DeltaTime => ToConcurrent().DeltaTime;
+        public AccessorRole Role =>
+            _state->IsFixed != 0 ? AccessorRole.Fixed
+            : (_state->Flags & AccessorFlags.AllowSimulationMutation) != 0
+                ? AccessorRole.Unrestricted
+            : AccessorRole.Variable;
+
+        /// <summary>True while the world runs the Execute methods of its systems.</summary>
+        public bool IsExecutingSystems => _data->Time.IsExecutingSystems != 0;
+
+        public bool HasOutstandingJobs => _data->Tracker.OutstandingCount > 0;
 
         /// <summary>
-        /// Phase-aware elapsed simulation time. Returns <see cref="FixedElapsedTime"/> in
-        /// fixed-update systems or <see cref="VariableElapsedTime"/> in variable-update systems.
-        /// Throws if called from an ambiguous context.
+        /// Phase-aware time step. Returns <see cref="FixedDeltaTime"/> for fixed accessors and
+        /// <see cref="VariableDeltaTime"/> for other accessors while systems execute, or 0 outside
+        /// systems. Throws in the fixed phase when <see cref="WorldSettings.AssertNoTimeInFixedPhase"/>
+        /// is enabled.
         /// </summary>
-        public float ElapsedTime => ToConcurrent().ElapsedTime;
+        public float DeltaTime
+        {
+            get
+            {
+                CheckFixedTimeAllowed();
+                return ToConcurrent().DeltaTime;
+            }
+        }
 
         /// <summary>
-        /// Returns the frame count appropriate to the current phase —
-        /// <see cref="FixedFrame"/> in Fixed phase, <see cref="VariableFrame"/> in
-        /// Variable phase. Throws if the accessor's phase is ambiguous (e.g.
-        /// Unrestricted role) — use the explicit accessors in that case.
+        /// Phase-aware elapsed time. Returns <see cref="FixedElapsedTime"/> for fixed accessors and
+        /// <see cref="VariableElapsedTime"/> for other accessors while systems execute, or 0 outside
+        /// systems. Throws in the fixed phase when <see cref="WorldSettings.AssertNoTimeInFixedPhase"/>
+        /// is enabled.
+        /// </summary>
+        public float ElapsedTime
+        {
+            get
+            {
+                CheckFixedTimeAllowed();
+                return ToConcurrent().ElapsedTime;
+            }
+        }
+
+        /// <summary>
+        /// Frame count of the accessor's phase while systems execute (<see cref="FixedFrame"/> for
+        /// fixed accessors, <see cref="VariableFrame"/> for other accessors), or
+        /// <see cref="FixedFrame"/> outside systems.
         /// </summary>
         public int Frame => ToConcurrent().Frame;
 
@@ -181,11 +211,7 @@ namespace Trecs
         {
             ref var time = ref _data->Time;
             if (
-                !(
-                    time.IsExecutingSystems == 0
-                    || !ToConcurrent().IsFixed
-                    || time.PoisonFixedTime == 0
-                )
+                !(time.IsExecutingSystems == 0 || _state->IsFixed == 0 || time.PoisonFixedTime == 0)
             )
                 throw new InvalidOperationException(
                     "Cannot read wall time in the fixed-update phase when WorldSettings.AssertNoTimeInFixedPhase is enabled. Use FixedFrame as a tick counter instead."
@@ -194,7 +220,7 @@ namespace Trecs
 
         internal ref JobSchedulerData Data => ref *_data;
 
-        public ConcurrentWorld ToConcurrent() => new(_state, isOnMainThread: true);
+        public ConcurrentWorld ToConcurrent() => new(_state, isOnMainThread: false);
 
         public QueryBuilder Query() => new(this, default);
 
@@ -203,7 +229,7 @@ namespace Trecs
         /// Use this for world-wide state that isn't tied to any specific entity.
         /// </summary>
         public ComponentAccessor<T> GlobalComponent<T>()
-            where T : unmanaged, IEntityComponent => new(this, GroupIndex.Null, 0);
+            where T : unmanaged, IEntityComponent => new(this, _data->Facts.Global, 0);
 
         /// <inheritdoc cref="EntityIndex.Component{T}(WorldAccessor)"/>
         public ComponentAccessor<T> Component<T>(EntityIndex entity)
@@ -220,14 +246,23 @@ namespace Trecs
         public bool TryComponent<T>(EntityIndex entity, out ComponentAccessor<T> component)
             where T : unmanaged, IEntityComponent
         {
-            component = Component<T>(entity);
             int column = _data->GetAccessColumn(
                 Index,
                 entity.GroupIndex,
                 TypeId<T>.Value,
                 isWrite: false
             );
-            return column != ComponentTable.NoColumn && entity.Index < _data->Table[column].Count;
+            if (
+                column == ComponentTable.NoColumn
+                || (uint)entity.Index >= (uint)_data->Table[column].Count
+            )
+            {
+                component = default;
+                return false;
+            }
+
+            component = Component<T>(entity);
+            return true;
         }
 
         /// <inheritdoc cref="EntityHandle.TryComponent{T}(WorldAccessor, out ComponentAccessor{T})"/>
@@ -403,9 +438,29 @@ namespace Trecs
         void RemoveEntities(in QueryBuilder query)
         {
             var world = ToConcurrent();
-            foreach (var entity in query.Indices())
+            var groups = query.GroupRange();
+            CheckRemoveGroups(world, groups);
+            for (int g = groups.start; g < groups.end; g++)
             {
-                world.RemoveEntity(entity);
+                var group = _data->Groups[g];
+                int count =
+                    group.CountColumn == ComponentTable.NoColumn
+                        ? 0
+                        : _data->Table[group.CountColumn].Count;
+                for (int i = 0; i < count; i++)
+                {
+                    world.RemoveEntityUnchecked(new EntityIndex(i, group.Group));
+                }
+            }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        void CheckRemoveGroups(in ConcurrentWorld world, UnityEngine.RangeInt groups)
+        {
+            world.CheckExecutingAccessor();
+            for (int g = groups.start; g < groups.end; g++)
+            {
+                world.CheckCanChangeStructure(_data->Groups[g].Group.Index);
             }
         }
 
@@ -690,10 +745,12 @@ namespace Trecs
         }
 
         public ExternalJobTracker ReadsGlobal<T>()
-            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: false);
+            where T : unmanaged, IEntityComponent =>
+            Group<T>(_world.Data.Facts.Global, isWrite: false);
 
         public ExternalJobTracker WritesGlobal<T>()
-            where T : unmanaged, IEntityComponent => Group<T>(GroupIndex.Null, isWrite: true);
+            where T : unmanaged, IEntityComponent =>
+            Group<T>(_world.Data.Facts.Global, isWrite: true);
 
         public ExternalJobTracker Reads<T>(GroupIndex group)
             where T : unmanaged, IEntityComponent => Group<T>(group, isWrite: false);
@@ -802,7 +859,7 @@ namespace Trecs
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        static void CheckEntityIndex(int index, int count)
+        internal static void CheckEntityIndex(int index, int count)
         {
             if ((uint)index >= (uint)count)
                 throw new InvalidOperationException(

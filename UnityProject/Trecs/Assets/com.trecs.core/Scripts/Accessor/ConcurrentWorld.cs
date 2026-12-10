@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Trecs.Internal;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs.LowLevel.Unsafe;
 
 namespace Trecs
 {
@@ -154,10 +155,16 @@ namespace Trecs
 
         internal readonly bool IsOnMainThread => _isOnMainThread != 0;
 
+        // Main thread outside any job, or a job explicitly running on the main thread (.Run() or
+        // entity callback). A scheduled job stolen by the main thread during Complete has
+        // JobsUtility.IsExecutingJob == true and _isOnMainThread == 0.
+        internal readonly bool IsMainThreadContext =>
+            _isOnMainThread != 0 || !JobsUtility.IsExecutingJob;
+
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void CheckOnMainThread()
         {
-            if (_isOnMainThread == 0)
+            if (!IsMainThreadContext)
                 throw new InvalidOperationException("A WorldAccessor is for the main thread only");
         }
 
@@ -340,7 +347,7 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         readonly void CheckMainThread()
         {
-            if (_threadIndex != 0)
+            if (!IsMainThreadContext)
                 throw new InvalidOperationException(
                     "AddEntity without a sort key runs on the main thread only"
                 );
@@ -382,24 +389,31 @@ namespace Trecs
             return group.Index;
         }
 
-        // Adds, removes and moves. Only main-thread code is bound to the executing accessor: a job
-        // of an earlier system can still run while another system executes.
+        // Only main-thread code is bound to the executing accessor: a job of an earlier system can
+        // still run while another system executes.
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        internal readonly void CheckCanChangeStructure(int group)
+        internal readonly void CheckExecutingAccessor()
         {
             var scheduler = _state->Scheduler;
             if (
-                _isOnMainThread != 0
+                IsMainThreadContext
                 && scheduler->ExecutingAccessorId != 0
                 && scheduler->ExecutingAccessorId != _state->AccessorId
             )
                 throw new InvalidOperationException(
                     $"Accessor {_state->AccessorId} cannot be used during Fixed-role system execute. Only the currently-executing system's own accessor may touch ECS state."
                 );
+        }
+
+        // Adds, removes and moves.
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        internal readonly void CheckCanChangeStructure(int group)
+        {
+            CheckExecutingAccessor();
             if (CanMutateSimulation && CanUseVariableData)
                 return;
 
-            if (scheduler->Facts.IsVariableUpdateOnly(GroupIndex.FromIndex(group)))
+            if (_state->Scheduler->Facts.IsVariableUpdateOnly(GroupIndex.FromIndex(group)))
             {
                 if (IsFixed)
                     throw new InvalidOperationException(
@@ -417,6 +431,7 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertStructuralChangesAllowed()
         {
+            CheckExecutingAccessor();
             if ((_state->Flags & AccessorFlags.AllowSimulationMutation) == 0)
                 throw new InvalidOperationException(
                     "Attempted structural change (add/remove/move) from a non-fixed context. Structural changes are only allowed from Fixed-role and Unrestricted-role accessors."
@@ -447,9 +462,13 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         internal readonly void AssertCanMutateHeap()
         {
+            if (_state->Scheduler->Tracker.HasGlobalReader)
+                throw new InvalidOperationException(
+                    "Cannot mutate the heap while a snapshot copy reads its pages: from Presentation, or from a FixedUpdateCompleted handler after the capture."
+                );
             if ((_state->Flags & AccessorFlags.AllowSimulationMutation) == 0)
                 throw new InvalidOperationException(
-                    "Attempted heap mutation (Write / Set / Clone / Dispose) on a heap pointer from a non-fixed Burst job. Heap mutation is only allowed from Fixed-role and Unrestricted-role accessors."
+                    "Attempted heap mutation (Alloc / Write / Dispose) on a heap container from a non-fixed accessor. Heap mutation is only allowed from Fixed-role and Unrestricted-role accessors."
                 );
         }
 
@@ -460,7 +479,12 @@ namespace Trecs
         {
             EntityChecks.CheckNotNull(entityIndex);
             CheckCanChangeStructure(entityIndex.GroupIndex.Index);
+            RemoveEntityUnchecked(entityIndex);
+        }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly void RemoveEntityUnchecked(EntityIndex entityIndex)
+        {
             var simpleNativeBag = _state->RemoveQueue.GetBag(_threadIndex);
             simpleNativeBag.Enqueue(_state->AccessorId);
             simpleNativeBag.Enqueue(entityIndex);
@@ -483,6 +507,7 @@ namespace Trecs
         internal readonly void SetTag<T>(EntityIndex entityIndex)
             where T : struct, ITag
         {
+            EntityChecks.CheckNotNull(entityIndex);
             CheckCanChangeStructure(entityIndex.GroupIndex.Index);
             _state
                 ->MoveQueue.GetBag(_threadIndex)
@@ -508,6 +533,7 @@ namespace Trecs
         internal readonly void UnsetTag<T>(EntityIndex entityIndex)
             where T : struct, ITag
         {
+            EntityChecks.CheckNotNull(entityIndex);
             CheckCanChangeStructure(entityIndex.GroupIndex.Index);
             _state
                 ->MoveQueue.GetBag(_threadIndex)

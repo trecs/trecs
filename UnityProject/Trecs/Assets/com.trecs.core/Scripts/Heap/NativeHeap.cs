@@ -384,7 +384,7 @@ namespace Trecs.Internal
         )
         {
             // A job thread does not touch the managed table.
-            if (world.IsOnMainThread && !handle.IsNull)
+            if (world.IsMainThreadContext && !handle.IsNull)
                 new WorldAccessor(world.State).NativeUniqueChunkStore.RecordCaller(
                     handle,
                     callerFile,

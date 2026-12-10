@@ -64,19 +64,21 @@ namespace Trecs
         )
             where T : unmanaged
         {
+            world.AssertCanMutateHeap();
             CollectionChecks.CheckLength(length);
             if (length == 0)
             {
                 return new TrecsArray<T>(default, 0);
             }
 
-            var handle = world.ChunkStoreResolver.MutableHeap.Alloc(
+            ref var heap = ref world.ChunkStoreResolver.MutableHeap;
+            var handle = heap.Alloc(
                 GetByteSize(length, UnsafeUtility.SizeOf<T>()),
                 UnsafeUtility.AlignOf<T>(),
                 TypeId<TrecsArray<T>>.Value.Value,
                 out _
             );
-            world.ChunkStoreResolver.MutableHeap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, world.AccessorId);
             NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsArray<T>(handle, length);
         }
@@ -198,8 +200,10 @@ namespace Trecs
         /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public readonly unsafe void Dispose(in ConcurrentWorld world)
         {
+            world.AssertCanMutateHeap();
             if (Handle.IsNull)
             {
+                CheckEmptyWhenNull();
                 return;
             }
             var resolver = world.ChunkStoreResolver;
@@ -232,6 +236,21 @@ namespace Trecs
 
         internal readonly unsafe TrecsArrayWrite<T> Write(in NativeHeapResolver resolver)
         {
+            resolver.AssertCanMutateHeap();
+            return WriteInternal(in resolver);
+        }
+
+        internal readonly TrecsArrayWrite<T> Write(NativeHeap chunkStore) =>
+            WriteInternal(in chunkStore.Resolver);
+
+        internal readonly TrecsArrayWrite<T> Write(in ConcurrentWorld nativeWorld)
+        {
+            nativeWorld.AssertCanMutateHeap();
+            return WriteInternal(nativeWorld.ChunkStoreResolver);
+        }
+
+        readonly unsafe TrecsArrayWrite<T> WriteInternal(in NativeHeapResolver resolver)
+        {
             ResolveData(in resolver, out var dataPtr, out var entry, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return new TrecsArrayWrite<T>(dataPtr, Length, slot, entry.Generation, entry.Safety);
@@ -239,12 +258,6 @@ namespace Trecs
             return new TrecsArrayWrite<T>(dataPtr, Length, slot, entry.Generation);
 #endif
         }
-
-        internal readonly TrecsArrayWrite<T> Write(NativeHeap chunkStore) =>
-            Write(chunkStore.Resolver);
-
-        internal readonly TrecsArrayWrite<T> Write(in ConcurrentWorld nativeWorld) =>
-            Write(nativeWorld.ChunkStoreResolver);
 
         // Resolves the single data slot and validates its TypeId. Used by both Read
         // and Write opening paths so the resolve + typecheck pattern lives in one

@@ -182,5 +182,24 @@ namespace Trecs.Tests
             );
         }
 #endif
+
+        [Test]
+        public void Add_WhenExistingSetXorNormalizedToOne_MatchesCombine()
+        {
+            // Three tags whose XOR is 0 (normalized to 1), plus a fourth tag.
+            var t1 = new Tag(0x71000001);
+            var t2 = new Tag(0x72000002);
+            var t3 = new Tag(t1.Value ^ t2.Value);
+            var t4 = new Tag(0x74000010);
+
+            NAssert.AreEqual(0, t1.Value ^ t2.Value ^ t3.Value);
+            var zeroXorSet = TagSet.FromTags(t1, t2, t3);
+            NAssert.AreEqual(1, zeroXorSet.Id);
+
+            var viaAdd = TagSet.FromTags(t1, t2, t3, t4);
+            var viaCombine = zeroXorSet.CombineWith(TagSet.FromTags(t2, t4));
+            NAssert.AreEqual(t4.Value, viaAdd.Id);
+            NAssert.AreEqual(viaCombine.Id, viaAdd.Id);
+        }
     }
 }

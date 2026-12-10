@@ -303,7 +303,6 @@ namespace Trecs.Internal
             return count;
         }
 
-        /// <param name="group">Null: the global entity's group.</param>
         /// <returns>The column of a component in a group. NoColumn: the group lacks the component.</returns>
         public int GetAccessColumn(int world, GroupIndex group, TypeId component, bool isWrite)
         {
@@ -382,7 +381,7 @@ namespace Trecs.Internal
 
         [System.Diagnostics.Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS")]
         [System.Diagnostics.Conditional("UNITY_DOTS_DEBUG")]
-        readonly void CheckIsExecutingAccessor(int world)
+        internal readonly void CheckIsExecutingAccessor(int world)
         {
             if (!(ExecutingAccessorId == 0 || Worlds[world].AccessorId == ExecutingAccessorId))
                 throw new InvalidOperationException(
@@ -470,6 +469,28 @@ namespace Trecs.Internal
                 else
                 {
                     Tracker.IncludeWrite(column);
+                }
+            }
+        }
+
+        public void CompleteLookup(int lookup, bool isRead)
+        {
+            var columns = Lookups[lookup].Columns;
+            for (int i = columns.start; i < columns.end; i++)
+            {
+                int column = ColumnIndices[i];
+                if (!IsReachable(column))
+                {
+                    continue;
+                }
+
+                if (isRead)
+                {
+                    Tracker.CompleteForRead(column);
+                }
+                else
+                {
+                    Tracker.CompleteForWrite(column);
                 }
             }
         }

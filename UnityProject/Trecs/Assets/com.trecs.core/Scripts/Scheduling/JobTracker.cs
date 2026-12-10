@@ -200,24 +200,29 @@ namespace Trecs.Internal
         /// <summary>
         /// Ends what several jobs wait for. Each of them then begins its own dependencies.
         /// </summary>
-        /// <returns>Where the dependencies of one job start.</returns>
+        /// <returns>The count of shared dependencies kept at the front (0 or 1).</returns>
         public int EndSharedDependencies()
         {
-            int start = _dependencies.Length;
-            _dependencies.Add(CombineDependencies());
-            return start;
+            var shared = CombineDependencies();
+            _dependencies.Clear();
+            if (!shared.Equals(default))
+            {
+                _dependencies.Add(shared);
+            }
+
+            return _dependencies.Length;
         }
 
-        public void BeginOwnDependencies(int start) => _dependencies.Length = start + 1;
+        public void BeginOwnDependencies(int sharedCount) => _dependencies.Length = sharedCount;
 
-        public readonly unsafe JobHandle CombineDependencies(int start = 0)
+        public readonly unsafe JobHandle CombineDependencies()
         {
-            int count = _dependencies.Length - start;
+            int count = _dependencies.Length;
             return count switch
             {
                 0 => default,
-                1 => _dependencies[start],
-                _ => JobHandleUnsafeUtility.CombineDependencies(_dependencies.Ptr + start, count),
+                1 => _dependencies[0],
+                _ => JobHandleUnsafeUtility.CombineDependencies(_dependencies.Ptr, count),
             };
         }
 

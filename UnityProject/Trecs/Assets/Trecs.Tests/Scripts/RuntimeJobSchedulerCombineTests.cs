@@ -42,17 +42,28 @@ namespace Trecs.Tests
                 "one handle, named twice, needs no combine"
             );
 
-            int own = tracker.EndSharedDependencies();
-            tracker.BeginOwnDependencies(own);
+            int sharedCount = tracker.EndSharedDependencies();
+            tracker.BeginOwnDependencies(sharedCount);
             tracker.IncludeRead(GetSlot(2));
-            var both = tracker.CombineDependencies(own);
+            var both = tracker.CombineDependencies();
             NAssert.IsFalse(both.Equals(first), "a second handle needs a combine");
 
-            tracker.BeginOwnDependencies(own);
+            tracker.BeginOwnDependencies(sharedCount);
             tracker.IncludeRead(GetSlot(0));
             NAssert.IsTrue(
-                tracker.CombineDependencies(own).Equals(first),
+                tracker.CombineDependencies().Equals(first),
                 "a job kept what another one waits for"
+            );
+
+            // Zero shared dependencies + one own dependency needs no combine.
+            tracker.BeginDependencies(default);
+            int emptyShared = tracker.EndSharedDependencies();
+            NAssert.AreEqual(0, emptyShared);
+            tracker.BeginOwnDependencies(emptyShared);
+            tracker.IncludeRead(GetSlot(2));
+            NAssert.IsTrue(
+                tracker.CombineDependencies().Equals(second),
+                "one own handle with no shared deps needs no combine"
             );
 
             both.Complete();

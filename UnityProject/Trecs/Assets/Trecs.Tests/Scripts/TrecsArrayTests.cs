@@ -579,11 +579,11 @@ namespace Trecs.Tests
         }
 
         [Test]
-        public void WorldAccessor_WriteFromVariableRoleAccessor_Works()
+        public void WorldAccessor_WriteFromVariableRoleAccessor_Throws()
         {
-            // Unlike TrecsList where auto-grow needs the persistent-alloc gate,
-            // TrecsArrayWrite never allocates — it just gives indexed access to the
-            // existing buffer. Opening from a Variable-role accessor is fine.
+            // TrecsArray lives on the snapshotted NativeHeap: mutating it from a
+            // Variable-role accessor must throw, matching NativeUniquePtr / TrecsList /
+            // TrecsDictionary.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var unrestrictedWorld = env.Accessor;
             var variableWorld = env.World.CreateAccessor(
@@ -592,12 +592,13 @@ namespace Trecs.Tests
             );
 
             var arr = TrecsArray.Alloc<int>(unrestrictedWorld, 4);
-            var w = arr.Write(variableWorld);
-            w[0] = 1;
-            w[1] = 2;
-            w[2] = 3;
-            w[3] = 4;
-            NAssert.AreEqual(2, w[1]);
+            var resolver = variableWorld.ToConcurrent().ChunkStoreResolver;
+
+            NAssert.Throws<InvalidOperationException>(() => arr.Write(variableWorld));
+            NAssert.Throws<InvalidOperationException>(() => arr.Write(in resolver));
+
+            var empty = default(TrecsArray<int>);
+            NAssert.Throws<InvalidOperationException>(() => empty.Write(variableWorld));
 
             arr.Dispose(unrestrictedWorld);
         }
