@@ -14,7 +14,7 @@ namespace Trecs.Internal
     /// <see cref="TrecsListLayout{T}.DataOffset"/>; the block moves when it grows.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct TrecsListHeader
+    internal struct TrecsListHeader
     {
         public int Count;
         public int Capacity;
@@ -25,7 +25,7 @@ namespace Trecs.Internal
     /// the heap slot, so a block's size is always a slot size.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static unsafe class TrecsListLayout<T>
+    internal static unsafe class TrecsListLayout<T>
         where T : unmanaged
     {
         public static int DataOffset
@@ -153,25 +153,25 @@ namespace Trecs
             return new TrecsList<T>(handle);
         }
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public static unsafe TrecsList<T> Alloc<T>(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             int initialCapacity = 0,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
             var size = GetBlockSize<T>(initialCapacity);
-            ref var heap = ref world.ChunkStoreResolver.MutableHeap;
+            ref var heap = ref concurrent.ChunkStoreResolver.MutableHeap;
             var handle = heap.Alloc(
                 size,
                 TrecsListLayout<T>.Alignment,
                 TypeId<TrecsList<T>>.Value.Value,
                 out var address
             );
-            heap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, concurrent.AccessorId);
             ((TrecsListHeader*)address.ToPointer())->Capacity = TrecsListLayout<T>.CapacityOf(size);
             NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsList<T>(handle);
@@ -223,11 +223,11 @@ namespace Trecs
             heap.Free(Handle);
         }
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in ConcurrentWorld world)
+        public readonly unsafe void Dispose(WorldAccessor world)
         {
-            world.AssertCanMutateHeap();
-            var resolver = world.ChunkStoreResolver;
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
+            var resolver = concurrent.ChunkStoreResolver;
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }

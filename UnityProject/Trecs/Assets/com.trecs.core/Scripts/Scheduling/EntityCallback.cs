@@ -74,7 +74,7 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class EntityCallbacks
+    internal static class EntityCallbacks
     {
         /// <inheritdoc cref="WorldJobs.EarlyJobInit"/>
         [BurstDiscard]

@@ -1,6 +1,6 @@
 namespace Trecs.Internal
 {
-    public static class SerializationConstants
+    internal static class SerializationConstants
     {
         /// <summary>
         /// Marker byte written at the end of every Trecs binary payload by

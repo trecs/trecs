@@ -1,4 +1,6 @@
-namespace Trecs.Internal
+using Trecs.Internal;
+
+namespace Trecs
 {
     /// <summary>
     /// Result from a single <see cref="BundleReplayer.Tick"/> call. When the

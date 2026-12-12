@@ -11,7 +11,7 @@ namespace Trecs.Internal
     /// past <see cref="WrittenCount"/> are undefined.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class ByteBufferWriter : IBufferWriter<byte>
+    internal sealed class ByteBufferWriter : IBufferWriter<byte>
     {
         byte[] _buffer;
         int _count;

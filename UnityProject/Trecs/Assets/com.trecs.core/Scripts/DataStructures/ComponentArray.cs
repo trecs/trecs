@@ -7,7 +7,7 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class ComponentArray<TValue> : IComponentArray<TValue>
+    internal sealed class ComponentArray<TValue> : IComponentArray<TValue>
         where TValue : unmanaged, IEntityComponent
     {
         NativeList<TValue> _values;

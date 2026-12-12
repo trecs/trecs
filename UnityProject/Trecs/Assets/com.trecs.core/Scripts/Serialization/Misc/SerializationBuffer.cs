@@ -1,8 +1,9 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Reusable buffer for repeated serialization/deserialization to avoid allocations.

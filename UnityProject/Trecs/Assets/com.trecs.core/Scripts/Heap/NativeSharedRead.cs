@@ -42,7 +42,7 @@ namespace Trecs
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeSharedRead(
+        internal NativeSharedRead(
             void* ptr,
             NativeSharedHeapSideTableEntry* slot,
             byte capturedGeneration,
@@ -60,7 +60,7 @@ namespace Trecs
         }
 #else
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public NativeSharedRead(
+        internal NativeSharedRead(
             void* ptr,
             NativeSharedHeapSideTableEntry* slot,
             byte capturedGeneration

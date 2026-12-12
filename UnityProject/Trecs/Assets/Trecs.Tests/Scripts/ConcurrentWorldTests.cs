@@ -127,32 +127,6 @@ namespace Trecs.Tests
             NAssert.Less(first.ToIndex(a).Index, last.ToIndex(a).Index);
         }
 
-        partial struct AllocInRunJob
-        {
-            public NativeReference<TrecsList<int>> Result;
-
-            [FromWorld]
-            ConcurrentWorld _world;
-
-            [ForEachEntity(typeof(TestAlpha))]
-            void Execute(in TestInt value) => Result.Value = TrecsList.Alloc<int>(_world, 4);
-        }
-
-        [Test]
-        public void Run_JobOnMainThread_AllocatesHeapList()
-        {
-            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
-            var a = env.Accessor;
-            a.AddEntity<TestAlpha>().Set(new TestInt());
-            a.Submit();
-            using var result = new NativeReference<TrecsList<int>>(Allocator.TempJob);
-
-            new AllocInRunJob { Result = result }.Run(a);
-
-            NAssert.IsFalse(result.Value.IsNull);
-            result.Value.Dispose(a);
-        }
-
         partial struct CountInRunJob
         {
             public NativeReference<int> Count;

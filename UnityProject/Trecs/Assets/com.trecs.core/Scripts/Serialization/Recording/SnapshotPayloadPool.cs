@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Recycling pool for snapshot payload byte arrays. Multi-MB snapshot

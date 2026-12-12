@@ -1,6 +1,7 @@
 using Trecs.Collections;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Header data for a snapshot. Returned by

@@ -377,19 +377,14 @@ namespace Trecs.Internal
         /// </summary>
         [BurstDiscard]
         internal static void RecordCallerInCSharp(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             PtrHandle handle,
             string callerFile,
             int callerLine
         )
         {
-            // A job thread does not touch the managed table.
-            if (world.IsMainThreadContext && !handle.IsNull)
-                new WorldAccessor(world.State).NativeUniqueChunkStore.RecordCaller(
-                    handle,
-                    callerFile,
-                    callerLine
-                );
+            if (!handle.IsNull)
+                world.NativeUniqueChunkStore.RecordCaller(handle, callerFile, callerLine);
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]

@@ -506,7 +506,7 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct MoveInfo
+    internal struct MoveInfo
     {
         public int ToIndex;
 
@@ -518,21 +518,21 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct MoveInfoEntry
+    internal struct MoveInfoEntry
     {
         public int EntityIndex;
         public MoveInfo Info;
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct RemovalEntry
+    internal struct RemovalEntry
     {
         public EntityIndex EntityIndex;
         public int AccessorId;
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct SwapEntry
+    internal struct SwapEntry
     {
         public EntityIndex EntityIndex;
         public GroupIndex ToGroup;

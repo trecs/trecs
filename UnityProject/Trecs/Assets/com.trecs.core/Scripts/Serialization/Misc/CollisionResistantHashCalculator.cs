@@ -12,7 +12,7 @@ namespace Trecs.Internal
     /// All entry points here are zero-allocation: xxHash64/xxHash128 use unsafe pointer
     /// operations directly on the input span.
     /// </summary>
-    public static class CollisionResistantHashCalculator
+    internal static class CollisionResistantHashCalculator
     {
         /// <summary>
         /// Computes a 128-bit xxHash and returns it as two longs for excellent collision resistance.

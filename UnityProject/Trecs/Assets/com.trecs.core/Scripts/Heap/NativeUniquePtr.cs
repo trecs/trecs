@@ -20,15 +20,16 @@ namespace Trecs
     public static class NativeUniquePtr
     {
         public static unsafe NativeUniquePtr<T> Alloc<T>(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             in T value,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
-            var resolver = world.ChunkStoreResolver;
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
+            var resolver = concurrent.ChunkStoreResolver;
             ref var heap = ref resolver.MutableHeap;
             var handle = heap.Alloc(
                 UnsafeUtility.SizeOf<T>(),
@@ -36,14 +37,14 @@ namespace Trecs
                 TypeId<NativeUniquePtr<T>>.Value.Value,
                 out var address
             );
-            heap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, concurrent.AccessorId);
             UnsafeUtility.WriteArrayElement(address.ToPointer(), 0, value);
             NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new NativeUniquePtr<T>(handle);
         }
 
         public static NativeUniquePtr<T> Alloc<T>(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
@@ -153,11 +154,12 @@ namespace Trecs
             Handle = handle;
         }
 
-        public readonly void Dispose(in ConcurrentWorld world)
+        public readonly void Dispose(WorldAccessor world)
         {
-            world.AssertCanMutateHeap();
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
             CheckNotNull();
-            var resolver = world.ChunkStoreResolver;
+            var resolver = concurrent.ChunkStoreResolver;
             AssertPersistentTypeHash(resolver.ResolveEntry(Handle).TypeHash);
             resolver.MutableHeap.Free(Handle);
         }

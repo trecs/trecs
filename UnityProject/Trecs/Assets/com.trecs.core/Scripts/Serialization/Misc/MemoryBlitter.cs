@@ -10,7 +10,7 @@ namespace Trecs.Internal
     // ByteBufferWriter / ReadOnlySpan), so the contract is enforced at
     // call boundaries rather than by locking.
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class MemoryBlitter
+    internal static class MemoryBlitter
     {
         static MemoryBlitter()
         {

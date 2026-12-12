@@ -11,7 +11,7 @@ namespace Trecs.Internal
     /// safety handle, so jobs that use it get bounds checks and dependency checks.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct PinnedBytes : IDisposable
+    internal struct PinnedBytes : IDisposable
     {
         GCHandle _gcHandle;
         NativeArray<byte> _array;

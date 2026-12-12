@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Trecs.Collections;
+using Trecs.Internal;
 using Unity.Scripting.LifecycleManagement;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Reads and writes <see cref="RecordingBundle"/> instances to streams or

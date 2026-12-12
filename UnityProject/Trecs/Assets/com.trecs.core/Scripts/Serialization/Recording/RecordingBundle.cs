@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Trecs.Collections;
+using Trecs.Internal;
 using Trecs.Serialization;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// A self-contained replayable session bundled into a single file: an

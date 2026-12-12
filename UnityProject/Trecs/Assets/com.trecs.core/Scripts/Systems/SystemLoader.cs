@@ -7,7 +7,7 @@ using Trecs.Collections;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class SystemLoader
+    internal sealed class SystemLoader
     {
         readonly TrecsLog _log;
 

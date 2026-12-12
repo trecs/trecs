@@ -55,30 +55,30 @@ namespace Trecs
             return new TrecsArray<T>(handle, length);
         }
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public static unsafe TrecsArray<T> Alloc<T>(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             int length,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
         )
             where T : unmanaged
         {
-            world.AssertCanMutateHeap();
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
             CollectionChecks.CheckLength(length);
             if (length == 0)
             {
                 return new TrecsArray<T>(default, 0);
             }
 
-            ref var heap = ref world.ChunkStoreResolver.MutableHeap;
+            ref var heap = ref concurrent.ChunkStoreResolver.MutableHeap;
             var handle = heap.Alloc(
                 GetByteSize(length, UnsafeUtility.SizeOf<T>()),
                 UnsafeUtility.AlignOf<T>(),
                 TypeId<TrecsArray<T>>.Value.Value,
                 out _
             );
-            heap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, concurrent.AccessorId);
             NativeHeap.RecordCallerInCSharp(world, handle, callerFile, callerLine);
             return new TrecsArray<T>(handle, length);
         }
@@ -197,16 +197,16 @@ namespace Trecs
         public readonly TrecsArrayRead<T> Read(in ConcurrentWorld nativeWorld) =>
             Read(nativeWorld.ChunkStoreResolver);
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in ConcurrentWorld world)
+        public readonly unsafe void Dispose(WorldAccessor world)
         {
-            world.AssertCanMutateHeap();
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
             if (Handle.IsNull)
             {
                 CheckEmptyWhenNull();
                 return;
             }
-            var resolver = world.ChunkStoreResolver;
+            var resolver = concurrent.ChunkStoreResolver;
             ResolveData(in resolver, out _, out _, out _);
             resolver.MutableHeap.Free(Handle);
         }

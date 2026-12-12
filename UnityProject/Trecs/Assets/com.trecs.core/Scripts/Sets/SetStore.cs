@@ -244,7 +244,7 @@ namespace Trecs.Internal
             }
         }
 
-        public void SwapEntityBetweenSets(
+        internal void SwapEntityBetweenSets(
             NativeList<MoveInfoEntry> fromEntityToEntityIDs,
             GroupIndex fromGroup,
             GroupIndex toGroup,

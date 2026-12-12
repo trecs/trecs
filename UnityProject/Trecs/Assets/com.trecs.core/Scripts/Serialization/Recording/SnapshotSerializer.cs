@@ -1,11 +1,12 @@
 using System;
 using System.IO;
+using Trecs.Internal;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Captures and restores full ECS world-state snapshots as binary

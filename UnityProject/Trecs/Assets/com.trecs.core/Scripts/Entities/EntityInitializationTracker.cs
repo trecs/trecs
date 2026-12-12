@@ -7,7 +7,7 @@ using System.Text;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class EntityInitializationTracker
+    internal sealed class EntityInitializationTracker
     {
         struct TrackedEntity
         {

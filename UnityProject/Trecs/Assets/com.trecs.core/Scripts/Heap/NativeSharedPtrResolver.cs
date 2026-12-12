@@ -9,7 +9,7 @@ namespace Trecs.Internal
 {
     [StructLayout(LayoutKind.Sequential)]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct NativeSharedHeapSideTableEntry
+    internal struct NativeSharedHeapSideTableEntry
     {
         public IntPtr Address;
         public int TypeHash;

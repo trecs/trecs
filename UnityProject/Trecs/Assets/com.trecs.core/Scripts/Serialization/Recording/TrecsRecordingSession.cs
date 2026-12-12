@@ -2,9 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trecs.Internal;
 using Unity.Scripting.LifecycleManagement;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Coordinates the game-state-serialization features that touch the World's

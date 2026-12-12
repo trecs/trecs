@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Trecs.Internal;
 using Unity.Scripting.LifecycleManagement;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Tracks every <see cref="TrecsRecordingSession"/> currently alive, one

@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trecs.Collections;
+using Trecs.Internal;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Periodically captures full-state snapshots of a Trecs <see cref="World"/>

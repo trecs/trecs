@@ -5,7 +5,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Trecs.Internal
 {
     [NoAutoStaticsCleanup]
-    public static class TypeMeta<T>
+    internal static class TypeMeta<T>
     {
         public static readonly Type Type = typeof(T);
         public static readonly string Name = Type.Name;

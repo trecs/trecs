@@ -22,7 +22,7 @@ namespace Trecs
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class TrecsConstants
+    internal static class TrecsConstants
     {
         public const int RecordingSentinelValue = 584488256;
 

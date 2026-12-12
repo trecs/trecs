@@ -1,4 +1,6 @@
-namespace Trecs.Internal
+using Trecs.Internal;
+
+namespace Trecs
 {
     /// <summary>
     /// Source axis of <see cref="TrecsRecordingSession"/>: where the

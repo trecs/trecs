@@ -16,7 +16,7 @@ using Trecs.Internal;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class ExplicitTypeIdProvider
+    internal static class ExplicitTypeIdProvider
     {
         static readonly Dictionary<Type, int> _cache = new();
 

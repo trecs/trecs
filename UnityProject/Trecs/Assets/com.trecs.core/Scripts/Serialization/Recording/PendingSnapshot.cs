@@ -1,8 +1,9 @@
 using System;
+using Trecs.Internal;
 using Unity.Collections;
 using Unity.Jobs;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// A capture from <see cref="SnapshotSerializer.BeginSaveSnapshot"/> whose jobs may still

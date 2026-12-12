@@ -6,7 +6,7 @@ using Unity.Scripting.LifecycleManagement;
 namespace Trecs.Internal
 {
     [NoAutoStaticsCleanup]
-    public sealed class BlobStoreCommon
+    internal sealed class BlobStoreCommon
     {
         TrecsLog _log;
 

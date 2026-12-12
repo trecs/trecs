@@ -8,7 +8,7 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public readonly struct InputNativeSharedHeapEntry
+    internal readonly struct InputNativeSharedHeapEntry
     {
         public readonly int TypeHash;
         public readonly IntPtr Ptr;
@@ -42,7 +42,7 @@ namespace Trecs.Internal
         [Unity.Collections.ReadOnly]
         readonly NativeHashMap<BlobId, InputNativeSharedHeapEntry> _entries;
 
-        public InputNativeSharedPtrResolver(
+        internal InputNativeSharedPtrResolver(
             NativeHashMap<BlobId, InputNativeSharedHeapEntry> entries
         )
         {

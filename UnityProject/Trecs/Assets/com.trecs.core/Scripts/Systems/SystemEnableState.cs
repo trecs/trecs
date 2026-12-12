@@ -130,7 +130,7 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class SystemEnableState
+    internal sealed class SystemEnableState
     {
         SystemEnableBits _bits;
         bool _isInitialized;

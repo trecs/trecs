@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Trecs.Collections;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// Runtime recorder that captures a Trecs <see cref="World"/> session into

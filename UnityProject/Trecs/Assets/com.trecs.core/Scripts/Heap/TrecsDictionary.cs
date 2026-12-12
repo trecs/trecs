@@ -12,7 +12,7 @@ namespace Trecs.Internal
 {
     /// <summary>Front of a <see cref="TrecsDictionary{TKey, TValue}"/> block.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public struct TrecsDictionaryHeader
+    internal struct TrecsDictionaryHeader
     {
         public ulong FastModMultiplier;
         public int Count;
@@ -26,7 +26,7 @@ namespace Trecs.Internal
     /// slot; the bucket count is the largest prime ≤ capacity.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static unsafe class TrecsDictionaryLayout<TKey, TValue>
+    internal static unsafe class TrecsDictionaryLayout<TKey, TValue>
         where TKey : unmanaged, IEquatable<TKey>
         where TValue : unmanaged
     {
@@ -340,9 +340,8 @@ namespace Trecs
             return new TrecsDictionary<TKey, TValue>(handle);
         }
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
         public static unsafe TrecsDictionary<TKey, TValue> Alloc<TKey, TValue>(
-            in ConcurrentWorld world,
+            WorldAccessor world,
             int initialCapacity = 0,
             [CallerFilePath] string callerFile = null,
             [CallerLineNumber] int callerLine = 0
@@ -350,16 +349,17 @@ namespace Trecs
             where TKey : unmanaged, IEquatable<TKey>
             where TValue : unmanaged
         {
-            world.AssertCanMutateHeap();
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
             var size = GetBlockSize<TKey, TValue>(initialCapacity);
-            ref var heap = ref world.ChunkStoreResolver.MutableHeap;
+            ref var heap = ref concurrent.ChunkStoreResolver.MutableHeap;
             var handle = heap.Alloc(
                 size,
                 TrecsDictionaryLayout<TKey, TValue>.Alignment,
                 TypeId<TrecsDictionary<TKey, TValue>>.Value.Value,
                 out var address
             );
-            heap.RecordSite(handle, world.AccessorId);
+            heap.RecordSite(handle, concurrent.AccessorId);
             TrecsDictionaryLayout<TKey, TValue>.SetCapacity(
                 (TrecsDictionaryHeader*)address.ToPointer(),
                 size
@@ -413,11 +413,11 @@ namespace Trecs
             heap.Free(Handle);
         }
 
-        /// <summary>In Burst code that is not in a job, such as an entity callback.</summary>
-        public readonly unsafe void Dispose(in ConcurrentWorld world)
+        public readonly unsafe void Dispose(WorldAccessor world)
         {
-            world.AssertCanMutateHeap();
-            var resolver = world.ChunkStoreResolver;
+            var concurrent = world.ToConcurrent();
+            concurrent.AssertCanMutateHeap();
+            var resolver = concurrent.ChunkStoreResolver;
             ResolveSlot(in resolver, out _);
             resolver.MutableHeap.Free(Handle);
         }

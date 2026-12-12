@@ -1,8 +1,9 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     public enum BundlePlaybackState
     {

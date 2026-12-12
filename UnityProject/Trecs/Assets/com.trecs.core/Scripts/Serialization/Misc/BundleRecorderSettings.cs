@@ -1,4 +1,6 @@
-namespace Trecs.Internal
+using Trecs.Internal;
+
+namespace Trecs
 {
     /// <summary>
     /// Tunables for <see cref="BundleRecorder"/>'s capture cadence. Sparse

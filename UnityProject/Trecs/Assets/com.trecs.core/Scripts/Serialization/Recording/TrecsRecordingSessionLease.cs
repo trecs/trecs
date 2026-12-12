@@ -1,6 +1,7 @@
 using System;
+using Trecs.Internal;
 
-namespace Trecs.Internal
+namespace Trecs
 {
     /// <summary>
     /// One holder's share of a world's <see cref="TrecsRecordingSession"/>,
