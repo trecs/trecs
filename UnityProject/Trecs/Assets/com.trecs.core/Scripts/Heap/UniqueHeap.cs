@@ -35,7 +35,7 @@ namespace Trecs.Internal
             }
         }
 
-        internal UniquePtr<T> AllocUnique<T>(T value)
+        internal ObjectRef<T> AllocUnique<T>(T value)
             where T : class
         {
             TrecsAssert.That(!_isDisposed);
@@ -44,10 +44,10 @@ namespace Trecs.Internal
             var entry = new HeapEntry(value, typeof(T));
             _entries.Add(id, entry);
             _log.Trace("Allocated new dynamic pointer with id {0} and type {1}", id, typeof(T));
-            return new UniquePtr<T>(new PtrHandle(id));
+            return new ObjectRef<T>(new PtrHandle(id));
         }
 
-        internal UniquePtr<T> AllocUnique<T>()
+        internal ObjectRef<T> AllocUnique<T>()
             where T : class
         {
             TrecsAssert.That(!_isDisposed);

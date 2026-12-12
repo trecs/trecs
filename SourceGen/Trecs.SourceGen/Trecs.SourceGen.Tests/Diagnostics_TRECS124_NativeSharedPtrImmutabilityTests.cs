@@ -8,8 +8,8 @@ namespace Trecs.SourceGen.Tests;
 
 /// <summary>
 /// Tests for <see cref="NativeSharedPtrImmutabilityAnalyzer"/> (TRECS124). The
-/// analyzer flags <c>NativeSharedPtr&lt;T&gt;</c> / <c>NativeSharedRead&lt;T&gt;</c>
-/// and the factory methods on the static <c>Trecs.NativeSharedPtr</c> class
+/// analyzer flags <c>NativeBlobRef&lt;T&gt;</c> / <c>NativeSharedRead&lt;T&gt;</c>
+/// and the factory methods on the static <c>Trecs.NativeBlobRef</c> class
 /// when T isn't defensive-copy-safe. Two shapes pass: <c>readonly struct</c>
 /// (every instance method implicitly readonly), or a non-readonly struct
 /// whose every instance method/accessor explicitly carries the
@@ -27,7 +27,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
             {
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<int> Field;
+                    public Trecs.NativeBlobRef<int> Field;
                 }
             }
             """;
@@ -43,7 +43,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
             {
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<float> Field;
+                    public Trecs.NativeBlobRef<float> Field;
                 }
             }
             """;
@@ -61,7 +61,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Flavor> Field;
+                    public Trecs.NativeBlobRef<Flavor> Field;
                 }
             }
             """;
@@ -79,7 +79,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;
@@ -97,7 +97,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Mutable> Field;
+                    public Trecs.NativeBlobRef<Mutable> Field;
                 }
             }
             """;
@@ -117,7 +117,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
                 {
                     public void Foo()
                     {
-                        Trecs.NativeSharedPtr<Mutable> ptr = default;
+                        Trecs.NativeBlobRef<Mutable> ptr = default;
                     }
                 }
             }
@@ -136,7 +136,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public void Foo(Trecs.NativeSharedPtr<Mutable> ptr) { }
+                    public void Foo(Trecs.NativeBlobRef<Mutable> ptr) { }
                 }
             }
             """;
@@ -192,7 +192,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.NativeSharedPtr.Alloc<Mutable>(default);
+                        var ptr = Trecs.NativeBlobRef.Alloc<Mutable>(default);
                     }
                 }
             }
@@ -213,7 +213,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.NativeSharedPtr.Alloc<Blob>(default);
+                        var ptr = Trecs.NativeBlobRef.Alloc<Blob>(default);
                     }
                 }
             }
@@ -232,7 +232,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.NativeSharedPtr.Alloc<int>(default);
+                        var ptr = Trecs.NativeBlobRef.Alloc<int>(default);
                     }
                 }
             }
@@ -250,7 +250,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
             {
                 public static class Helpers<T> where T : unmanaged
                 {
-                    public static Trecs.NativeSharedPtr<T> Field;
+                    public static Trecs.NativeBlobRef<T> Field;
                 }
             }
             """;
@@ -277,7 +277,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<OuterReadonly> Field;
+                    public Trecs.NativeBlobRef<OuterReadonly> Field;
                 }
             }
             """;
@@ -300,7 +300,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;
@@ -325,7 +325,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;
@@ -350,7 +350,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;
@@ -374,7 +374,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;
@@ -398,7 +398,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
 
                 public class Holder
                 {
-                    public Trecs.NativeSharedPtr<Blob> Field;
+                    public Trecs.NativeBlobRef<Blob> Field;
                 }
             }
             """;

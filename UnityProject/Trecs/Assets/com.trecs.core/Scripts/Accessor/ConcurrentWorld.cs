@@ -42,6 +42,7 @@ namespace Trecs
         public AccessorFlags Flags;
         public NativeSharedPtrResolver SharedPtrResolver;
         public InputNativeSharedPtrResolver InputSharedPtrResolver;
+        public InputNativeUniqueResolver InputUniqueResolver;
         public NativeHeapResolver ChunkStoreResolver;
         public NativeHashMap<SetId, NativeSetDeferredQueues> DeferredQueues;
 
@@ -139,6 +140,9 @@ namespace Trecs
 
         internal readonly InputNativeSharedPtrResolver InputSharedPtrResolver =>
             _state->InputSharedPtrResolver;
+
+        internal readonly InputNativeUniqueResolver InputUniqueResolver =>
+            _state->InputUniqueResolver;
 
         /// <summary>
         /// Job-safe resolver for both <see cref="NativeUniquePtr{T}"/> and

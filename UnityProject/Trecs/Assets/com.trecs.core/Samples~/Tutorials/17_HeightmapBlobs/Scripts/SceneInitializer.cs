@@ -9,7 +9,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// <summary>
     /// Creates the heightmap blob under a content-derived
     /// <see cref="BlobId"/>, anchors it with a member-held
-    /// <c>SharedPtr</c> / <c>NativeSharedPtr</c>, then spawns characters
+    /// <c>BlobRef</c> / <c>NativeBlobRef</c>, then spawns characters
     /// that each hold their own handle to the same blob. The shared blob
     /// lives once on the heap regardless of how many characters reference it.
     /// </summary>
@@ -27,10 +27,10 @@ namespace Trecs.Samples.HeightmapBlobs
         // there's a brief window where refcount could drop to zero (e.g.
         // if all character spawns were deferred). Matches the seeder
         // pattern in Sample 15 / BlobSeedPattern.
-        SharedPtr<HeightmapData> _managedAnchor;
-        NativeSharedPtr<NativeHeightmapData> _nativeAnchor;
-        NativeSharedPtr<NativeHeightmapDataLarge> _nativeLargeAnchor;
-        SharedPtr<IReadOnlyHeightmapData> _interfaceAnchor;
+        BlobRef<HeightmapData> _managedAnchor;
+        NativeBlobRef<NativeHeightmapData> _nativeAnchor;
+        NativeBlobRef<NativeHeightmapDataLarge> _nativeLargeAnchor;
+        BlobRef<IReadOnlyHeightmapData> _interfaceAnchor;
 
         // Visual representation of the surface, owned by the scene rather
         // than an entity since it's a one-off.
@@ -136,7 +136,7 @@ namespace Trecs.Samples.HeightmapBlobs
             // rebuild.
             // Note that for this example cache miss always happens since our blob store
             // is inmemory only
-            _managedAnchor = SharedPtr.GetOrAlloc(
+            _managedAnchor = BlobRef.GetOrAlloc(
                 world,
                 blobId,
                 () =>
@@ -146,12 +146,12 @@ namespace Trecs.Samples.HeightmapBlobs
 
         void InitializeNative(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
-            // NativeSharedPtr is for unmanaged blobs and lets Burst jobs
+            // NativeBlobRef is for unmanaged blobs and lets Burst jobs
             // resolve the data via NativeSharedPtrResolver. Same cache-miss /
             // cache-hit logic as the managed path.
             //
             // The blob is a NativeHeightmapData struct that fits inline
-            // (FixedArray256<float>), so NativeSharedPtr.Alloc on a value-
+            // (FixedArray256<float>), so NativeBlobRef.Alloc on a value-
             // type blob copies the bytes into a freshly-allocated heap slot
             // — no AllocTakingOwnership needed. For heightmaps larger than
             // 256 cells, you'd switch to AllocTakingOwnership with a
@@ -159,33 +159,33 @@ namespace Trecs.Samples.HeightmapBlobs
             //
             // Note that for this sample, cache miss always happens since our blob store
             // is inmemory only
-            if (!NativeSharedPtr.TryGet(world, blobId, out _nativeAnchor))
+            if (!NativeBlobRef.TryGet(world, blobId, out _nativeAnchor))
             {
                 // Note here that this approach requires several large copies
                 // so would work less well as size gets bigger
                 var blob = HeightmapBuilder.BuildNativeHeightsInline(descriptor);
-                _nativeAnchor = NativeSharedPtr.Alloc(world, blobId, in blob);
+                _nativeAnchor = NativeBlobRef.Alloc(world, blobId, in blob);
             }
         }
 
         void InitializeInterface(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
             // Same cache-miss-only factory shape as InitializeManaged, but
-            // SharedPtr.GetOrAlloc<T> is called with T = IReadOnlyHeightmapData
+            // BlobRef.GetOrAlloc<T> is called with T = IReadOnlyHeightmapData
             // (the [Immutable] interface) and the factory returns a
             // mutable MutableHeightmapData populated via an object
             // initializer. The heap holds the concrete cast to the
             // interface; entity-side reads only see the read-only face.
             // Note that for this sample, cache miss always happens since our blob store
             // is inmemory only
-            if (!SharedPtr.TryGet<IReadOnlyHeightmapData>(world, blobId, out _interfaceAnchor))
+            if (!BlobRef.TryGet<IReadOnlyHeightmapData>(world, blobId, out _interfaceAnchor))
             {
                 var data = new MutableHeightmapData();
 
                 data.Descriptor = descriptor;
                 data.Heights = HeightmapBuilder.BuildManagedHeights(descriptor);
 
-                _interfaceAnchor = SharedPtr.Alloc<IReadOnlyHeightmapData>(world, blobId, data);
+                _interfaceAnchor = BlobRef.Alloc<IReadOnlyHeightmapData>(world, blobId, data);
             }
         }
 
@@ -198,13 +198,13 @@ namespace Trecs.Samples.HeightmapBlobs
             // Same recipe → BlobId cache logic as the inline native flavor.
             // BlobBuilder lays out the root struct + heights in a single
             // contiguous allocation, patches the BlobArray<float>'s offset,
-            // and hands the result to NativeSharedPtr.AllocTakingOwnership.
+            // and hands the result to NativeBlobRef.AllocTakingOwnership.
             // The heights are filled directly into the builder's reserved
             // region via BlobBuilderArray's indexer — no intermediate stack
             // copy and no inline-storage cap.
             // Note that for this sample, cache miss always happens since our blob store
             // is inmemory only
-            if (NativeSharedPtr.TryGet(world, blobId, out _nativeLargeAnchor))
+            if (NativeBlobRef.TryGet(world, blobId, out _nativeLargeAnchor))
             {
                 return;
             }

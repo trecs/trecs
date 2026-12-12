@@ -395,11 +395,11 @@ namespace Trecs.Tests
         [Test]
         public void TypeHashMismatch_NativeUniquePtrHandleUsedAsArray_Throws()
         {
-            // Cross-type confusion: a NativeUniquePtr<int> slot is tagged
-            // TypeId<NativeUniquePtr<int>>, distinct from TypeId<TrecsArray<int>>.
+            // Cross-type confusion: a NativeHeapPtr<int> slot is tagged
+            // TypeId<NativeHeapPtr<int>>, distinct from TypeId<TrecsArray<int>>.
             // Catches handing a unique-ptr handle to a TrecsArray API.
             var chunkStore = CreateChunkStore();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             var bogus = new TrecsArray<int>(ptr.Handle, 1);
 
             NAssert.Throws<InvalidOperationException>(() => bogus.Read(chunkStore.Resolver));
@@ -582,7 +582,7 @@ namespace Trecs.Tests
         public void WorldAccessor_WriteFromVariableRoleAccessor_Throws()
         {
             // TrecsArray lives on the snapshotted NativeHeap: mutating it from a
-            // Variable-role accessor must throw, matching NativeUniquePtr / TrecsList /
+            // Variable-role accessor must throw, matching NativeHeapPtr / TrecsList /
             // TrecsDictionary.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var unrestrictedWorld = env.Accessor;

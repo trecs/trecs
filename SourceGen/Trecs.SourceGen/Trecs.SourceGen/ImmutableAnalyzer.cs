@@ -102,7 +102,7 @@ namespace Trecs.SourceGen
         const string TrecsNamespace = "Trecs";
         const string ImmutableAttributeName = "ImmutableAttribute";
         const string AllowMutableReturnAttributeName = "AllowMutableReturnAttribute";
-        const string SharedPtrName = "SharedPtr";
+        const string SharedPtrName = "BlobRef";
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
             ImmutableArray.Create(

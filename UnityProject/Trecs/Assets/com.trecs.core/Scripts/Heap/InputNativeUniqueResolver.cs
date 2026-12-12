@@ -21,22 +21,15 @@ namespace Trecs.Internal
     [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly struct InputNativeUniqueResolver
     {
-        readonly NativeHashMap<InputPtrHandle, InputAllocation> _allocations;
+        readonly NativeHashMap<PtrHandle, InputAllocation> _allocations;
 
-        internal InputNativeUniqueResolver(
-            NativeHashMap<InputPtrHandle, InputAllocation> allocations
-        )
+        internal InputNativeUniqueResolver(NativeHashMap<PtrHandle, InputAllocation> allocations)
         {
             _allocations = allocations;
         }
 
-        /// <summary>
-        /// Burst-friendly type-checked resolve. The per-allocation
-        /// <see cref="InputAllocation.TypeHash"/> tag is verified against
-        /// <see cref="TypeId{T}.Value"/>.
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe void* Resolve<T>(InputPtrHandle handle)
+        public unsafe void* Resolve<T>(PtrHandle handle)
             where T : unmanaged
         {
             CheckNotNull(handle);
@@ -48,29 +41,36 @@ namespace Trecs.Internal
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        static void CheckNotNull(InputPtrHandle handle)
+        static void CheckNotNull(PtrHandle handle)
         {
             if (handle.IsNull)
-                throw new InvalidOperationException("Cannot resolve a null InputPtrHandle");
+                throw new InvalidOperationException("Cannot resolve a null PtrHandle");
         }
 
-        /// <summary>
-        /// Type-checked resolve of an <see cref="InputNativeArrayPtr{T}"/>. Null gives an empty span.
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe ReadOnlySpan<T> ResolveArray<T>(InputPtrHandle handle)
+        public unsafe void* ResolveArrayPtr<T>(PtrHandle handle, out int length)
             where T : unmanaged
         {
             if (handle.IsNull)
             {
-                return default;
+                length = 0;
+                return null;
             }
 
             var found = _allocations.TryGetValue(handle, out var alloc);
             if (!found)
                 ThrowNotFound(handle.Value);
             HeapChecks.CheckTypeHash(handle.Value, alloc.TypeHash.Value, ArrayTag<T>().Value);
-            return new ReadOnlySpan<T>((void*)alloc.Ptr, alloc.Size / UnsafeUtility.SizeOf<T>());
+            length = alloc.Size / UnsafeUtility.SizeOf<T>();
+            return (void*)alloc.Ptr;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public unsafe ReadOnlySpan<T> ResolveArray<T>(PtrHandle handle)
+            where T : unmanaged
+        {
+            var ptr = ResolveArrayPtr<T>(handle, out var length);
+            return length == 0 ? default : new ReadOnlySpan<T>(ptr, length);
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]

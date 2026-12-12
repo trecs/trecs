@@ -1037,15 +1037,11 @@ internal static class TrecsStubs
             // InputUniquePtr,InputSharedPtr,TrecsList}.cs — only the type symbol
             // (name + namespace + single type-argument) is what TemplateValidator
             // pattern-matches on.
-            public readonly struct NativeUniquePtr<T> where T : unmanaged { }
-            public readonly struct NativeSharedPtr<T> where T : unmanaged { }
-            public readonly struct UniquePtr<T> where T : class { }
-            public readonly struct SharedPtr<T> where T : class { }
-            public readonly struct InputNativeUniquePtr<T> where T : unmanaged { }
-            public readonly struct InputNativeArrayPtr<T> where T : unmanaged { }
-            public readonly struct InputNativeSharedPtr<T> where T : unmanaged { }
-            public readonly struct InputUniquePtr<T> where T : class { }
-            public readonly struct InputSharedPtr<T> where T : class { }
+            public readonly struct NativeHeapPtr<T> where T : unmanaged { }
+            public readonly struct NativeBlobRef<T> where T : unmanaged { }
+            public readonly struct ObjectRef<T> where T : class { }
+            public readonly struct BlobRef<T> where T : class { }
+            public readonly struct TrecsArray<T> where T : unmanaged { }
             public readonly struct TrecsList<T> where T : unmanaged { }
 
             // NativeSharedRead<T> — safety-checked read view returned by NativeSharedPtr<T>.Read(...).
@@ -1057,9 +1053,9 @@ internal static class TrecsStubs
             // for the generic NativeSharedPtr<T> struct above. The analyzer recognizes it as
             // a static factory site so a call like NativeSharedPtr.Alloc<Bad>(...) is rejected
             // even before the returned handle is stored anywhere.
-            public static class NativeSharedPtr
+            public static class NativeBlobRef
             {
-                public static NativeSharedPtr<T> Alloc<T>(in T value)
+                public static NativeBlobRef<T> Alloc<T>(in T value)
                     where T : unmanaged => default;
             }
 
@@ -1082,9 +1078,9 @@ internal static class TrecsStubs
             // Non-generic static helper for SharedPtr<T> (mirrors Trecs.NativeSharedPtr).
             // The factories themselves don't matter to the analyzer — only that they exist
             // as generic static methods on a class named SharedPtr in the Trecs namespace.
-            public static class SharedPtr
+            public static class BlobRef
             {
-                public static SharedPtr<T> Alloc<T>(T value) where T : class => default;
+                public static BlobRef<T> Alloc<T>(T value) where T : class => default;
             }
 
             // ----- InterpolatorInstaller surface -----

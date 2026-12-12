@@ -91,11 +91,22 @@ namespace Trecs.Internal
     {
         // Bit layout of the 32-bit PtrHandle.Value encoding the chunk-store identity.
         //   bits  0..23 → side-table index (1..0xFFFFFF; 0 reserved for null)
-        //   bits 24..31 → generation       (1..255; 0 reserved for "never allocated")
+        //   bits 24..29 → generation       (1..63; 0 reserved for "never allocated")
+        //   bits 30..31 → scope            (0 = World, 1 = Input, 2 = Cache)
         internal const int IndexBits = 24;
         internal const uint IndexMask = (1u << IndexBits) - 1u;
         internal const int GenerationShift = IndexBits;
+        internal const int GenerationBits = 6;
+        internal const uint GenerationMask = (1u << GenerationBits) - 1u;
+        internal const byte MaxGeneration = (byte)GenerationMask;
         internal const uint MaxIndex = IndexMask; // 0xFFFFFF == 16,777,215
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static byte NextGeneration(byte current)
+        {
+            var next = (byte)((current + 1) & GenerationMask);
+            return next == 0 ? (byte)1 : next;
+        }
 
         // Chunked side-table layout. Each chunk is a fixed-size block of
         // NativeHeapEntry; the directory is a fixed-capacity array of pointers
@@ -359,7 +370,7 @@ namespace Trecs.Internal
         {
             var v = handle.Value;
             index = v & IndexMask;
-            generation = (byte)(v >> GenerationShift);
+            generation = (byte)((v >> GenerationShift) & GenerationMask);
         }
     }
 

@@ -37,7 +37,7 @@ namespace Trecs.Tests
     public struct WritePhaseTestSet : IEntitySet<WritePhaseSetTag> { }
 
     /// <summary>
-    /// Class payload for the <see cref="SharedPtr.AllocFrameScoped{T}(WorldAccessor, BlobId, T)"/>
+    /// Class payload for the <see cref="BlobRef.AllocFrameScoped{T}(WorldAccessor, BlobId, T)"/>
     /// positive-case test. Only needed because that overload constrains <c>T</c> to
     /// <c>class</c>; the body is empty. Marked <c>[Immutable]</c> to satisfy
     /// TRECS125 — the class has no state to mutate, so the contract is
@@ -402,7 +402,7 @@ namespace Trecs.Tests
     // Input role permissions exercised below:
     //   - AddInput<T>             → allowed (positive); from Fixed/Variable → rejected
     //   - *Ptr.AllocFrameScoped   → allowed
-    //   - SharedPtr.Alloc         → rejected (must use FrameScoped variant)
+    //   - BlobRef.Alloc         → rejected (must use FrameScoped variant)
     //   - Write [VariableUpdateOnly] component → allowed
     //   - Write non-VUO component → rejected
     //   - Read any component      → allowed
@@ -445,7 +445,7 @@ namespace Trecs.Tests
                 return;
             }
             _hasAllocated = true;
-            var _ = InputSharedPtr.Alloc<WritePhaseHeapPayload>(
+            var _ = BlobRef.AllocInput<WritePhaseHeapPayload>(
                 World,
                 BlobIdGenerator.FromKey(1),
                 new WritePhaseHeapPayload()
@@ -460,7 +460,7 @@ namespace Trecs.Tests
         {
             // Persistent (non-frame-scoped) allocation must be rejected from
             // the Input role with the "use the FrameScoped variant" message.
-            var _ = SharedPtr.Alloc<WritePhaseHeapPayload>(
+            var _ = BlobRef.Alloc<WritePhaseHeapPayload>(
                 World,
                 BlobIdGenerator.FromKey(1),
                 new WritePhaseHeapPayload()

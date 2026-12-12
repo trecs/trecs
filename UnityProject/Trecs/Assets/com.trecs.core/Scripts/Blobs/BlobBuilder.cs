@@ -287,10 +287,10 @@ namespace Trecs
         /// previously allocated by this builder. <see cref="ValidateAllocation"/>
         /// catches rvalues / unrelated references.</para>
         /// </summary>
-        public ref T Allocate<T>(in BlobRef<T> field)
+        public ref T Allocate<T>(in BlobPtr<T> field)
             where T : unmanaged => ref Allocate(in field, UnsafeUtility.AlignOf<T>());
 
-        public ref T Allocate<T>(in BlobRef<T> field, int alignment)
+        public ref T Allocate<T>(in BlobPtr<T> field, int alignment)
             where T : unmanaged
         {
             AssertOpen();
@@ -302,7 +302,7 @@ namespace Trecs
             // only the 4-byte offset (no trailing length field).
             var offsetPtr = (int*)
                 UnsafeUtility.AddressOf(
-                    ref UnsafeUtility.As<BlobRef<T>, int>(ref Unsafe.AsRef(in field))
+                    ref UnsafeUtility.As<BlobPtr<T>, int>(ref Unsafe.AsRef(in field))
                 );
             ValidateAllocation(offsetPtr);
 
@@ -327,7 +327,7 @@ namespace Trecs
         /// <see cref="BuildNativeBlobAllocation"/> +
         /// <see cref="NativeSharedPtr.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>.
         /// </summary>
-        public NativeSharedPtr<T> Build<T>(WorldAccessor world, BlobId blobId)
+        public NativeBlobRef<T> Build<T>(WorldAccessor world, BlobId blobId)
             where T : unmanaged
         {
             var alloc = BuildNativeBlobAllocation();
@@ -338,7 +338,7 @@ namespace Trecs
             // drop the only reference to it and leak.
             try
             {
-                return NativeSharedPtr.AllocTakingOwnership<T>(world, blobId, alloc);
+                return NativeBlobRef.AllocTakingOwnership<T>(world, blobId, alloc);
             }
             catch
             {

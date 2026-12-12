@@ -39,14 +39,14 @@ namespace Trecs.Tests
     {
         static NativeHeap CreateStore() => new NativeHeap(TrecsLog.Default);
 
-        // ─── NativeUniquePtr ─────────────────────────────────────
+        // ─── NativeHeapPtr ─────────────────────────────────────
 
         [Test]
         public void NativeUniqueRead_UseAfterDispose_Throws()
         {
             using var store = CreateStore();
 
-            var ptr = NativeUniquePtr.Alloc<int>(store, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(store, 42);
             var read = ptr.Read(store.Resolver);
             NAssert.AreEqual(42, read.Value); // live: works
             ptr.Dispose(store);
@@ -62,7 +62,7 @@ namespace Trecs.Tests
         {
             using var store = CreateStore();
 
-            var ptr = NativeUniquePtr.Alloc<int>(store, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(store, 42);
             var write = ptr.Write(store.Resolver);
             write.Set(100); // live: works
             ptr.Dispose(store);
@@ -79,12 +79,12 @@ namespace Trecs.Tests
             // generation mismatches.
             using var store = CreateStore();
 
-            var ptr1 = NativeUniquePtr.Alloc<int>(store, 7);
+            var ptr1 = NativeHeapPtr.Alloc<int>(store, 7);
             var read = ptr1.Read(store.Resolver);
             ptr1.Dispose(store);
 
             // Reuse the same side-table slot via a fresh alloc.
-            var ptr2 = NativeUniquePtr.Alloc<int>(store, 13);
+            var ptr2 = NativeHeapPtr.Alloc<int>(store, 13);
 
             NAssert.Catch(() =>
             {
@@ -203,54 +203,36 @@ namespace Trecs.Tests
             array2.Dispose(store);
         }
 
-        // ─── Generation wrap-around (the documented 1/256 hole) ───
+        // ─── Generation wrap-around (6-bit generation, 1..63) ─────
 
         [Test]
-        public void GenerationWrap_AfterFull256CycleSlotMatchesCapturedGeneration()
+        public void GenerationWrap_AfterFullCycleSlotMatchesCapturedGeneration()
         {
-            // Sanity check on the documented size/perf trade-off: the 8-bit
-            // generation wraps after 256 Free→Alloc cycles on the same slot
-            // (with 0 reserved for "never allocated", so a full cycle is 255
-            // steps). A stale wrapper that sees the slot re-allocated exactly
-            // 255 times will see the same generation again — and the new
-            // check passes vacuously, since the slot is now occupied by an
-            // unrelated tenant at the same generation.
-            //
-            // This is the 1/256 silent-corruption hole the user accepted in
-            // exchange for not widening the generation field. The test
-            // exercises the wrap path to confirm the captured generation
-            // does come back around (rather than getting stuck or skipped),
-            // not to assert any specific behaviour from the wrapper at the
-            // collision — that behaviour is build-mode-dependent (editor
-            // throws via the released safety handle; shipping silently reads
-            // the new tenant's bytes through the cached pointer).
+            // Sanity check on the documented size/perf trade-off: the 6-bit
+            // generation wraps after MaxGeneration (63) Free→Alloc cycles on
+            // the same slot (with 0 reserved for "never allocated", so a full
+            // cycle is 63 steps). A stale wrapper that sees the slot
+            // re-allocated exactly MaxGeneration times will see the same
+            // generation again.
             using var store = CreateStore();
 
-            // Open the first alloc and free it. _freeSideTableSlots gets a
-            // single entry pointing at this slot; subsequent allocs pop it
-            // back deterministically (LIFO stack with no other allocations
-            // in between).
-            var first = NativeUniquePtr.Alloc<int>(store, 0);
+            var first = NativeHeapPtr.Alloc<int>(store, 0);
             var captured = store.ResolveEntry(first.Handle).Generation;
             first.Dispose(store);
 
-            // 254 more alloc/free pairs on the same slot — generation cycles
-            // through (captured+1)..255, wraps to 1 (skipping 0), and arrives
-            // back at `captured` after 255 total steps.
-            for (int i = 0; i < 254; i++)
+            var cycleLength = NativeHeapResolver.MaxGeneration;
+            for (int i = 0; i < cycleLength - 1; i++)
             {
-                var p = NativeUniquePtr.Alloc<int>(store, 0);
+                var p = NativeHeapPtr.Alloc<int>(store, 0);
                 p.Dispose(store);
             }
 
-            // The 255th alloc puts a live slot at the same generation the
-            // first alloc held.
-            var collider = NativeUniquePtr.Alloc<int>(store, 999);
+            var collider = NativeHeapPtr.Alloc<int>(store, 999);
             var colliderGen = store.ResolveEntry(collider.Handle).Generation;
             NAssert.AreEqual(
                 captured,
                 colliderGen,
-                "After 255 cycles the slot must return to the captured generation"
+                $"After {cycleLength} cycles the slot must return to the captured generation"
             );
 
             collider.Dispose(store);

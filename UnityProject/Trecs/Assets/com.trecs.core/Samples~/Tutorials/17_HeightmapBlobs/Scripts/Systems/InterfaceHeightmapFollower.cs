@@ -2,7 +2,7 @@ namespace Trecs.Samples.HeightmapBlobs
 {
     /// <summary>
     /// Interface-route managed flavor: dereferences the
-    /// <see cref="SharedPtr{T}"/> on the main thread, but the resolved type
+    /// <see cref="BlobRef{T}"/> on the main thread, but the resolved type
     /// is <see cref="IReadOnlyHeightmapData"/> rather than a concrete class.
     /// The underlying <see cref="MutableHeightmapData"/> is reachable only
     /// through the read-only interface from here — no path to its mutable
@@ -10,7 +10,7 @@ namespace Trecs.Samples.HeightmapBlobs
     ///
     /// <para>Functionally identical to <see cref="ManagedHeightmapFollower"/>;
     /// the difference is purely on the type axis — what the
-    /// <see cref="SharedPtr{T}"/> is parameterised on.</para>
+    /// <see cref="BlobRef{T}"/> is parameterised on.</para>
     /// </summary>
     [ExecuteAfter(typeof(CharacterMover))]
     public partial class InterfaceHeightmapFollower : ISystem

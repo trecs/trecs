@@ -40,41 +40,41 @@ namespace Trecs.Internal
     public readonly struct InputNativeSharedPtrResolver
     {
         [Unity.Collections.ReadOnly]
-        readonly NativeHashMap<BlobId, InputNativeSharedHeapEntry> _entries;
+        readonly NativeHashMap<PtrHandle, InputNativeSharedHeapEntry> _entries;
 
         internal InputNativeSharedPtrResolver(
-            NativeHashMap<BlobId, InputNativeSharedHeapEntry> entries
+            NativeHashMap<PtrHandle, InputNativeSharedHeapEntry> entries
         )
         {
             _entries = entries;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal InputNativeSharedHeapEntry ResolveEntry<T>(BlobId blobId)
+        internal InputNativeSharedHeapEntry ResolveEntry<T>(PtrHandle handle)
             where T : unmanaged
         {
-            CheckNotNull(blobId);
+            CheckNotNull(handle);
 
-            bool found = _entries.TryGetValue(blobId, out var entry);
+            bool found = _entries.TryGetValue(handle, out var entry);
             if (!found)
-                ThrowNotFound(blobId.Value, TypeId<T>.Value.Value);
+                ThrowNotFound(handle.Value, TypeId<T>.Value.Value);
 
-            HeapChecks.CheckTypeHash(blobId.Value, entry.TypeHash, TypeId<T>.Value.Value);
+            HeapChecks.CheckTypeHash(handle.Value, entry.TypeHash, TypeId<T>.Value.Value);
 
             return entry;
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        static void CheckNotNull(BlobId blobId)
+        static void CheckNotNull(PtrHandle handle)
         {
-            if (blobId.IsNull)
-                throw new InvalidOperationException("Cannot resolve a null blob id");
+            if (handle.IsNull)
+                throw new InvalidOperationException("Cannot resolve a null NativeBlobRef handle");
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
-        static void ThrowNotFound(long blob, int typeHash) =>
+        static void ThrowNotFound(long handle, int typeHash) =>
             throw new InvalidOperationException(
-                $"InputNativeSharedPtrResolver could not resolve blob {blob} for type hash {typeHash}."
+                $"InputNativeSharedPtrResolver could not resolve handle {handle} for type hash {typeHash}."
             );
     }
 }

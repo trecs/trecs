@@ -4,21 +4,21 @@ namespace Trecs.Samples.HeightmapBlobs
 {
     public enum HeightmapFlavor
     {
-        // Managed heightmap data behind a SharedPtr<HeightmapData>. The
+        // Managed heightmap data behind a BlobRef<HeightmapData>. The
         // class holds a float[] and is sampled from a regular main-thread
-        // system via SharedPtr.Get(World).
+        // system via BlobRef.Get(World).
         ManagedSharedPtr,
 
-        // Unmanaged heightmap data behind a NativeSharedPtr<NativeHeightmapData>.
+        // Unmanaged heightmap data behind a NativeBlobRef<NativeHeightmapData>.
         // The struct holds a FixedArray256<float> inline, and the sampling
         // system is a [WrapAsJob] Burst job that resolves the pointer via
         // ConcurrentWorld.SharedPtrResolver. Simple seed path
-        // (NativeSharedPtr.Alloc copies the value into the heap), but capped
+        // (NativeBlobRef.Alloc copies the value into the heap), but capped
         // at 256 cells by the inline storage.
         NativeSharedPtrInline,
 
-        // Unmanaged heightmap behind a NativeSharedPtr<NativeHeightmapDataLarge>,
-        // seeded via NativeSharedPtr.AllocTakingOwnership of a single
+        // Unmanaged heightmap behind a NativeBlobRef<NativeHeightmapDataLarge>,
+        // seeded via NativeBlobRef.AllocTakingOwnership of a single
         // header+trailing-data allocation. The struct holds only a header
         // (descriptor + length); heights live in the same allocation right
         // after the header and are reached via pointer arithmetic. Lifts
@@ -26,11 +26,11 @@ namespace Trecs.Samples.HeightmapBlobs
         // the cost of unsafe code at the seed site.
         NativeSharedPtrTakingOwnership,
 
-        // Managed heightmap behind SharedPtr<IReadOnlyHeightmapData>. The
+        // Managed heightmap behind BlobRef<IReadOnlyHeightmapData>. The
         // pointer type-parameter is the read-only interface; the concrete
         // (MutableHeightmapData) stays mutable so it can be populated with
         // an object initializer rather than a constructor. Demonstrates the
-        // interface adoption path for SharedPtr<T>.
+        // interface adoption path for BlobRef<T>.
         ManagedSharedPtrInterface,
     }
 

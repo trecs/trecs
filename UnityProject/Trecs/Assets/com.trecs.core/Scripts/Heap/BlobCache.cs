@@ -627,23 +627,17 @@ namespace Trecs
         /// store and returns a pinning <see cref="BlobPtr{T}"/>. Fails if a blob
         /// already exists at this id.
         /// </summary>
-        public BlobPtr<T> AllocManagedBlob<T>(BlobId id, T blob)
+        public BlobRef<T> AllocManagedBlob<T>(BlobId id, T blob)
             where T : class
         {
             AssertMainThreadAndNotDisposed();
             RequireWritableStore().CreateBlobImpl(id, blob, isNative: false);
-            return new BlobPtr<T>(CreateHandle(id), id);
+            return new BlobRef<T>(CreateHandle(id));
         }
 
-        /// <summary>
-        /// If a managed blob exists at <paramref name="blobId"/> assignable to
-        /// <typeparamref name="T"/>, returns a fresh handle that pins it in the cache;
-        /// otherwise returns false. The blob itself must already exist — this is the
-        /// lookup path, not an alloc.
-        /// </summary>
-        public bool TryAcquireBlobPtr<T>(
+        public bool TryAcquireBlobRef<T>(
             BlobId blobId,
-            out BlobPtr<T> ptr,
+            out BlobRef<T> ptr,
             bool updateAccessTime = true
         )
             where T : class
@@ -654,11 +648,11 @@ namespace Trecs
                 return false;
             }
 
-            ptr = new BlobPtr<T>(CreateHandle(blobId), blobId);
+            ptr = new BlobRef<T>(CreateHandle(blobId));
             return true;
         }
 
-        public bool TryAcquireNativeBlobPtr<T>(BlobId blobId, out NativeBlobPtr<T> ptr)
+        public bool TryAcquireNativeBlobRef<T>(BlobId blobId, out NativeBlobRef<T> ptr)
             where T : unmanaged
         {
             if (!ContainsNativeBlob<T>(blobId))
@@ -667,34 +661,29 @@ namespace Trecs
                 return false;
             }
 
-            ptr = new NativeBlobPtr<T>(CreateHandle(blobId), blobId);
+            ptr = new NativeBlobRef<T>(CreateHandle(blobId));
             return true;
         }
 
-        /// <summary>
-        /// Returns a fresh pinning <see cref="BlobPtr{T}"/> for the managed blob at
-        /// <paramref name="blobId"/>, throwing if the blob doesn't exist. The blob
-        /// itself must already be present — this is the lookup path, not an alloc.
-        /// </summary>
-        public BlobPtr<T> AcquireBlobPtr<T>(BlobId blobId)
+        public BlobRef<T> AcquireBlobRef<T>(BlobId blobId)
             where T : class
         {
-            bool found = TryAcquireBlobPtr<T>(blobId, out var ptr);
+            bool found = TryAcquireBlobRef<T>(blobId, out var ptr);
             TrecsAssert.That(
                 found,
-                "Attempted to acquire ptr for unrecognized managed blob {0}",
+                "Attempted to acquire ref for unrecognized managed blob {0}",
                 blobId
             );
             return ptr;
         }
 
-        public NativeBlobPtr<T> AcquireNativeBlobPtr<T>(BlobId blobId)
+        public NativeBlobRef<T> AcquireNativeBlobRef<T>(BlobId blobId)
             where T : unmanaged
         {
-            bool found = TryAcquireNativeBlobPtr<T>(blobId, out var ptr);
+            bool found = TryAcquireNativeBlobRef<T>(blobId, out var ptr);
             TrecsAssert.That(
                 found,
-                "Attempted to acquire ptr for unrecognized native blob {0}",
+                "Attempted to acquire ref for unrecognized native blob {0}",
                 blobId
             );
             return ptr;
@@ -846,9 +835,15 @@ namespace Trecs
             throw TrecsAssert.CreateException("No blob store found for id {0}", id);
         }
 
+        internal bool TryGetBlobId(PtrHandle handle, out BlobId blobId)
+        {
+            AssertMainThreadAndNotDisposed();
+            return _handles.TryGetValue(handle, out blobId);
+        }
+
         internal PtrHandle CreateHandle(BlobId blobId)
         {
-            var id = new PtrHandle(_handleIdCounter);
+            var id = PtrHandle.FromCache(_handleIdCounter);
             _handleIdCounter += 1;
             _handles.Add(id, blobId);
 
@@ -958,7 +953,7 @@ namespace Trecs
         /// store and returns a pinning <see cref="NativeBlobPtr{T}"/>. Fails if a
         /// blob already exists at this id.
         /// </summary>
-        public NativeBlobPtr<T> AllocNativeBlob<T>(BlobId id, in T value)
+        public NativeBlobRef<T> AllocNativeBlob<T>(BlobId id, in T value)
             where T : unmanaged
         {
             AssertMainThreadAndNotDisposed();
@@ -973,17 +968,10 @@ namespace Trecs
                 throw;
             }
             _log.Trace("Added new blob with id {0} and type {1}", id, typeof(T));
-            return new NativeBlobPtr<T>(CreateHandle(id), id);
+            return new NativeBlobRef<T>(CreateHandle(id));
         }
 
-        /// <summary>
-        /// Takes ownership of an existing native pointer and registers it as a blob.
-        /// The caller must provide the exact allocation size and alignment so the blob
-        /// can be freed correctly. This is critical for variable-sized types where the
-        /// allocation is larger than sizeof(T).
-        /// See <see cref="NativeUniquePtr.AllocTakingOwnership{T}(WorldAccessor, NativeBlobAllocation, string, int)"/> for the ownership contract.
-        /// </summary>
-        public NativeBlobPtr<T> AllocNativeBlobTakingOwnership<T>(
+        public NativeBlobRef<T> AllocNativeBlobTakingOwnership<T>(
             BlobId id,
             NativeBlobAllocation alloc
         )
@@ -1005,7 +993,7 @@ namespace Trecs
                 id,
                 typeof(T)
             );
-            return new NativeBlobPtr<T>(CreateHandle(id), id);
+            return new NativeBlobRef<T>(CreateHandle(id));
         }
 
         public void Dispose()

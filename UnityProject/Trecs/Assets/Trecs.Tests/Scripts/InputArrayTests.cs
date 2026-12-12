@@ -7,7 +7,7 @@ namespace Trecs.Tests
 {
     partial struct TestInputArray : IEntityComponent
     {
-        public InputNativeArrayPtr<int> Items;
+        public TrecsArray<int> Items;
     }
 
     public partial class InputArrayGlobals : ITemplate, IExtends<TrecsTemplates.Globals>
@@ -34,7 +34,7 @@ namespace Trecs.Tests
                 World.GlobalEntityHandle,
                 new TestInputArray
                 {
-                    Items = InputNativeArrayPtr.Alloc<int>(World, new List<int> { 1, 2, 3 }),
+                    Items = TrecsArray.AllocInput<int>(World, new List<int> { 1, 2, 3 }),
                 }
             );
         }
@@ -73,6 +73,46 @@ namespace Trecs.Tests
 
             NAssert.AreEqual(306, env.Accessor.GlobalComponent<TestGlobalInt>().Read.Value);
             NAssert.AreEqual(0, env.World.GetInputNativeUniqueHeap().NumLiveAllocations);
+        }
+
+        [Test]
+        public void AddInput_PersistentHandleFromUnrestricted_Throws()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(
+                new WorldSettings(),
+                builder => { },
+                globalsTemplate: InputArrayGlobals.Template
+            );
+
+            var persistent = TrecsArray.Alloc<int>(env.Accessor, 2);
+            try
+            {
+                NAssert.Throws<System.InvalidOperationException>(() =>
+                    env.Accessor.AddInput(
+                        env.Accessor.GlobalEntityHandle,
+                        new TestInputArray { Items = persistent }
+                    )
+                );
+            }
+            finally
+            {
+                persistent.Dispose(env.Accessor);
+            }
+        }
+
+        [Test]
+        public void InputArray_ReadViaNativeHeapResolver_Throws()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(
+                new WorldSettings(),
+                builder => { },
+                globalsTemplate: InputArrayGlobals.Template
+            );
+
+            var input = TrecsArray.AllocInput<int>(env.Accessor, new List<int> { 1, 2 });
+            NAssert.Throws<System.InvalidOperationException>(() =>
+                input.Read(env.Accessor.NativeHeapResolver)
+            );
         }
     }
 }

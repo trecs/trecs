@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
+using Unity.Collections.LowLevel.Unsafe;
 
 namespace Trecs.Internal
 {
@@ -48,9 +51,9 @@ namespace Trecs.Internal
                 throw new InvalidOperationException(
                     $"Handle index {index} is out of range [1, {NativeHeapResolver.MaxIndex}]"
                 );
-            if (generation < 1 || generation > 0xFF)
+            if (generation < 1 || generation > NativeHeapResolver.MaxGeneration)
                 throw new InvalidOperationException(
-                    $"Handle generation {generation} is out of range [1, 255]"
+                    $"Handle generation {generation} is out of range [1, {NativeHeapResolver.MaxGeneration}]"
                 );
         }
 
@@ -59,5 +62,62 @@ namespace Trecs.Internal
             throw new InvalidOperationException(
                 $"Heap allocation {handle} is null, out of range, freed or stale"
             );
+    }
+
+    internal static class InputHandleValidator<T>
+        where T : unmanaged
+    {
+        static readonly int[] s_ptrHandleOffsets = CollectOffsets();
+
+        static int[] CollectOffsets()
+        {
+            var offsets = new List<int>();
+            Collect(typeof(T), 0, offsets);
+            return offsets.Count == 0 ? Array.Empty<int>() : offsets.ToArray();
+        }
+
+        static void Collect(Type type, int baseOffset, List<int> offsets)
+        {
+            if (type == typeof(PtrHandle))
+            {
+                offsets.Add(baseOffset);
+                return;
+            }
+            if (type.IsPrimitive || type.IsEnum || type.IsPointer)
+                return;
+
+            foreach (
+                var field in type.GetFields(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+                )
+            )
+            {
+                var fieldOffset = baseOffset + UnsafeUtility.GetFieldOffset(field);
+                Collect(field.FieldType, fieldOffset, offsets);
+            }
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        public static unsafe void Validate(in T value)
+        {
+            var offsets = s_ptrHandleOffsets;
+            if (offsets.Length == 0)
+                return;
+
+            fixed (T* ptr = &value)
+            {
+                var basePtr = (byte*)ptr;
+                for (int i = 0; i < offsets.Length; i++)
+                {
+                    var handle = *(PtrHandle*)(basePtr + offsets[i]);
+                    if (!handle.IsNull && !handle.IsInput)
+                    {
+                        throw new InvalidOperationException(
+                            $"Input component {typeof(T).Name} contains a non-input heap handle ({handle.Value}). Allocate input handles with AllocInput."
+                        );
+                    }
+                }
+            }
+        }
     }
 }

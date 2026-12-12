@@ -6,7 +6,7 @@ namespace Trecs.Samples.HeightmapBlobs
 {
     /// <summary>
     /// Native flavor: a [WrapAsJob] Burst-compiled job resolves the
-    /// <see cref="NativeSharedPtr{T}"/> via the
+    /// <see cref="NativeBlobRef{T}"/> via the
     /// <see cref="NativeSharedPtrResolver"/> on
     /// <see cref="ConcurrentWorld.SharedPtrResolver"/>, samples the
     /// unmanaged heightmap inline, and writes the resulting Y into

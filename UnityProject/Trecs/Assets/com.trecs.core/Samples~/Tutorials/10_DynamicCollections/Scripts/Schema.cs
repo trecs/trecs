@@ -54,7 +54,7 @@ namespace Trecs.Samples.DynamicCollections
     // SampleSettings.CollectionType inspector field at composition-root build.
 
     /// <summary>
-    /// Trail backed by <see cref="UniquePtr{T}"/> wrapping a managed
+    /// Trail backed by <see cref="ObjectRef{T}"/> wrapping a managed
     /// <see cref="Queue{T}"/>. The Queue lives on the world's UniqueHeap;
     /// the component itself is just a 4-byte handle. The queue grows and
     /// shrinks dynamically — we use it as a ring buffer trimmed to
@@ -63,7 +63,7 @@ namespace Trecs.Samples.DynamicCollections
     [Unwrap]
     public partial struct TrailQueue : IEntityComponent
     {
-        public UniquePtr<Queue<float3>> Value;
+        public ObjectRef<Queue<float3>> Value;
     }
 
     /// <summary>

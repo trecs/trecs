@@ -5,7 +5,8 @@ using Trecs.Internal;
 namespace Trecs
 {
     /// <summary>
-    /// Heap that owns managed input-allocated objects (<see cref="InputUniquePtr{T}"/>).
+    /// Heap that owns managed input-allocated objects (<see cref="ObjectRef{T}"/> allocated via
+    /// <see cref="ObjectRef.AllocInput{T}(WorldAccessor)"/>).
     /// Each allocation spawns from <see cref="ITrecsPoolManager"/> and is despawned
     /// back to the pool when the allocating frame is trimmed.
     ///
@@ -46,7 +47,7 @@ namespace Trecs
             }
         }
 
-        internal InputUniquePtr<T> Alloc<T>(int frame, T value)
+        internal ObjectRef<T> Alloc<T>(int frame, T value)
             where T : class
         {
             TrecsAssert.That(!_isDisposed);
@@ -55,19 +56,19 @@ namespace Trecs
             TrecsAssert.That(_poolManager.HasPool<T>());
             TrecsAssert.That(value.GetType() == typeof(T));
 
-            var id = _nextHandleId++;
-            _entries.Add(id, new Entry(value, TypeId<T>.Value, frame));
-            TrackHandle(frame, id);
+            var handle = PtrHandle.FromInput(_nextHandleId++);
+            _entries.Add(handle.Value, new Entry(value, TypeId<T>.Value, frame));
+            TrackHandle(frame, handle.Value);
             _log.Trace(
                 "Allocated input unique handle={0} type={1} frame={2}",
-                id,
+                handle.Value,
                 typeof(T),
                 frame
             );
-            return new InputUniquePtr<T>(new PtrHandle(id));
+            return new ObjectRef<T>(handle);
         }
 
-        internal InputUniquePtr<T> Alloc<T>(int frame)
+        internal ObjectRef<T> Alloc<T>(int frame)
             where T : class => Alloc<T>(frame, _poolManager.Spawn<T>());
 
         internal T ResolveValue<T>(PtrHandle handle)
@@ -78,7 +79,7 @@ namespace Trecs
             bool found = _entries.TryGetValue(handle.Value, out var entry);
             TrecsAssert.That(
                 found,
-                "Attempted to resolve invalid InputUniquePtr handle {0}",
+                "Attempted to resolve invalid input ObjectRef handle {0}",
                 handle.Value
             );
             TrecsAssert.That(entry.TypeId == TypeId<T>.Value);

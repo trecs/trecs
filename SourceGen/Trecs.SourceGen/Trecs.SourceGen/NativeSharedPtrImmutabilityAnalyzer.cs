@@ -49,7 +49,7 @@ namespace Trecs.SourceGen
     public class NativeSharedPtrImmutabilityAnalyzer : DiagnosticAnalyzer
     {
         const string TrecsNamespace = "Trecs";
-        const string NativeSharedPtrName = "NativeSharedPtr";
+        const string NativeSharedPtrName = "NativeBlobRef";
         const string NativeSharedReadName = "NativeSharedRead";
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =

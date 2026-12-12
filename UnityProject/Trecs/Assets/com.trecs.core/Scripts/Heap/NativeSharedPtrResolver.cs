@@ -145,7 +145,9 @@ namespace Trecs.Internal
         static void DecodeHandle(uint handle, out uint index, out byte generation)
         {
             index = handle & NativeHeapResolver.IndexMask;
-            generation = (byte)(handle >> NativeHeapResolver.GenerationShift);
+            generation = (byte)(
+                (handle >> NativeHeapResolver.GenerationShift) & NativeHeapResolver.GenerationMask
+            );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

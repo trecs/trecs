@@ -7,7 +7,7 @@ namespace Trecs.Samples.BlobSeedPattern
     /// Spawns a 6×6 grid of entities, each referencing one of the two seeded
     /// palettes by stable <see cref="BlobId"/>. Many entities share a single
     /// blob — the palette's managed data lives once in the shared heap, and
-    /// every entity holds just a 12-byte <see cref="SharedPtr{T}"/> handle.
+    /// every entity holds just a 12-byte <see cref="BlobRef{T}"/> handle.
     /// </summary>
     public partial class SceneInitializer
     {
@@ -51,12 +51,12 @@ namespace Trecs.Samples.BlobSeedPattern
                         .Set(
                             new PaletteRef
                             {
-                                // SharedPtr.Acquire(heap, stableId) looks up the blob
+                                // BlobRef.Acquire(heap, stableId) looks up the blob
                                 // the PaletteSeeder put under this ID and returns
                                 // a fresh handle. Each entity holds its own
                                 // handle so the blob lives until all entities
                                 // (and the seeder) are disposed.
-                                Value = SharedPtr.Acquire<ColorPalette>(world, paletteId),
+                                Value = BlobRef.Acquire<ColorPalette>(world, paletteId),
                                 CycleSpeed = useWarm ? 0.3f : 0.2f,
                             }
                         )

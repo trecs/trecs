@@ -56,51 +56,15 @@ namespace Trecs
             return _activeBlobs.ContainsKey(blobId);
         }
 
-        internal bool TryGetBlobDirect<T>(BlobId blobId, PtrHandle handle, out T blob)
-            where T : class
+        internal BlobId GetBlobId(PtrHandle handle)
         {
-            var containsBlob = _activeBlobs.ContainsKey(blobId);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
+            TrecsAssert.That(!_isDisposed);
             TrecsAssert.That(
-                _activeHandles.TryGetValue(handle, out var debugBlobId) == containsBlob,
-                "SharedPtr Handle/BlobId mismatch for handle {0} and blobId {1}",
-                handle,
-                blobId
+                _activeHandles.TryGetValue(handle, out var blobId),
+                "SharedHeap: no BlobId found for handle {0}",
+                handle.Value
             );
-            TrecsAssert.That(
-                !containsBlob || debugBlobId == blobId,
-                "SharedPtr Handle maps to different BlobId: expected {0}, got {1}",
-                blobId,
-                debugBlobId
-            );
-#endif
-            if (containsBlob)
-            {
-                return _store.TryGetManagedBlob<T>(blobId, out blob, updateAccessTime: true);
-            }
-
-            blob = default;
-            return false;
-        }
-
-        internal bool ContainsBlobDirect(BlobId blobId, PtrHandle handle)
-        {
-            var containsBlob = _activeBlobs.ContainsKey(blobId);
-#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-            TrecsAssert.That(
-                _activeHandles.TryGetValue(handle, out var debugBlobId) == containsBlob,
-                "SharedPtr Handle/BlobId mismatch for handle {0} and blobId {1}",
-                handle,
-                blobId
-            );
-            TrecsAssert.That(
-                !containsBlob || debugBlobId == blobId,
-                "SharedPtr Handle maps to different BlobId: expected {0}, got {1}",
-                blobId,
-                debugBlobId
-            );
-#endif
-            return containsBlob;
+            return blobId;
         }
 
         public bool TryGetBlob<T>(PtrHandle handle, out T blob)
@@ -150,7 +114,7 @@ namespace Trecs
             );
         }
 
-        SharedPtr<T> AddBlobEntry<T>(BlobId blobId, PtrHandle blobCacheHandleId)
+        BlobRef<T> AddBlobEntry<T>(BlobId blobId, PtrHandle blobCacheHandleId)
             where T : class
         {
             _activeBlobs.Add(blobId, new BlobInfo { RefCount = 0, TypeHash = TypeId<T>.Value });
@@ -159,7 +123,7 @@ namespace Trecs
             return AddBlobHandle<T>(blobId);
         }
 
-        public SharedPtr<T> CreateBlob<T>(BlobId blobId, T blob)
+        public BlobRef<T> CreateBlob<T>(BlobId blobId, T blob)
             where T : class
         {
             TrecsAssert.That(!_isDisposed);
@@ -167,7 +131,7 @@ namespace Trecs
             return AddBlobEntry<T>(blobId, handle.Handle);
         }
 
-        public bool TryGetBlob<T>(BlobId blobId, out SharedPtr<T> ptr)
+        public bool TryGetBlob<T>(BlobId blobId, out BlobRef<T> ptr)
             where T : class
         {
             TrecsAssert.That(!_isDisposed);
@@ -189,7 +153,7 @@ namespace Trecs
             return false;
         }
 
-        public SharedPtr<T> GetBlob<T>(BlobId blobId)
+        public BlobRef<T> GetBlob<T>(BlobId blobId)
             where T : class
         {
             bool found = TryGetBlob<T>(blobId, out var ptr);
@@ -198,7 +162,7 @@ namespace Trecs
             return ptr;
         }
 
-        SharedPtr<T> AddBlobHandle<T>(BlobId blobId)
+        BlobRef<T> AddBlobHandle<T>(BlobId blobId)
             where T : class
         {
             ref var info = ref _activeBlobs.GetValueByRef(blobId);
@@ -209,10 +173,10 @@ namespace Trecs
             _activeHandles.Add(newHandle, blobId);
             _log.Trace("Added blob handle {0}", newHandle);
 
-            return new SharedPtr<T>(newHandle, blobId);
+            return new BlobRef<T>(newHandle);
         }
 
-        public bool TryClone<T>(PtrHandle handle, out SharedPtr<T> result)
+        public bool TryClone<T>(PtrHandle handle, out BlobRef<T> result)
             where T : class
         {
             TrecsAssert.That(!_isDisposed);

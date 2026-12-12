@@ -7,7 +7,7 @@ namespace Trecs.Tests
     [TestFixture]
     public class AccessorAllocTests
     {
-        #region UniquePtr via WorldAccessor
+        #region ObjectRef via WorldAccessor
 
         [Test]
         public void Accessor_AllocUnique_ReturnsValidPtr()
@@ -15,7 +15,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
 
-            var ptr = UniquePtr.Alloc<List<string>>(a);
+            var ptr = ObjectRef.Alloc<List<string>>(a);
 
             NAssert.IsFalse(ptr.IsNull);
 
@@ -29,7 +29,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
 
             var original = new List<string> { "hello", "world" };
-            var ptr = UniquePtr.Alloc(a, original);
+            var ptr = ObjectRef.Alloc(a, original);
 
             var retrieved = ptr.Get(a);
             NAssert.AreSame(original, retrieved);
@@ -44,7 +44,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
 
-            var ptr = UniquePtr.Alloc(a, new List<string> { "first" });
+            var ptr = ObjectRef.Alloc(a, new List<string> { "first" });
             var updated = new List<string> { "second" };
             ptr.Set(a, updated);
 
@@ -59,7 +59,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
 
-            var ptr = UniquePtr.Alloc(a, new List<string> { "test" });
+            var ptr = ObjectRef.Alloc(a, new List<string> { "test" });
             NAssert.IsFalse(ptr.IsNull);
 
             ptr.Dispose(a);
@@ -70,7 +70,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region SharedPtr via WorldAccessor
+        #region BlobRef via WorldAccessor
 
         [Test]
         public void Accessor_AllocShared_ReturnsValidPtr()
@@ -79,7 +79,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
 
             var blob = new List<string> { "shared" };
-            var ptr = SharedPtr.Alloc(a, BlobIdGenerator.FromKey(1), blob);
+            var ptr = BlobRef.Alloc(a, BlobIdGenerator.FromKey(1), blob);
 
             NAssert.IsFalse(ptr.IsNull);
 
@@ -96,7 +96,7 @@ namespace Trecs.Tests
             var a = env.Accessor;
 
             var blob = new List<string> { "cloneable" };
-            var ptr = SharedPtr.Alloc(a, BlobIdGenerator.FromKey(1), blob);
+            var ptr = BlobRef.Alloc(a, BlobIdGenerator.FromKey(1), blob);
             var clone = ptr.Clone(a);
 
             NAssert.IsFalse(clone.IsNull);

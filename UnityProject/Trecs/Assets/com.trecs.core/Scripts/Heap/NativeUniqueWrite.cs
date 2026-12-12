@@ -10,7 +10,7 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs
 {
     /// <summary>
-    /// Writable safety-checked view over a single <see cref="NativeUniquePtr{T}"/> allocation.
+    /// Writable safety-checked view over a single <see cref="NativeHeapPtr{T}"/> allocation.
     /// See <see cref="NativeUniqueRead{T}"/> for safety details, including the
     /// shipping-build use-after-dispose guard.
     /// </summary>
@@ -67,7 +67,7 @@ namespace Trecs
         {
             if (_slot->Generation != _capturedGeneration || _slot->InUse != 1)
                 throw new InvalidOperationException(
-                    $"NativeUniqueWrite is stale: the underlying NativeUniquePtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                    $"NativeUniqueWrite is stale: the underlying NativeHeapPtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
                 );
         }
 

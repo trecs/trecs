@@ -20,7 +20,7 @@ namespace Trecs.Tests
     {
         // ───────────────────────────────────────────────────────────
         // Test blob shapes (readonly struct — matches real-world usage
-        // since NativeSharedPtr<T> requires T to be a readonly struct).
+        // since NativeBlobRef<T> requires T to be a readonly struct).
         // Each shape exposes a constructor that sets non-array fields;
         // BlobArray fields stay at default and are patched at Build time.
         // ───────────────────────────────────────────────────────────
@@ -128,7 +128,7 @@ namespace Trecs.Tests
             }
         }
 
-        // Shapes for BlobRef<T> tests.
+        // Shapes for BlobPtr<T> tests.
         readonly struct Payload
         {
             public readonly int A;
@@ -145,7 +145,7 @@ namespace Trecs.Tests
         readonly struct RootWithSingleRef
         {
             public readonly int Header;
-            public readonly BlobRef<Payload> Single;
+            public readonly BlobPtr<Payload> Single;
 
             public RootWithSingleRef(int header)
             {
@@ -158,7 +158,7 @@ namespace Trecs.Tests
         readonly struct RootWithOptionalRef
         {
             public readonly int Tag;
-            public readonly BlobRef<Payload> Maybe;
+            public readonly BlobPtr<Payload> Maybe;
 
             public RootWithOptionalRef(int tag)
             {
@@ -174,7 +174,7 @@ namespace Trecs.Tests
         [NonCopyable]
         readonly struct RootWithRefThenField
         {
-            public readonly BlobRef<Payload> Ref;
+            public readonly BlobPtr<Payload> Ref;
             public readonly int Sentinel;
 
             public RootWithRefThenField(int sentinel)
@@ -190,8 +190,8 @@ namespace Trecs.Tests
         [NonCopyable]
         readonly struct RootWithTwoRefs
         {
-            public readonly BlobRef<Payload> First;
-            public readonly BlobRef<Payload> Second;
+            public readonly BlobPtr<Payload> First;
+            public readonly BlobPtr<Payload> Second;
 
             public RootWithTwoRefs(byte unused)
             {
@@ -245,7 +245,7 @@ namespace Trecs.Tests
         // ───────────────────────────────────────────────────────────
 
         // Mirrors what NativeBlobBox does at end-of-life when the heap owns
-        // the blob. Used in tests that don't route through NativeSharedPtr.
+        // the blob. Used in tests that don't route through NativeBlobRef.
         static void Free(NativeBlobAllocation alloc)
         {
             AllocatorManager.Free(
@@ -1030,7 +1030,7 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // BlobRef<T> — single-T relative pointer
+        // BlobPtr<T> — single-T relative pointer
         // ───────────────────────────────────────────────────────────
 
         [Test]
@@ -1067,7 +1067,7 @@ namespace Trecs.Tests
         [Test]
         public void Build_BlobRef_DefaultIsInvalid()
         {
-            // A BlobRef<T> the caller never Allocate'd stays at default — IsValid
+            // A BlobPtr<T> the caller never Allocate'd stays at default — IsValid
             // returns false and we do not dereference.
             NativeBlobAllocation alloc;
             using (var builder = new BlobBuilder(Allocator.Temp))
@@ -1129,7 +1129,7 @@ namespace Trecs.Tests
         public void Build_BlobRef_DoesNotOverwriteAdjacentField()
         {
             // Dead Path A regression: BlobArray<T>'s patch writes both offset
-            // and length (length at OffsetPtr + 4). BlobRef<T>'s patch must
+            // and length (length at OffsetPtr + 4). BlobPtr<T>'s patch must
             // write only the 4-byte offset, otherwise the field immediately
             // following the BlobRef would be clobbered with the length.
             NativeBlobAllocation alloc;
@@ -1249,7 +1249,7 @@ namespace Trecs.Tests
             {
                 ref var root = ref builder.ConstructRoot<RootPrimitiveOnly>();
                 root = new RootPrimitiveOnly(0, 0, 0);
-                var foreign = default(BlobRef<Payload>);
+                var foreign = default(BlobPtr<Payload>);
                 try
                 {
                     builder.Allocate(in foreign);
@@ -1508,7 +1508,7 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // Full Build<T>(world, blobId) integration through NativeSharedPtr
+        // Full Build<T>(world, blobId) integration through NativeBlobRef
         // ───────────────────────────────────────────────────────────
 
         [Test]
@@ -1522,7 +1522,7 @@ namespace Trecs.Tests
                 var accessor = world.CreateAccessor(AccessorRole.Unrestricted);
                 var blobId = new BlobId(unchecked((long)0x12345678ABCDEF01uL));
 
-                NativeSharedPtr<RootWithSingleArray> anchor;
+                NativeBlobRef<RootWithSingleArray> anchor;
                 using (var builder = new BlobBuilder(Allocator.Temp))
                 {
                     ref var root = ref builder.ConstructRoot<RootWithSingleArray>();

@@ -379,7 +379,7 @@ namespace Trecs
 
             TrecsAssert.That(
                 !IsInput,
-                "Cannot mutate the persistent heap from input-system accessor {0}. Use an Input pointer type (InputSharedPtr.Alloc, InputNativeSharedPtr.Alloc, InputUniquePtr.Alloc, InputNativeUniquePtr.Alloc) for input-side allocations; mutating persistent heap entries from an input system would land in the deterministic snapshot but not in the input replay log, producing desyncs.",
+                "Cannot mutate the persistent heap from input-system accessor {0}. Use AllocInput (NativeHeapPtr.AllocInput, ObjectRef.AllocInput, NativeBlobRef.AllocInput, BlobRef.AllocInput, TrecsArray.AllocInput) for input-side allocations; mutating persistent heap entries from an input system would land in the deterministic snapshot but not in the input replay log, producing desyncs.",
                 DebugName
             );
             TrecsAssert.That(

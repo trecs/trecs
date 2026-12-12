@@ -43,14 +43,14 @@ namespace Trecs.Samples.HeightmapBlobs
 
     // ─── Managed flavor ────────────────────────────────────────────────
     // HeightmapData is a managed class (holds a float[]), so it lives behind
-    // a SharedPtr<T> on the world's managed shared heap.
+    // a BlobRef<T> on the world's managed shared heap.
 
     /// <summary>
     /// Managed heightmap blob. Holds a flat <c>float[]</c> of length
     /// <c>Resolution * Resolution</c>, plus the original descriptor used to
     /// build it (so systems can convert world coordinates back to grid
     /// indices). Lives once on the world's shared heap and is referenced by
-    /// many entities via <see cref="SharedPtr{T}"/>.
+    /// many entities via <see cref="BlobRef{T}"/>.
     ///
     /// <para>Marked <c>[Immutable]</c> to satisfy the TRECS125 analyzer:
     /// managed shared blobs live in the BlobCache, which is not snapshotted
@@ -76,24 +76,24 @@ namespace Trecs.Samples.HeightmapBlobs
     }
 
     /// <summary>
-    /// References the shared managed heightmap. The <see cref="SharedPtr{T}"/>
+    /// References the shared managed heightmap. The <see cref="BlobRef{T}"/>
     /// handle is a 12-byte value type stored inline in the component.
     /// </summary>
     [Unwrap]
     public partial struct ManagedHeightmapRef : IEntityComponent
     {
-        public SharedPtr<HeightmapData> Value;
+        public BlobRef<HeightmapData> Value;
     }
 
     // ─── Managed flavor (interface adoption path) ──────────────────────
     // MutableHeightmapData keeps an unconstrained construction model
     // (public mutable fields, populated via an object initializer) and is
     // exposed to entity-side callers via the [Immutable] IReadOnlyHeightmapData
-    // interface. The SharedPtr is parameterised on the interface.
+    // interface. The BlobRef is parameterised on the interface.
 
     /// <summary>
     /// Read-only face of <see cref="MutableHeightmapData"/>. Marked
-    /// <c>[Immutable]</c> so it can sit behind a <see cref="SharedPtr{T}"/> —
+    /// <c>[Immutable]</c> so it can sit behind a <see cref="BlobRef{T}"/> —
     /// this is the <b>interface adoption path</b> for the analyzer's
     /// TRECS125 rule.
     ///
@@ -127,7 +127,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// <para>Not marked <c>[Immutable]</c> itself — the analyzer only
     /// checks the interface surface. Explicit-interface forwarders keep the
     /// concrete's mutable surface available on the class, but
-    /// <see cref="SharedPtr{T}.Get"/> returns the interface, so entity-side
+    /// <see cref="BlobRef{T}.Get"/> returns the interface, so entity-side
     /// callers only see the read-only face.</para>
     /// </summary>
     public sealed class MutableHeightmapData : IReadOnlyHeightmapData
@@ -149,18 +149,18 @@ namespace Trecs.Samples.HeightmapBlobs
     [Unwrap]
     public partial struct InterfaceHeightmapRef : IEntityComponent
     {
-        public SharedPtr<IReadOnlyHeightmapData> Value;
+        public BlobRef<IReadOnlyHeightmapData> Value;
     }
 
     // ─── Native flavor ─────────────────────────────────────────────────
     // NativeHeightmapData is an unmanaged struct, so it lives behind a
-    // NativeSharedPtr<T> on the native shared heap and can be read by
+    // NativeBlobRef<T> on the native shared heap and can be read by
     // Burst-compiled jobs via NativeSharedPtrResolver.
 
     /// <summary>
     /// Unmanaged heightmap blob: the descriptor plus a 16×16 (256-element)
     /// inline grid of heights. Sized so the entire blob fits inside the
-    /// struct — no secondary allocation needed, just <c>NativeSharedPtr.Alloc</c>
+    /// struct — no secondary allocation needed, just <c>NativeBlobRef.Alloc</c>
     /// of the value. For larger heightmaps, see
     /// <see cref="NativeHeightmapDataLarge"/>, which uses a
     /// <c>BlobArray&lt;float&gt;</c> field built via <c>BlobBuilder</c> —
@@ -168,7 +168,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// stack-to-field copy on the seed path.
     ///
     /// <para>Declared <c>readonly struct</c> to satisfy the TRECS124 analyzer:
-    /// types stored behind <c>NativeSharedPtr&lt;T&gt;</c> must be immutable
+    /// types stored behind <c>NativeBlobRef&lt;T&gt;</c> must be immutable
     /// because the BlobCache does not snapshot blob memory with game-state
     /// snapshots. The inner <see cref="FixedArray256{T}"/> isn't itself a
     /// readonly struct (it exposes a <c>Mut</c> extension), but is held here
@@ -203,7 +203,7 @@ namespace Trecs.Samples.HeightmapBlobs
     }
 
     /// <summary>
-    /// References the shared native heightmap. <see cref="NativeSharedPtr{T}"/>
+    /// References the shared native heightmap. <see cref="NativeBlobRef{T}"/>
     /// is a 12-byte value type and the blob it points at is unmanaged, so
     /// the system that reads it can run as a Burst-compiled job that
     /// resolves the handle via <c>NativeSharedPtrResolver</c>.
@@ -211,14 +211,14 @@ namespace Trecs.Samples.HeightmapBlobs
     [Unwrap]
     public partial struct NativeHeightmapRef : IEntityComponent
     {
-        public NativeSharedPtr<NativeHeightmapData> Value;
+        public NativeBlobRef<NativeHeightmapData> Value;
     }
 
     // ─── Native flavor (large / taking-ownership) ─────────────────────
     // NativeHeightmapDataLarge is the "blob bigger than inline storage"
     // shape. Heights live in the same native allocation as the root struct,
     // reached via a relative-offset BlobArray<float>. Seeded by
-    // BlobBuilder + NativeSharedPtr.AllocTakingOwnership; the heap takes
+    // BlobBuilder + NativeBlobRef.AllocTakingOwnership; the heap takes
     // ownership of the (ptr, size, alignment) triple and frees it through
     // AllocatorManager when the refcount hits zero.
 
@@ -256,7 +256,7 @@ namespace Trecs.Samples.HeightmapBlobs
     [Unwrap]
     public partial struct NativeHeightmapRefLarge : IEntityComponent
     {
-        public NativeSharedPtr<NativeHeightmapDataLarge> Value;
+        public NativeBlobRef<NativeHeightmapDataLarge> Value;
     }
 
     // ─── Common character components ───────────────────────────────────

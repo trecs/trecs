@@ -758,12 +758,12 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
-        // ── NativeSharedPtr<T> immutability enforcement (TRECS124) ──────────
+        // ── NativeBlobRef<T> immutability enforcement (TRECS124) ───────────
 
         public static readonly DiagnosticDescriptor NativeSharedPtrTypeMustBeReadonlyStruct = new(
             id: "TRECS124",
-            title: "NativeSharedPtr<T> requires T to be defensive-copy-safe",
-            messageFormat: "Type argument '{0}' to NativeSharedPtr<T> must be either a 'readonly struct' or a struct whose every instance "
+            title: "NativeBlobRef<T> requires T to be defensive-copy-safe",
+            messageFormat: "Type argument '{0}' to NativeBlobRef<T> must be either a 'readonly struct' or a struct whose every instance "
                 + "method/accessor carries the 'readonly' modifier (or a built-in primitive / allowlisted trecs type). "
                 + "Native shared blobs are immutable by design — the BlobCache does not snapshot blob memory along with game-state snapshots, "
                 + "so any post-Alloc mutation would silently desync determinism, and a defensive copy through 'ref readonly T' would silently "
@@ -774,16 +774,16 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
-        // ── SharedPtr<T> immutability enforcement (TRECS125-126) ───────────
+        // ── BlobRef<T> immutability enforcement (TRECS125-126) ─────────────
 
         public static readonly DiagnosticDescriptor SharedPtrTypeMustBeImmutable = new(
             id: "TRECS125",
-            title: "SharedPtr<T> requires T to carry [Trecs.Immutable]",
-            messageFormat: "Type argument '{0}' to SharedPtr<T> must be a class or interface marked with [Trecs.Immutable] "
+            title: "BlobRef<T> requires T to carry [Trecs.Immutable]",
+            messageFormat: "Type argument '{0}' to BlobRef<T> must be a class or interface marked with [Trecs.Immutable] "
                 + "(or be a built-in immutable type like string). Managed shared blobs live in the BlobCache, which is "
                 + "not snapshotted alongside game-state, so any post-Alloc mutation silently desyncs determinism. Either "
                 + "mark the class [Immutable] (and audit its contents — see TRECS126), or declare an [Immutable] interface "
-                + "exposing the read-only face of '{0}' and route the SharedPtr through that.",
+                + "exposing the read-only face of '{0}' and route the BlobRef through that.",
             category: TrecsCategory,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true
@@ -846,18 +846,7 @@ namespace Trecs.SourceGen
             isEnabledByDefault: true
         );
 
-        // ── [Input] component field-type enforcement (TRECS121-123) ──────────
-
-        public static readonly DiagnosticDescriptor InputComponentHasPersistentPtrField = new(
-            id: "TRECS121",
-            title: "[Input] component must not contain persistent-pointer fields",
-            messageFormat: "Field '{0}' of component '{1}' on [Input] template field '{2}' has persistent-pointer type '{3}'. "
-                + "Input components are bulk-released when their target frame is retired, so any persistent allocation "
-                + "made by an input system would leak. Use the input-pointer variant '{4}' instead.",
-            category: TrecsCategory,
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true
-        );
+        // ── [Input] component field-type enforcement (TRECS122-123; TRECS121 retired) ──
 
         public static readonly DiagnosticDescriptor InputComponentHasTrecsListField = new(
             id: "TRECS122",

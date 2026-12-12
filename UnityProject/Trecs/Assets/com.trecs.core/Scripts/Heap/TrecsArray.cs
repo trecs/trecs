@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -83,6 +84,42 @@ namespace Trecs
             return new TrecsArray<T>(handle, length);
         }
 
+        /// <returns>Null (empty) for no items.</returns>
+        public static TrecsArray<T> AllocInput<T>(WorldAccessor world, ReadOnlySpan<T> items)
+            where T : unmanaged
+        {
+            var array = AllocInput<T>(world, items.Length, out var target);
+            items.CopyTo(target);
+            return array;
+        }
+
+        /// <returns>Null (empty) for no items.</returns>
+        public static TrecsArray<T> AllocInput<T>(WorldAccessor world, IReadOnlyList<T> items)
+            where T : unmanaged
+        {
+            var array = AllocInput<T>(world, items.Count, out var target);
+            for (int i = 0; i < target.Length; i++)
+            {
+                target[i] = items[i];
+            }
+            return array;
+        }
+
+        /// <summary>
+        /// Allocates an input-frame array of <paramref name="length"/> elements for the caller to
+        /// fill through <paramref name="items"/>. Freed automatically when the input frame trims.
+        /// </summary>
+        public static TrecsArray<T> AllocInput<T>(
+            WorldAccessor world,
+            int length,
+            out Span<T> items
+        )
+            where T : unmanaged
+        {
+            world.AssertCanAddInputsHeap();
+            return world.InputNativeUniqueHeap.AllocArray<T>(world.FixedFrame, length, out items);
+        }
+
         // The chunk store takes an int size.
         internal static int GetByteSize(int length, int elementSize)
         {
@@ -105,7 +142,7 @@ namespace Trecs
     /// A fixed-size array of unmanaged values whose storage is owned by the world's
     /// shared <see cref="NativeHeap"/>. Designed to live on ECS components, so a
     /// component can carry a variably-sized buffer (size chosen at allocation time, but
-    /// fixed thereafter) without going through <see cref="NativeUniquePtr{T}"/>.
+    /// fixed thereafter) without going through <see cref="NativeHeapPtr{T}"/>.
     ///
     /// <para>Use this when the size is known at allocation time and won't change. If
     /// the size needs to grow, use <see cref="TrecsList{T}"/> instead — or
@@ -187,6 +224,7 @@ namespace Trecs
                 CheckEmptyWhenNull();
                 return;
             }
+            CheckNotInput();
             // Validate TypeId before freeing — catches accidental cross-heap dispose
             // (e.g. passing a TrecsList handle to TrecsArray.Dispose).
             var entry = chunkStore.ResolveEntry(Handle);
@@ -194,8 +232,28 @@ namespace Trecs
             chunkStore.Free(Handle);
         }
 
-        public readonly TrecsArrayRead<T> Read(in ConcurrentWorld nativeWorld) =>
-            Read(nativeWorld.ChunkStoreResolver);
+        internal readonly ReadOnlySpan<T> Read(in InputNativeUniqueResolver resolver) =>
+            resolver.ResolveArray<T>(Handle);
+
+        public readonly unsafe TrecsArrayRead<T> Read(in ConcurrentWorld nativeWorld)
+        {
+            if (Handle.IsInput)
+            {
+                var ptr = nativeWorld.InputUniqueResolver.ResolveArrayPtr<T>(Handle, out var len);
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+                return new TrecsArrayRead<T>(
+                    (T*)ptr,
+                    len,
+                    slot: null,
+                    capturedGeneration: 0,
+                    safety: default
+                );
+#else
+                return new TrecsArrayRead<T>((T*)ptr, len, slot: null, capturedGeneration: 0);
+#endif
+            }
+            return Read(nativeWorld.ChunkStoreResolver);
+        }
 
         public readonly unsafe void Dispose(WorldAccessor world)
         {
@@ -206,6 +264,7 @@ namespace Trecs
                 CheckEmptyWhenNull();
                 return;
             }
+            CheckNotInput();
             var resolver = concurrent.ChunkStoreResolver;
             ResolveData(in resolver, out _, out _, out _);
             resolver.MutableHeap.Free(Handle);
@@ -218,6 +277,7 @@ namespace Trecs
         /// </summary>
         public readonly unsafe TrecsArrayRead<T> Read(in NativeHeapResolver resolver)
         {
+            CheckNotInput();
             ResolveData(in resolver, out var dataPtr, out var entry, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return new TrecsArrayRead<T>(dataPtr, Length, slot, entry.Generation, entry.Safety);
@@ -251,12 +311,22 @@ namespace Trecs
 
         readonly unsafe TrecsArrayWrite<T> WriteInternal(in NativeHeapResolver resolver)
         {
+            CheckNotInput();
             ResolveData(in resolver, out var dataPtr, out var entry, out var slot);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return new TrecsArrayWrite<T>(dataPtr, Length, slot, entry.Generation, entry.Safety);
 #else
             return new TrecsArrayWrite<T>(dataPtr, Length, slot, entry.Generation);
 #endif
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        readonly void CheckNotInput()
+        {
+            if (Handle.IsInput)
+                throw new InvalidOperationException(
+                    "Input-allocated TrecsArray is read-only and freed automatically on frame trim"
+                );
         }
 
         // Resolves the single data slot and validates its TypeId. Used by both Read

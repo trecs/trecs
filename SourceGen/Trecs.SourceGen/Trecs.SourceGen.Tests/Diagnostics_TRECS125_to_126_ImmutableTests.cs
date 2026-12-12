@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace Trecs.SourceGen.Tests;
 
 /// <summary>
-/// Tests for <see cref="ImmutableAnalyzer"/> — TRECS125 (SharedPtr&lt;T&gt;
+/// Tests for <see cref="ImmutableAnalyzer"/> — TRECS125 (BlobRef&lt;T&gt;
 /// usage-site enforcement) and TRECS126 (content validation of
 /// <c>[Trecs.Immutable]</c>-marked classes).
 /// </summary>
@@ -26,7 +26,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
 
                 public class Holder
                 {
-                    public Trecs.SharedPtr<Plain> Field;
+                    public Trecs.BlobRef<Plain> Field;
                 }
             }
             """;
@@ -49,7 +49,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
 
                 public class Holder
                 {
-                    public Trecs.SharedPtr<Blob> Field;
+                    public Trecs.BlobRef<Blob> Field;
                 }
             }
             """;
@@ -65,7 +65,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
             {
                 public class Holder
                 {
-                    public Trecs.SharedPtr<string> Field;
+                    public Trecs.BlobRef<string> Field;
                 }
             }
             """;
@@ -85,7 +85,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.SharedPtr.Alloc<Plain>(new Plain());
+                        var ptr = Trecs.BlobRef.Alloc<Plain>(new Plain());
                     }
                 }
             }
@@ -111,7 +111,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.SharedPtr.Alloc<Blob>(new Blob(0));
+                        var ptr = Trecs.BlobRef.Alloc<Blob>(new Blob(0));
                     }
                 }
             }
@@ -128,7 +128,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
             {
                 public static class Helpers<T> where T : class
                 {
-                    public static Trecs.SharedPtr<T> Field;
+                    public static Trecs.BlobRef<T> Field;
                 }
             }
             """;
@@ -153,7 +153,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
 
                 public class Holder
                 {
-                    public Trecs.SharedPtr<Derived> Field;
+                    public Trecs.BlobRef<Derived> Field;
                 }
             }
             """;
@@ -167,8 +167,8 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
     public void TRECS125_ImmutableInterface_AsSharedPtrTypeArg_DoesNotFire()
     {
         // The "read-only-face" route: an interface marked [Immutable] can be the
-        // T in SharedPtr<T>. The underlying concrete may stay mutable; callers
-        // holding the SharedPtr see only the read-only surface.
+        // T in BlobRef<T>. The underlying concrete may stay mutable; callers
+        // holding the BlobRef see only the read-only surface.
         const string source = """
             namespace Sample
             {
@@ -185,7 +185,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
 
                 public class Holder
                 {
-                    public Trecs.SharedPtr<IReadOnlyBlob> Field;
+                    public Trecs.BlobRef<IReadOnlyBlob> Field;
                 }
             }
             """;
@@ -208,7 +208,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
 
                 public class Holder
                 {
-                    public Trecs.SharedPtr<IPlain> Field;
+                    public Trecs.BlobRef<IPlain> Field;
                 }
             }
             """;
@@ -231,7 +231,7 @@ public class Diagnostics_TRECS125_to_126_ImmutableTests
                 {
                     public static void Build()
                     {
-                        var ptr = Trecs.SharedPtr.Alloc<IReadOnlyBlob>(new Blob());
+                        var ptr = Trecs.BlobRef.Alloc<IReadOnlyBlob>(new Blob());
                     }
                 }
             }

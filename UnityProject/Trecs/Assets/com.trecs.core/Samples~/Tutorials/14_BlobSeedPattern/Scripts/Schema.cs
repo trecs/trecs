@@ -25,7 +25,7 @@ namespace Trecs.Samples.BlobSeedPattern
     /// A shared, immutable asset: an ordered list of colours. Lives on the
     /// managed heap because the backing array cannot be stored in an
     /// unmanaged struct component. One palette is shared by many entities via
-    /// <see cref="SharedPtr{T}"/>.
+    /// <see cref="BlobRef{T}"/>.
     ///
     /// <para>Marked <c>[Immutable]</c> to satisfy the TRECS125 analyzer:
     /// shared managed blobs must not be mutated post-Alloc, since the
@@ -56,12 +56,12 @@ namespace Trecs.Samples.BlobSeedPattern
 
     /// <summary>
     /// References a shared palette in the world's shared heap. The
-    /// <see cref="SharedPtr{T}"/> handle is a 12-byte value type stored inline
+    /// <see cref="BlobRef{T}"/> handle is a 12-byte value type stored inline
     /// in the component.
     /// </summary>
     public partial struct PaletteRef : IEntityComponent
     {
-        public SharedPtr<ColorPalette> Value;
+        public BlobRef<ColorPalette> Value;
         public float CycleSpeed;
     }
 

@@ -401,6 +401,15 @@ namespace Trecs
             }
         }
 
+        internal InputUniqueHeap InputUniqueHeap
+        {
+            get
+            {
+                TrecsAssert.That(!_isDisposed);
+                return _heapAllocator.InputUniqueHeap;
+            }
+        }
+
         internal NativeHeap NativeUniqueChunkStore
         {
             get

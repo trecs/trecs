@@ -1,7 +1,7 @@
 namespace Trecs.Samples.HeightmapBlobs
 {
     /// <summary>
-    /// Managed flavor: dereferences the <see cref="SharedPtr{T}"/> on the
+    /// Managed flavor: dereferences the <see cref="BlobRef{T}"/> on the
     /// main thread, samples the heightmap class instance, and writes the
     /// resulting Y into <see cref="Position"/>.
     ///

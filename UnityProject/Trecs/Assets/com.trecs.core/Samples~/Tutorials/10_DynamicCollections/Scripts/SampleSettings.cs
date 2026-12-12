@@ -4,7 +4,7 @@ namespace Trecs.Samples.DynamicCollections
 {
     public enum TrailCollectionType
     {
-        // Managed Queue<float3> behind a UniquePtr — heap, ring buffer
+        // Managed Queue<float3> behind a ObjectRef — heap, ring buffer
         // trimmed to TrailLength every frame.
         UniquePtrQueue,
 

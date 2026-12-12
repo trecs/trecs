@@ -8,12 +8,14 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs
 {
     /// <summary>
-    /// Heap for unmanaged input allocations (<see cref="InputNativeUniquePtr{T}"/>).
+    /// Heap for unmanaged input allocations (<see cref="NativeHeapPtr{T}"/> and
+    /// <see cref="TrecsArray{T}"/> allocated via <c>AllocInput</c>).
     /// Each allocation is an individually-malloc'd buffer registered in a Burst-
     /// readable handle→pointer table; trimming a frame walks the per-frame bucket
     /// and frees each allocation in O(handles-in-frame).
     ///
-    /// <para>Public-facing API is via <see cref="InputNativeUniquePtr{T}"/>; this
+    /// <para>Public-facing API is via <see cref="NativeHeapPtr{T}"/> and
+    /// <see cref="TrecsArray{T}"/>; this
     /// class is reachable through <see cref="WorldAccessor"/> for the input
     /// pipeline's bookkeeping (allocation, frame-range clear, serialization).</para>
     ///
@@ -24,7 +26,7 @@ namespace Trecs
     /// <see cref="WorldAccessor.AssertHeapMainThread"/>); lifecycle and direct-read
     /// paths assert main-thread in-heap because they don't go through
     /// WorldAccessor (lifecycle: EntityInputQueue / EcsHeapAllocator; direct
-    /// Resolve: tests and the InputNativeUniquePtr Read(WorldAccessor)
+    /// Resolve: tests and <see cref="NativeHeapPtr{T}"/> Read
     /// implementation). Burst jobs that read through
     /// <see cref="InputNativeUniqueResolver"/> must not run concurrently with any
     /// mutator on this heap — the underlying <c>NativeIterableDictionary</c> can
@@ -50,17 +52,17 @@ namespace Trecs
         // Burst-readable handle→(ptr, size, typeHash) table. Burst jobs read
         // through InputNativeUniqueResolver, which wraps this same dictionary
         // by value.
-        NativeHashMap<InputPtrHandle, InputAllocation> _allocations;
+        NativeHashMap<PtrHandle, InputAllocation> _allocations;
         InputNativeUniqueResolver _resolver;
 
         // (frame → handles allocated for that frame). IterableDictionary gives
         // deterministic iteration order for serialize / trim paths. List<>s are
         // pooled to avoid GC churn under high allocation churn.
-        readonly IterableDictionary<int, List<InputPtrHandle>> _handlesByFrame = new();
-        readonly Stack<List<InputPtrHandle>> _listPool = new();
+        readonly IterableDictionary<int, List<PtrHandle>> _handlesByFrame = new();
+        readonly Stack<List<PtrHandle>> _listPool = new();
         readonly List<int> _frameRemoveBuffer = new();
 
-        // Skip 0 — InputPtrHandle reserves 0 as the null sentinel.
+        // Skip 0 — PtrHandle reserves 0 as the null sentinel.
         uint _nextHandleId = 1;
 
         bool _isDisposed;
@@ -68,15 +70,13 @@ namespace Trecs
         internal InputNativeUniqueHeap(TrecsLog log)
         {
             _log = log;
-            _allocations = new NativeHashMap<InputPtrHandle, InputAllocation>(
-                1,
-                Allocator.Persistent
-            );
+            _allocations = new NativeHashMap<PtrHandle, InputAllocation>(1, Allocator.Persistent);
             _resolver = new InputNativeUniqueResolver(_allocations);
         }
 
         /// <summary>
-        /// Burst-friendly resolver for <see cref="InputNativeUniquePtr{T}"/> reads
+        /// Burst-friendly resolver for input-allocated <see cref="NativeHeapPtr{T}"/> and
+        /// <see cref="TrecsArray{T}"/> reads
         /// inside jobs. Copy by value into job fields; stays valid for the job's
         /// duration.
         /// </summary>
@@ -107,15 +107,9 @@ namespace Trecs
             }
         }
 
-        internal unsafe InputNativeUniquePtr<T> Alloc<T>(int frame, in T value)
+        internal unsafe NativeHeapPtr<T> Alloc<T>(int frame, in T value)
             where T : unmanaged
         {
-            // Main-thread gate lives on WorldAccessor.AssertCanAddInputsHeap,
-            // which every public Alloc path (InputNativeUniquePtr.Alloc and
-            // friends) calls before reaching here. Lifecycle methods below
-            // (ClearAt*, ClearAll, Dispose, Serialize, Deserialize) reach the
-            // heap via EntityInputQueue / EcsHeapAllocator instead, so they
-            // keep their own in-heap AssertMainThread as defense-in-depth.
             TrecsAssert.That(!_isDisposed);
             TrecsAssert.That(frame >= 0);
 
@@ -124,7 +118,7 @@ namespace Trecs
             var ptr = UnsafeUtility.Malloc(size, alignment, Allocator.Persistent);
             UnsafeUtility.WriteArrayElement(ptr, 0, value);
 
-            var handle = new InputPtrHandle(_nextHandleId++);
+            var handle = PtrHandle.FromInput(_nextHandleId++);
             _allocations.Add(handle, new InputAllocation((IntPtr)ptr, size, TypeId<T>.Value));
             TrackHandle(frame, handle);
             _log.Trace(
@@ -134,25 +128,21 @@ namespace Trecs
                 size,
                 frame
             );
-            return new InputNativeUniquePtr<T>(handle);
+            return new NativeHeapPtr<T>(handle);
         }
 
-        internal InputNativeUniquePtr<T> Alloc<T>(int frame)
+        internal NativeHeapPtr<T> Alloc<T>(int frame)
             where T : unmanaged => Alloc<T>(frame, default);
 
-        /// <returns>Null for no items.</returns>
-        internal unsafe InputNativeArrayPtr<T> AllocArray<T>(
-            int frame,
-            int length,
-            out Span<T> items
-        )
+        /// <returns>Null (empty) for no items.</returns>
+        internal unsafe TrecsArray<T> AllocArray<T>(int frame, int length, out Span<T> items)
             where T : unmanaged
         {
             TrecsAssert.That(!_isDisposed);
             TrecsAssert.That(frame >= 0);
             TrecsAssert.That(
                 length >= 0 && length <= int.MaxValue / UnsafeUtility.SizeOf<T>(),
-                "InputNativeArrayPtr.Alloc: length {0} out of range",
+                "TrecsArray.AllocInput: length {0} out of range",
                 length
             );
             if (length == 0)
@@ -163,7 +153,7 @@ namespace Trecs
 
             var size = length * UnsafeUtility.SizeOf<T>();
             var ptr = UnsafeUtility.Malloc(size, UnsafeUtility.AlignOf<T>(), Allocator.Persistent);
-            var handle = new InputPtrHandle(_nextHandleId++);
+            var handle = PtrHandle.FromInput(_nextHandleId++);
             _allocations.Add(
                 handle,
                 new InputAllocation((IntPtr)ptr, size, InputNativeUniqueResolver.ArrayTag<T>())
@@ -177,10 +167,10 @@ namespace Trecs
                 frame
             );
             items = new Span<T>(ptr, length);
-            return new InputNativeArrayPtr<T>(handle);
+            return new TrecsArray<T>(handle, length);
         }
 
-        internal unsafe ReadOnlySpan<T> ResolveArray<T>(InputPtrHandle handle)
+        internal unsafe ReadOnlySpan<T> ResolveArray<T>(PtrHandle handle)
             where T : unmanaged
         {
             AssertMainThread();
@@ -188,21 +178,21 @@ namespace Trecs
             return _resolver.ResolveArray<T>(handle);
         }
 
-        internal unsafe void* ResolveUnsafePtr<T>(InputPtrHandle handle)
+        internal unsafe void* ResolveUnsafePtr<T>(PtrHandle handle)
             where T : unmanaged
         {
             AssertMainThread();
             TrecsAssert.That(!_isDisposed);
-            TrecsAssert.That(!handle.IsNull, "Cannot resolve null InputPtrHandle");
+            TrecsAssert.That(!handle.IsNull, "Cannot resolve null PtrHandle");
             bool found = _allocations.TryGetValue(handle, out var alloc);
             TrecsAssert.That(
                 found,
-                "Attempted to resolve invalid InputNativeUniquePtr handle {0}",
+                "Attempted to resolve invalid input NativeHeapPtr handle {0}",
                 handle.Value
             );
             TrecsAssert.That(
                 alloc.TypeHash == TypeId<T>.Value,
-                "InputNativeUniquePtr.Read: handle {0} type mismatch (allocated as TypeId={1}, read as {2} with TypeId={3})",
+                "NativeHeapPtr.Read: handle {0} type mismatch (allocated as TypeId={1}, read as {2} with TypeId={3})",
                 handle.Value,
                 alloc.TypeHash.Value,
                 typeof(T),
@@ -211,11 +201,11 @@ namespace Trecs
             return (void*)alloc.Ptr;
         }
 
-        void TrackHandle(int frame, InputPtrHandle handle)
+        void TrackHandle(int frame, PtrHandle handle)
         {
             if (!_handlesByFrame.TryGetValue(frame, out var list))
             {
-                list = _listPool.Count > 0 ? _listPool.Pop() : new List<InputPtrHandle>();
+                list = _listPool.Count > 0 ? _listPool.Pop() : new List<PtrHandle>();
                 TrecsAssert.That(list.Count == 0);
                 _handlesByFrame.Add(frame, list);
             }
@@ -295,7 +285,7 @@ namespace Trecs
             _handlesByFrame.RemoveMustExist(frame);
         }
 
-        unsafe void FreeAllocation(InputPtrHandle handle)
+        unsafe void FreeAllocation(PtrHandle handle)
         {
             var alloc = _allocations[handle];
             UnsafeUtility.Free((void*)alloc.Ptr, Allocator.Persistent);
@@ -396,7 +386,7 @@ namespace Trecs
                                 UnsafeUtility.MemCpy(ptr, src, size);
                             }
                         }
-                        var handle = new InputPtrHandle(handleValue);
+                        var handle = new PtrHandle(handleValue);
                         _allocations.Add(handle, new InputAllocation((IntPtr)ptr, size, typeHash));
                         TrackHandle(frame, handle);
                     }

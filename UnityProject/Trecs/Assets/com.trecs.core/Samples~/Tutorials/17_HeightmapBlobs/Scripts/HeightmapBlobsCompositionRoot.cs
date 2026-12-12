@@ -13,26 +13,26 @@ namespace Trecs.Samples.HeightmapBlobs
     /// <list type="bullet">
     /// <item><see cref="HeightmapFlavor.ManagedSharedPtr"/> — managed
     ///   class <see cref="HeightmapData"/> behind a
-    ///   <see cref="SharedPtr{T}"/>, sampled from a regular main-thread
+    ///   <see cref="BlobRef{T}"/>, sampled from a regular main-thread
     ///   <see cref="ISystem"/>.</item>
     /// <item><see cref="HeightmapFlavor.NativeSharedPtrInline"/> — unmanaged
     ///   struct <see cref="NativeHeightmapData"/> behind a
-    ///   <see cref="NativeSharedPtr{T}"/>, sampled inside a Burst-compiled
+    ///   <see cref="NativeBlobRef{T}"/>, sampled inside a Burst-compiled
     ///   <c>[WrapAsJob]</c> static method that resolves the handle via
     ///   <see cref="ConcurrentWorld.SharedPtrResolver"/>. Heights live
     ///   inline in a <c>FixedArray256{float}</c>; seeded by
-    ///   <c>NativeSharedPtr.Alloc(in value)</c> with the by-value copy
+    ///   <c>NativeBlobRef.Alloc(in value)</c> with the by-value copy
     ///   that implies.</item>
     /// <item><see cref="HeightmapFlavor.NativeSharedPtrTakingOwnership"/> —
     ///   header struct <see cref="NativeHeightmapDataLarge"/> behind a
-    ///   <see cref="NativeSharedPtr{T}"/>, with heights living in the
+    ///   <see cref="NativeBlobRef{T}"/>, with heights living in the
     ///   trailing region of the same allocation. Seeded by
-    ///   <c>NativeSharedPtr.AllocTakingOwnership</c>: the seed site builds
+    ///   <c>NativeBlobRef.AllocTakingOwnership</c>: the seed site builds
     ///   directly into the heap slot, with no intermediate copies and no
     ///   inline-storage cap.</item>
     /// <item><see cref="HeightmapFlavor.ManagedSharedPtrInterface"/> —
     ///   <see cref="MutableHeightmapData"/> behind a
-    ///   <see cref="SharedPtr{T}"/> parameterised on the
+    ///   <see cref="BlobRef{T}"/> parameterised on the
     ///   <c>[Immutable]</c> <see cref="IReadOnlyHeightmapData"/> interface.
     ///   The concrete keeps public mutable fields and is populated via an
     ///   object initializer; entity-side callers only see the read-only

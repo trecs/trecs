@@ -32,7 +32,7 @@ namespace Trecs.Tests
             );
 
             NAssert.Throws<InvalidOperationException>(() =>
-                SharedPtr.Alloc(
+                BlobRef.Alloc(
                     variableAccessor,
                     BlobIdGenerator.FromKey(1),
                     new List<string> { "should-fail" }
@@ -49,10 +49,10 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            // UniquePtr.Alloc routes through the same AssertCanMutateHeap
-            // gate as SharedPtr.Alloc, so it must reject the Variable role too.
+            // ObjectRef.Alloc routes through the same AssertCanMutateHeap
+            // gate as BlobRef.Alloc, so it must reject the Variable role too.
             NAssert.Throws<InvalidOperationException>(() =>
-                UniquePtr.Alloc(variableAccessor, new List<string> { "should-fail" })
+                ObjectRef.Alloc(variableAccessor, new List<string> { "should-fail" })
             );
         }
 
@@ -71,7 +71,7 @@ namespace Trecs.Tests
             );
 
             NAssert.Throws<InvalidOperationException>(() =>
-                SharedPtr.Alloc(
+                BlobRef.Alloc(
                     inputAccessor,
                     BlobIdGenerator.FromKey(2),
                     new List<string> { "input-must-frame-scope" }
@@ -94,7 +94,7 @@ namespace Trecs.Tests
 
             NAssert.DoesNotThrow(() =>
             {
-                var ptr = InputSharedPtr.Alloc(
+                var ptr = BlobRef.AllocInput(
                     inputAccessor,
                     BlobIdGenerator.FromKey(3),
                     new List<string> { "input-frame-scoped" }
@@ -114,7 +114,7 @@ namespace Trecs.Tests
 
             NAssert.DoesNotThrow(() =>
             {
-                var ptr = SharedPtr.Alloc(
+                var ptr = BlobRef.Alloc(
                     unrestrictedAccessor,
                     BlobIdGenerator.FromKey(4),
                     new List<string> { "unrestricted-ok" }
@@ -135,7 +135,7 @@ namespace Trecs.Tests
 
             NAssert.DoesNotThrow(() =>
             {
-                var ptr = SharedPtr.Alloc(
+                var ptr = BlobRef.Alloc(
                     fixedAccessor,
                     BlobIdGenerator.FromKey(5),
                     new List<string> { "fixed-ok" }
@@ -165,7 +165,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = SharedPtr.Alloc(
+            var ptr = BlobRef.Alloc(
                 unrestricted,
                 BlobIdGenerator.FromKey(10),
                 new List<string> { "src" }
@@ -186,7 +186,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = SharedPtr.Alloc(
+            var ptr = BlobRef.Alloc(
                 unrestricted,
                 BlobIdGenerator.FromKey(11),
                 new List<string> { "src" }
@@ -209,7 +209,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = NativeSharedPtr.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(12), 42);
+            var ptr = NativeBlobRef.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(12), 42);
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Clone(variableAccessor));
 
@@ -226,7 +226,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = NativeSharedPtr.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(13), 42);
+            var ptr = NativeBlobRef.Alloc<int>(unrestricted, BlobIdGenerator.FromKey(13), 42);
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
@@ -243,7 +243,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = UniquePtr.Alloc(unrestricted, new List<string> { "initial" });
+            var ptr = ObjectRef.Alloc(unrestricted, new List<string> { "initial" });
 
             NAssert.Throws<InvalidOperationException>(() =>
                 ptr.Set(variableAccessor, new List<string> { "replacement" })
@@ -262,7 +262,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = UniquePtr.Alloc(unrestricted, new List<string> { "val" });
+            var ptr = ObjectRef.Alloc(unrestricted, new List<string> { "val" });
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 
@@ -279,7 +279,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 7);
+            var ptr = NativeHeapPtr.Alloc<int>(unrestricted, 7);
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Write(variableAccessor));
 
@@ -301,7 +301,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 9);
+            var ptr = NativeHeapPtr.Alloc<int>(unrestricted, 9);
             var nativeVariable = variableAccessor.ToConcurrent();
             var resolver = nativeVariable.ChunkStoreResolver;
 
@@ -320,7 +320,7 @@ namespace Trecs.Tests
                 "VariableRoleTest"
             );
 
-            var ptr = NativeUniquePtr.Alloc<int>(unrestricted, 11);
+            var ptr = NativeHeapPtr.Alloc<int>(unrestricted, 11);
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Dispose(variableAccessor));
 

@@ -10,15 +10,15 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs
 {
     /// <summary>
-    /// Read-only safety-checked view over a <see cref="NativeSharedPtr{T}"/> allocation.
-    /// Obtain via <see cref="NativeSharedPtr{T}.Read(WorldAccessor)"/> on the main thread,
-    /// or <see cref="NativeSharedPtr{T}.Read(in ConcurrentWorld)"/> in Burst jobs.
+    /// Read-only safety-checked view over a <see cref="NativeBlobRef{T}"/> allocation.
+    /// Obtain via <see cref="NativeBlobRef{T}.Read(in ConcurrentWorld)"/>.
     ///
     /// <para><b>Shipping-build use-after-dispose guard.</b> The wrapper captures the
     /// slot's <c>NativeSharedHeapSideTableEntry.Generation</c> at Open and re-checks on
     /// every access. If the pointer was disposed and its side-table slot recycled,
-    /// the check fires (~1/256 chance of coincidental match after slot reuse).
-    /// This check runs unconditionally — not gated on ENABLE_UNITY_COLLECTIONS_CHECKS.</para>
+    /// the check fires (6-bit generation 1..63, so ~1/63 chance of coincidental match
+    /// after slot reuse). This check runs unconditionally — not gated on
+    /// ENABLE_UNITY_COLLECTIONS_CHECKS.</para>
     /// </summary>
     [NativeContainer]
     [NativeContainerIsReadOnly]
@@ -77,7 +77,7 @@ namespace Trecs
         {
             if (_slot != null && (_slot->Generation != _capturedGeneration || _slot->InUse != 1))
                 throw new InvalidOperationException(
-                    $"NativeSharedRead is stale: the underlying NativeSharedPtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                    $"NativeSharedRead is stale: the underlying NativeBlobRef allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
                 );
         }
 

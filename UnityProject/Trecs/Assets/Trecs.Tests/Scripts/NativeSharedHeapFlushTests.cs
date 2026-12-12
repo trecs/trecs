@@ -31,13 +31,13 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(1), 42);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(1), out var ptr2));
 
             NAssert.AreEqual(42, heap.Read(in ptr2).Value);
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -49,14 +49,14 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(2), 99);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(2), out var ptr2));
 
             var read = heap.Read(in ptr2);
             NAssert.AreEqual(99, read.Value);
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -69,16 +69,16 @@ namespace Trecs.Tests
             var ptr = heap.CreateBlob<int>(new BlobId(4), 17);
 
             // First cycle: dispose then reacquire
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(4), out var ptr2));
 
             // Second cycle: dispose then reacquire again
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(4), out var ptr3));
 
             NAssert.AreEqual(17, heap.Read(in ptr3).Value);
 
-            heap.DecrementRef(ptr3.Handle);
+            heap.DecrementRef(ptr3.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -90,11 +90,11 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(5), 33);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(5), out var ptr2));
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
 
             NAssert.AreEqual(0, heap.NumEntries);
 
@@ -109,12 +109,12 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(6), 55);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
             NAssert.IsTrue(heap.TryGetBlob<int>(new BlobId(6), out var ptr2));
 
             NAssert.AreEqual(1, heap.NumEntries);
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
 
             NAssert.AreEqual(0, heap.NumEntries);
 
@@ -152,7 +152,7 @@ namespace Trecs.Tests
             new ReadBlobJob
             {
                 Resolver = heap.Resolver,
-                Handle = ptr.Handle,
+                Handle = ptr.Handle.Value,
                 Result = result,
             }
                 .Schedule()
@@ -161,7 +161,7 @@ namespace Trecs.Tests
             NAssert.AreEqual(777, result.Value);
 
             result.Dispose();
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -174,9 +174,9 @@ namespace Trecs.Tests
             var (heap, cache) = CreateHeap();
 
             var ptr1 = heap.CreateBlob<int>(new BlobId(200), 10);
-            var staleHandle = ptr1.Handle;
+            var staleHandle = ptr1.Handle.Value;
 
-            heap.DecrementRef(ptr1.Handle);
+            heap.DecrementRef(ptr1.Handle.Value);
 
             var ptr2 = heap.CreateBlob<int>(new BlobId(201), 20);
 
@@ -185,7 +185,7 @@ namespace Trecs.Tests
             var resolver = heap.Resolver;
             NAssert.IsFalse(resolver.TryResolveEntry(staleHandle, out _));
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -196,7 +196,7 @@ namespace Trecs.Tests
             var (heap, cache) = CreateHeap();
 
             var ptr1 = heap.CreateBlob<int>(new BlobId(300), 10);
-            heap.DecrementRef(ptr1.Handle);
+            heap.DecrementRef(ptr1.Handle.Value);
 
             var ptr2 = heap.CreateBlob<int>(new BlobId(301), 20);
 
@@ -204,7 +204,7 @@ namespace Trecs.Tests
             NAssert.AreNotEqual(ptr1.Handle, ptr2.Handle);
             NAssert.AreEqual(20, heap.Read(in ptr2).Value);
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -221,7 +221,7 @@ namespace Trecs.Tests
             for (int i = 0; i < count; i++)
             {
                 var ptr = heap.CreateBlob<int>(new BlobId(i + 1), i);
-                handles[i] = ptr.Handle;
+                handles[i] = ptr.Handle.Value;
             }
 
             NAssert.AreEqual(count, heap.NumEntries);
@@ -256,9 +256,9 @@ namespace Trecs.Tests
             var blobId = new BlobId(42);
             var ptr = heap.CreateBlob<int>(blobId, 123);
 
-            NAssert.AreEqual(blobId, heap.GetBlobId(ptr.Handle));
+            NAssert.AreEqual(blobId, heap.GetBlobId(ptr.Handle.Value));
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -271,13 +271,13 @@ namespace Trecs.Tests
             var (heap, cache) = CreateHeap();
 
             var ptr = heap.CreateBlob<int>(new BlobId(50), 99);
-            heap.TryClone<int>(ptr.Handle, out var clone);
+            heap.TryClone<int>(ptr.Handle.Value, out var clone);
 
             NAssert.AreEqual(ptr.Handle, clone.Handle);
             NAssert.AreEqual(ptr, clone);
 
-            heap.DecrementRef(ptr.Handle);
-            heap.DecrementRef(clone.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
+            heap.DecrementRef(clone.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }
@@ -288,14 +288,14 @@ namespace Trecs.Tests
             var (heap, cache) = CreateHeap();
 
             var ptr = heap.CreateBlob<int>(new BlobId(51), 88);
-            heap.TryClone<int>(ptr.Handle, out var clone);
+            heap.TryClone<int>(ptr.Handle.Value, out var clone);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             NAssert.AreEqual(1, heap.NumEntries);
             NAssert.AreEqual(88, heap.Read(in clone).Value);
 
-            heap.DecrementRef(clone.Handle);
+            heap.DecrementRef(clone.Handle.Value);
             heap.Dispose();
             cache.Dispose();
         }

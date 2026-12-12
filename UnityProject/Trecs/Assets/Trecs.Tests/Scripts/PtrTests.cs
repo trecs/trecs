@@ -102,46 +102,46 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region UniquePtr
+        #region ObjectRef
 
         [Test]
         public void UniquePtr_DefaultIsNull()
         {
-            var ptr = default(UniquePtr<string>);
+            var ptr = default(ObjectRef<string>);
             NAssert.IsTrue(ptr.IsNull);
         }
 
         [Test]
         public void UniquePtr_WithHandle_IsNotNull()
         {
-            var ptr = new UniquePtr<string>(new PtrHandle(1));
+            var ptr = new ObjectRef<string>(new PtrHandle(1));
             NAssert.IsFalse(ptr.IsNull);
         }
 
         #endregion
 
-        #region SharedPtr
+        #region BlobRef
 
         [Test]
         public void SharedPtr_DefaultIsNull()
         {
-            var ptr = default(SharedPtr<string>);
+            var ptr = default(BlobRef<string>);
             NAssert.IsTrue(ptr.IsNull);
         }
 
         [Test]
         public void SharedPtr_WithValues_IsNotNull()
         {
-            var ptr = new SharedPtr<string>(new PtrHandle(1), new BlobId(10));
+            var ptr = new BlobRef<string>(new PtrHandle(1));
             NAssert.IsFalse(ptr.IsNull);
         }
 
         [Test]
         public void SharedPtr_Equality()
         {
-            var a = new SharedPtr<string>(new PtrHandle(1), new BlobId(10));
-            var b = new SharedPtr<string>(new PtrHandle(1), new BlobId(10));
-            var c = new SharedPtr<string>(new PtrHandle(2), new BlobId(10));
+            var a = new BlobRef<string>(new PtrHandle(1));
+            var b = new BlobRef<string>(new PtrHandle(1));
+            var c = new BlobRef<string>(new PtrHandle(2));
 
             NAssert.IsTrue(a.Equals(b));
             NAssert.IsFalse(a.Equals(c));
@@ -152,8 +152,8 @@ namespace Trecs.Tests
         [Test]
         public void SharedPtr_HashCode()
         {
-            var a = new SharedPtr<string>(new PtrHandle(1), new BlobId(10));
-            var b = new SharedPtr<string>(new PtrHandle(1), new BlobId(10));
+            var a = new BlobRef<string>(new PtrHandle(1));
+            var b = new BlobRef<string>(new PtrHandle(1));
             NAssert.AreEqual(a.GetHashCode(), b.GetHashCode());
         }
 
@@ -164,29 +164,29 @@ namespace Trecs.Tests
         [Test]
         public void BlobPtr_DefaultIsNull()
         {
-            var ptr = default(BlobPtr<string>);
+            var ptr = default(BlobRef<string>);
             NAssert.IsTrue(ptr.IsNull);
         }
 
         [Test]
         public void BlobPtr_NullField_IsNull()
         {
-            NAssert.IsTrue(BlobPtr<string>.Null.IsNull);
+            NAssert.IsTrue(BlobRef<string>.Null.IsNull);
         }
 
         [Test]
         public void BlobPtr_WithValues_IsNotNull()
         {
-            var ptr = new BlobPtr<string>(new PtrHandle(1), new BlobId(10));
+            var ptr = new BlobRef<string>(new PtrHandle(1));
             NAssert.IsFalse(ptr.IsNull);
         }
 
         [Test]
         public void BlobPtr_Equality()
         {
-            var a = new BlobPtr<string>(new PtrHandle(1), new BlobId(10));
-            var b = new BlobPtr<string>(new PtrHandle(1), new BlobId(10));
-            var c = new BlobPtr<string>(new PtrHandle(2), new BlobId(10));
+            var a = new BlobRef<string>(new PtrHandle(1));
+            var b = new BlobRef<string>(new PtrHandle(1));
+            var c = new BlobRef<string>(new PtrHandle(2));
 
             NAssert.IsTrue(a.Equals(b));
             NAssert.IsFalse(a.Equals(c));
@@ -197,40 +197,34 @@ namespace Trecs.Tests
         [Test]
         public void BlobPtr_HashCode()
         {
-            var a = new BlobPtr<string>(new PtrHandle(1), new BlobId(10));
-            var b = new BlobPtr<string>(new PtrHandle(1), new BlobId(10));
+            var a = new BlobRef<string>(new PtrHandle(1));
+            var b = new BlobRef<string>(new PtrHandle(1));
             NAssert.AreEqual(a.GetHashCode(), b.GetHashCode());
         }
 
         #endregion
 
-        #region NativeBlobPtr
+        #region NativeBlobRef
 
         [Test]
         public void NativeBlobPtr_DefaultIsNull()
         {
-            NAssert.IsTrue(default(NativeBlobPtr<int>).IsNull);
-        }
-
-        [Test]
-        public void NativeBlobPtr_NullField_IsNull()
-        {
-            NAssert.IsTrue(NativeBlobPtr<int>.Null.IsNull);
+            NAssert.IsTrue(default(NativeBlobRef<int>).IsNull);
         }
 
         [Test]
         public void NativeBlobPtr_WithValues_IsNotNull()
         {
-            var ptr = new NativeBlobPtr<int>(new PtrHandle(1), new BlobId(10));
+            var ptr = new NativeBlobRef<int>(new PtrHandle(1));
             NAssert.IsFalse(ptr.IsNull);
         }
 
         [Test]
         public void NativeBlobPtr_Equality()
         {
-            var a = new NativeBlobPtr<int>(new PtrHandle(1), new BlobId(10));
-            var b = new NativeBlobPtr<int>(new PtrHandle(1), new BlobId(10));
-            var c = new NativeBlobPtr<int>(new PtrHandle(2), new BlobId(10));
+            var a = new NativeBlobRef<int>(new PtrHandle(1));
+            var b = new NativeBlobRef<int>(new PtrHandle(1));
+            var c = new NativeBlobRef<int>(new PtrHandle(2));
 
             NAssert.IsTrue(a.Equals(b));
             NAssert.IsFalse(a.Equals(c));
@@ -241,34 +235,34 @@ namespace Trecs.Tests
         [Test]
         public void NativeBlobPtr_HashCode()
         {
-            var a = new NativeBlobPtr<int>(new PtrHandle(1), new BlobId(10));
-            var b = new NativeBlobPtr<int>(new PtrHandle(1), new BlobId(10));
+            var a = new NativeBlobRef<int>(new PtrHandle(1));
+            var b = new NativeBlobRef<int>(new PtrHandle(1));
             NAssert.AreEqual(a.GetHashCode(), b.GetHashCode());
         }
 
         #endregion
 
-        #region NativeSharedPtr
+        #region NativeBlobRef
 
         [Test]
         public void NativeSharedPtr_DefaultIsNull()
         {
-            NAssert.IsTrue(default(NativeSharedPtr<int>).IsNull);
+            NAssert.IsTrue(default(NativeBlobRef<int>).IsNull);
         }
 
         [Test]
         public void NativeSharedPtr_WithValues_IsNotNull()
         {
-            var ptr = new NativeSharedPtr<int>(1);
+            var ptr = new NativeBlobRef<int>(1);
             NAssert.IsFalse(ptr.IsNull);
         }
 
         [Test]
         public void NativeSharedPtr_Equality()
         {
-            var a = new NativeSharedPtr<int>(1);
-            var b = new NativeSharedPtr<int>(1);
-            var c = new NativeSharedPtr<int>(2);
+            var a = new NativeBlobRef<int>(1);
+            var b = new NativeBlobRef<int>(1);
+            var c = new NativeBlobRef<int>(2);
 
             NAssert.IsTrue(a.Equals(b));
             NAssert.IsFalse(a.Equals(c));
@@ -279,8 +273,8 @@ namespace Trecs.Tests
         [Test]
         public void NativeSharedPtr_HashCode()
         {
-            var a = new NativeSharedPtr<int>(1);
-            var b = new NativeSharedPtr<int>(1);
+            var a = new NativeBlobRef<int>(1);
+            var b = new NativeBlobRef<int>(1);
             NAssert.AreEqual(a.GetHashCode(), b.GetHashCode());
         }
 
@@ -315,7 +309,7 @@ namespace Trecs.Tests
 
             NAssert.IsFalse(ptr.IsNull);
             NAssert.IsFalse(ptr.Handle.IsNull);
-            NAssert.IsFalse(ptr.BlobId.IsNull);
+            NAssert.IsFalse(ptr.GetBlobId(blobCache).IsNull);
 
             ptr.Dispose(blobCache);
             blobCache.Dispose();
@@ -344,7 +338,7 @@ namespace Trecs.Tests
             var blob = new List<string> { "test" };
             var ptr = blobCache.AllocManagedBlob(new BlobId(1), blob);
 
-            NAssert.IsTrue(blobCache.Contains(ptr.BlobId));
+            NAssert.IsTrue(blobCache.Contains(ptr.GetBlobId(blobCache)));
 
             ptr.Dispose(blobCache);
             blobCache.Dispose();
@@ -417,7 +411,7 @@ namespace Trecs.Tests
             var clone = ptr.Clone(blobCache);
 
             NAssert.IsFalse(clone.IsNull);
-            NAssert.AreEqual(ptr.BlobId, clone.BlobId);
+            NAssert.AreEqual(ptr.GetBlobId(blobCache), clone.GetBlobId(blobCache));
             NAssert.AreNotEqual(ptr.Handle, clone.Handle);
 
             ptr.Dispose(blobCache);
@@ -450,7 +444,7 @@ namespace Trecs.Tests
         {
             var blobCache = CreateBlobCache();
 
-            var result = BlobPtr<string>.Null.Clone(blobCache);
+            var result = BlobRef<string>.Null.Clone(blobCache);
             NAssert.IsTrue(result.IsNull);
 
             blobCache.Dispose();
@@ -599,7 +593,7 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // GroupIndex 2b: NativeBlobPtr + BlobCache Integration Tests
+        // GroupIndex 2b: NativeBlobRef + BlobCache Integration Tests
         // ───────────────────────────────────────────────────────────
 
         [Test]
@@ -611,7 +605,7 @@ namespace Trecs.Tests
 
             NAssert.IsFalse(ptr.IsNull);
             NAssert.IsFalse(ptr.Handle.IsNull);
-            NAssert.IsFalse(ptr.BlobId.IsNull);
+            NAssert.IsFalse(ptr.GetBlobId(blobCache).IsNull);
 
             ptr.Dispose(blobCache);
             blobCache.Dispose();
@@ -670,7 +664,7 @@ namespace Trecs.Tests
             var clone = ptr.Clone(blobCache);
 
             NAssert.IsFalse(clone.IsNull);
-            NAssert.AreEqual(ptr.BlobId, clone.BlobId);
+            NAssert.AreEqual(ptr.GetBlobId(blobCache), clone.GetBlobId(blobCache));
             NAssert.AreNotEqual(ptr.Handle, clone.Handle);
 
             ptr.Dispose(blobCache);
@@ -688,7 +682,7 @@ namespace Trecs.Tests
         {
             var blobCache = CreateBlobCache();
 
-            var result = NativeBlobPtr<int>.Null.Clone(blobCache);
+            var result = default(NativeBlobRef<int>).Clone(blobCache);
             NAssert.IsTrue(result.IsNull);
 
             blobCache.Dispose();
@@ -729,7 +723,7 @@ namespace Trecs.Tests
 
             NAssert.IsFalse(ptr.IsNull);
             NAssert.IsFalse(ptr.Handle.IsNull);
-            NAssert.IsFalse(ptr.Id.IsNull);
+            NAssert.IsFalse(heap.GetBlobId(ptr.Handle).IsNull);
 
             heap.Dispose();
             blobCache.Dispose();
@@ -942,7 +936,7 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // GroupIndex 3c: UniquePtr + UniqueHeap Integration Tests
+        // GroupIndex 3c: ObjectRef + UniqueHeap Integration Tests
         // ───────────────────────────────────────────────────────────
 
         [Test]
@@ -964,7 +958,7 @@ namespace Trecs.Tests
         {
             var heap = CreateUniqueHeap();
 
-            var ptr = default(UniquePtr<List<string>>);
+            var ptr = default(ObjectRef<List<string>>);
             var result = ptr.TryGet(heap, out var val);
             NAssert.IsFalse(result);
             NAssert.IsNull(val);
@@ -1005,29 +999,29 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // GroupIndex 3b: NativeUniquePtr Value-Type Tests
+        // GroupIndex 3b: NativeHeapPtr Value-Type Tests
         // ───────────────────────────────────────────────────────────
 
         [Test]
         public void NativeUniquePtr_DefaultIsNull()
         {
-            var ptr = default(NativeUniquePtr<int>);
+            var ptr = default(NativeHeapPtr<int>);
             NAssert.IsTrue(ptr.IsNull);
         }
 
         [Test]
         public void NativeUniquePtr_WithHandle_IsNotNull()
         {
-            var ptr = new NativeUniquePtr<int>(new PtrHandle(1));
+            var ptr = new NativeHeapPtr<int>(new PtrHandle(1));
             NAssert.IsFalse(ptr.IsNull);
         }
 
         [Test]
         public void NativeUniquePtr_Equality()
         {
-            var a = new NativeUniquePtr<int>(new PtrHandle(1));
-            var b = new NativeUniquePtr<int>(new PtrHandle(1));
-            var c = new NativeUniquePtr<int>(new PtrHandle(2));
+            var a = new NativeHeapPtr<int>(new PtrHandle(1));
+            var b = new NativeHeapPtr<int>(new PtrHandle(1));
+            var c = new NativeHeapPtr<int>(new PtrHandle(2));
 
             NAssert.IsTrue(a.Equals(b));
             NAssert.IsFalse(a.Equals(c));
@@ -1036,8 +1030,8 @@ namespace Trecs.Tests
         [Test]
         public void NativeUniquePtr_HashCode()
         {
-            var a = new NativeUniquePtr<int>(new PtrHandle(1));
-            var b = new NativeUniquePtr<int>(new PtrHandle(1));
+            var a = new NativeHeapPtr<int>(new PtrHandle(1));
+            var b = new NativeHeapPtr<int>(new PtrHandle(1));
 
             NAssert.AreEqual(a.GetHashCode(), b.GetHashCode());
         }
@@ -1061,8 +1055,8 @@ namespace Trecs.Tests
             var ptr = heap.CreateBlob<int>(new BlobId(42), 42);
 
             NAssert.IsFalse(ptr.IsNull);
-            NAssert.AreNotEqual(0u, ptr.Handle);
-            NAssert.IsFalse(heap.GetBlobId(ptr.Handle).IsNull);
+            NAssert.AreNotEqual(0u, ptr.Handle.Value);
+            NAssert.IsFalse(heap.GetBlobId(ptr.Handle.Value).IsNull);
 
             heap.Dispose();
             blobCache.Dispose();
@@ -1091,7 +1085,7 @@ namespace Trecs.Tests
 
             NAssert.AreEqual(1, heap.NumEntries);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             NAssert.AreEqual(0, heap.NumEntries);
 
@@ -1106,10 +1100,10 @@ namespace Trecs.Tests
 
             var ptr = heap.CreateBlob<int>(new BlobId(42), 42);
 
-            heap.TryClone<int>(ptr.Handle, out var clone);
+            heap.TryClone<int>(ptr.Handle.Value, out var clone);
             NAssert.IsFalse(clone.IsNull);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
             ref readonly int value = ref heap.Read(in clone).Value;
             NAssert.AreEqual(42, value);
@@ -1126,7 +1120,7 @@ namespace Trecs.Tests
             var ptr = heap.CreateBlob<int>(new BlobId(42), 42);
             NAssert.AreEqual(1, heap.NumEntries);
 
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
             NAssert.AreEqual(0, heap.NumEntries);
 
             heap.Dispose();
@@ -1150,9 +1144,9 @@ namespace Trecs.Tests
             var (heap, blobCache) = CreateNativeSharedHeap();
 
             var ptr = heap.CreateBlob<int>(new BlobId(42), 42);
-            heap.DecrementRef(ptr.Handle);
+            heap.DecrementRef(ptr.Handle.Value);
 
-            NAssert.Throws<InvalidOperationException>(() => heap.DecrementRef(ptr.Handle));
+            NAssert.Throws<InvalidOperationException>(() => heap.DecrementRef(ptr.Handle.Value));
 
             heap.Dispose();
             blobCache.Dispose();
@@ -1171,11 +1165,11 @@ namespace Trecs.Tests
             var ptr2 = heap.CreateBlob<int>(new BlobId(20), 20);
             NAssert.AreEqual(2, heap.NumEntries);
 
-            heap.DecrementRef(ptr1.Handle);
+            heap.DecrementRef(ptr1.Handle.Value);
 
             NAssert.AreEqual(1, heap.NumEntries);
 
-            heap.DecrementRef(ptr2.Handle);
+            heap.DecrementRef(ptr2.Handle.Value);
 
             NAssert.AreEqual(0, heap.NumEntries);
 
@@ -1184,7 +1178,7 @@ namespace Trecs.Tests
         }
 
         // ───────────────────────────────────────────────────────────
-        // GroupIndex 5: NativeUniquePtr Tests (chunk-store-backed)
+        // GroupIndex 5: NativeHeapPtr Tests (chunk-store-backed)
         // ───────────────────────────────────────────────────────────
 
         static NativeHeap CreateNativeUniqueHeap()
@@ -1196,9 +1190,9 @@ namespace Trecs.Tests
         public void NativeHeap_Deserialize_CorruptSlotIndex_Throws()
         {
             var src = CreateNativeUniqueHeap();
-            var a = NativeUniquePtr.Alloc<int>(src, 42);
-            var b = NativeUniquePtr.Alloc<int>(src, 43);
-            var c = NativeUniquePtr.Alloc<int>(src, 44);
+            var a = NativeHeapPtr.Alloc<int>(src, 42);
+            var b = NativeHeapPtr.Alloc<int>(src, 43);
+            var c = NativeHeapPtr.Alloc<int>(src, 44);
             var writer = new BinarySerializationWriter(new SerializerRegistry());
             writer.Start(version: 1, includeTypeChecks: false);
             src.Serialize(writer);
@@ -1235,7 +1229,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_Alloc_ReturnsValidPtr()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             NAssert.IsFalse(ptr.IsNull);
             ptr.Dispose(chunkStore);
             chunkStore.Dispose();
@@ -1245,7 +1239,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_Get_ReturnsSameValue()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             ref readonly int value = ref ptr.Read(chunkStore.Resolver).Value;
             NAssert.AreEqual(42, value);
             ptr.Dispose(chunkStore);
@@ -1256,7 +1250,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_GetMut_SupportsWrite()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             ref int value = ref ptr.Write(chunkStore.Resolver).Value;
             NAssert.AreEqual(42, value);
             value = 99;
@@ -1270,7 +1264,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_Set_OverwritesValue()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             ptr.Write(chunkStore.Resolver).Set(123);
             ref readonly int readBack = ref ptr.Read(chunkStore.Resolver).Value;
             NAssert.AreEqual(123, readBack);
@@ -1282,7 +1276,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_Dispose_RemovesEntry()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             NAssert.AreEqual(1, chunkStore.NumLiveAllocations);
             ptr.Dispose(chunkStore);
             NAssert.AreEqual(0, chunkStore.NumLiveAllocations);
@@ -1293,7 +1287,7 @@ namespace Trecs.Tests
         public void NativeUniquePtr_Alloc_ImmediatelyVisibleToResolver()
         {
             var chunkStore = CreateNativeUniqueHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             // Under the immediate-write model, the new entry is in the side table
             // before Alloc returns — resolver can see it without any flush.
             ref readonly int readValue = ref ptr.Read(chunkStore.Resolver).Value;
@@ -1308,9 +1302,9 @@ namespace Trecs.Tests
             var chunkStore = CreateNativeUniqueHeap();
             NAssert.AreEqual(0, chunkStore.NumLiveAllocations);
 
-            var ptr1 = NativeUniquePtr.Alloc<int>(chunkStore, 10);
+            var ptr1 = NativeHeapPtr.Alloc<int>(chunkStore, 10);
             NAssert.AreEqual(1, chunkStore.NumLiveAllocations);
-            var ptr2 = NativeUniquePtr.Alloc<int>(chunkStore, 20);
+            var ptr2 = NativeHeapPtr.Alloc<int>(chunkStore, 20);
             NAssert.AreEqual(2, chunkStore.NumLiveAllocations);
 
             ptr1.Dispose(chunkStore);
@@ -1374,9 +1368,9 @@ namespace Trecs.Tests
         [Test]
         public void InputNativeUniqueHeap_SerializeDeserialize_CleanState_RoundTrips()
         {
-            var ptrA = default(InputNativeUniquePtr<int>);
-            var ptrB = default(InputNativeUniquePtr<int>);
-            var ptrC = default(InputNativeUniquePtr<int>);
+            var ptrA = default(NativeHeapPtr<int>);
+            var ptrB = default(NativeHeapPtr<int>);
+            var ptrC = default(NativeHeapPtr<int>);
 
             using var buffer = new SerializationBuffer(MakeRegistry());
 
@@ -1477,8 +1471,8 @@ namespace Trecs.Tests
             items[0] = 7;
             var single = heap.Alloc<int>(1, 8);
 
-            NAssert.Catch(() => new InputNativeUniquePtr<int>(array.Handle).Read(heap.Resolver));
-            NAssert.Catch(() => new InputNativeArrayPtr<int>(single.Handle).Read(heap.Resolver));
+            NAssert.Catch(() => new NativeHeapPtr<int>(array.Handle).Read(heap.Resolver));
+            NAssert.Catch(() => new TrecsArray<int>(single.Handle, 1).Read(heap.Resolver));
             heap.Dispose();
         }
 
@@ -1594,10 +1588,10 @@ namespace Trecs.Tests
             // higher-level tests.)
             var heap = new InputNativeUniqueHeap(TrecsLog.Default);
             var ptr = heap.Alloc<int>(1, 42);
-            // Reinterpret as InputNativeUniquePtr<float> via the internal
+            // Reinterpret as NativeHeapPtr<float> via the internal
             // ctor — same handle, different declared T — and read through
             // the resolver.
-            var wrongPtr = new InputNativeUniquePtr<float>(ptr.Handle);
+            var wrongPtr = new NativeHeapPtr<float>(ptr.Handle);
             NAssert.Throws<InvalidOperationException>(() =>
             {
                 ref readonly var _ = ref wrongPtr.Read(heap.Resolver);
@@ -1612,7 +1606,7 @@ namespace Trecs.Tests
             // allocation is its own native buffer with its own handle ID;
             // Serialize walks the per-frame bucket and emits them in order.
             const int Count = 5000;
-            var ptrs = new InputNativeUniquePtr<int>[Count];
+            var ptrs = new NativeHeapPtr<int>[Count];
 
             using var buffer = new SerializationBuffer(MakeRegistry());
 
@@ -1691,9 +1685,9 @@ namespace Trecs.Tests
             // The blob bytes were never serialized — they're still in the
             // BlobCache. A regression in the refcount-rewind path would leave
             // dangling BlobIds in the wire format that fail re-resolution here.
-            NAssert.AreEqual(100, blobCache.GetNativeBlobRef<int>(ptrA.BlobId));
-            NAssert.AreEqual(200, blobCache.GetNativeBlobRef<int>(ptrB.BlobId));
-            NAssert.AreEqual(300, blobCache.GetNativeBlobRef<int>(ptrC.BlobId));
+            NAssert.AreEqual(100, blobCache.GetNativeBlobRef<int>(dst.GetBlobId(ptrA.Handle)));
+            NAssert.AreEqual(200, blobCache.GetNativeBlobRef<int>(dst.GetBlobId(ptrB.Handle)));
+            NAssert.AreEqual(300, blobCache.GetNativeBlobRef<int>(dst.GetBlobId(ptrC.Handle)));
             dst.Dispose();
             blobCache.Dispose();
         }
@@ -1733,8 +1727,8 @@ namespace Trecs.Tests
             buffer.StopRead(verifySentinel: false);
 
             NAssert.AreEqual(2, dst.NumLiveFrames);
-            NAssert.AreEqual(100, blobCache.GetNativeBlobRef<int>(ptr12.BlobId));
-            NAssert.AreEqual(200, blobCache.GetNativeBlobRef<int>(ptr13b.BlobId));
+            NAssert.AreEqual(100, blobCache.GetNativeBlobRef<int>(dst.GetBlobId(ptr12.Handle)));
+            NAssert.AreEqual(200, blobCache.GetNativeBlobRef<int>(dst.GetBlobId(ptr13b.Handle)));
             NAssert.AreEqual(300, blobCache.GetNativeBlobRef<int>(new BlobId(3)));
 
             // Trim one frame on dst — only the entries for that frame should
@@ -1836,9 +1830,18 @@ namespace Trecs.Tests
             buffer.StopRead(verifySentinel: false);
 
             NAssert.AreEqual(3, dst.NumLiveFrames);
-            NAssert.AreSame(listA, blobCache.GetManagedBlob<List<string>>(ptrA.BlobId));
-            NAssert.AreSame(listB, blobCache.GetManagedBlob<List<string>>(ptrB.BlobId));
-            NAssert.AreSame(listC, blobCache.GetManagedBlob<List<string>>(ptrC.BlobId));
+            NAssert.AreSame(
+                listA,
+                blobCache.GetManagedBlob<List<string>>(dst.GetBlobId(ptrA.Handle))
+            );
+            NAssert.AreSame(
+                listB,
+                blobCache.GetManagedBlob<List<string>>(dst.GetBlobId(ptrB.Handle))
+            );
+            NAssert.AreSame(
+                listC,
+                blobCache.GetManagedBlob<List<string>>(dst.GetBlobId(ptrC.Handle))
+            );
             dst.Dispose();
             blobCache.Dispose();
         }
@@ -1873,8 +1876,14 @@ namespace Trecs.Tests
             buffer.StopRead(verifySentinel: false);
 
             NAssert.AreEqual(2, dst.NumLiveFrames);
-            NAssert.AreSame(listA, blobCache.GetManagedBlob<List<string>>(ptr12.BlobId));
-            NAssert.AreSame(listB, blobCache.GetManagedBlob<List<string>>(ptr13b.BlobId));
+            NAssert.AreSame(
+                listA,
+                blobCache.GetManagedBlob<List<string>>(dst.GetBlobId(ptr12.Handle))
+            );
+            NAssert.AreSame(
+                listB,
+                blobCache.GetManagedBlob<List<string>>(dst.GetBlobId(ptr13b.Handle))
+            );
             NAssert.AreSame(listC, blobCache.GetManagedBlob<List<string>>(new BlobId(3)));
 
             dst.ClearAtOrBeforeFrame(12);
@@ -2079,6 +2088,41 @@ namespace Trecs.Tests
             NAssert.AreEqual(2, dst.NumLiveAllocations);
 
             dst.Dispose();
+        }
+
+        [Test]
+        public void PtrHandle_FromInputAndFromCache_OutOfRange_Throws()
+        {
+            NAssert.Catch<Exception>(() => PtrHandle.FromInput(0));
+            NAssert.Catch<Exception>(() => PtrHandle.FromInput(PtrHandle.PayloadMask + 1));
+            NAssert.Catch<Exception>(() => PtrHandle.FromCache(0));
+            NAssert.Catch<Exception>(() => PtrHandle.FromCache(PtrHandle.PayloadMask + 1));
+        }
+
+        [Test]
+        public void BlobRef_TryGetWorld_CacheHandle_ReturnsFalse()
+        {
+            var blobCache = CreateBlobCache();
+            var blobId = new BlobId(99101);
+            var cacheRef = BlobRef.Alloc(blobCache, blobId, "hello");
+            using var env = EcsTestHelper.CreateEnvironment(new WorldSettings(), builder => { });
+
+            NAssert.IsFalse(cacheRef.CanGet(env.Accessor));
+            NAssert.IsFalse(cacheRef.TryGet(env.Accessor, out var value));
+            NAssert.IsNull(value);
+
+            cacheRef.Dispose(blobCache);
+            blobCache.Dispose();
+        }
+
+        [Test]
+        public void NativeBlobRef_DisposeWorld_NullHandle_Throws()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(new WorldSettings(), builder => { });
+
+            NAssert.Throws<InvalidOperationException>(() =>
+                default(NativeBlobRef<int>).Dispose(env.Accessor)
+            );
         }
     }
 }

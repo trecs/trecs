@@ -15,100 +15,6 @@ namespace Trecs.SourceGen.Tests;
 public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
 {
     [Test]
-    public void TRECS121_NativeUniquePtr_InInputComponent_Fires()
-    {
-        const string source = """
-            namespace Sample
-            {
-                public partial struct CCmd : Trecs.IEntityComponent
-                {
-                    public Trecs.NativeUniquePtr<int> Payload;
-                }
-
-                public partial class PlayerTemplate : Trecs.ITemplate
-                {
-                    [Trecs.Input(Trecs.MissingInputBehavior.Reset)]
-                    CCmd Command;
-                }
-            }
-            """;
-
-        AssertDiagnostic(source, "TRECS121");
-    }
-
-    [Test]
-    public void TRECS121_SharedPtr_InInputComponent_Fires()
-    {
-        const string source = """
-            namespace Sample
-            {
-                public class MyBlob { }
-
-                public partial struct CCmd : Trecs.IEntityComponent
-                {
-                    public Trecs.SharedPtr<MyBlob> Blob;
-                }
-
-                public partial class PlayerTemplate : Trecs.ITemplate
-                {
-                    [Trecs.Input(Trecs.MissingInputBehavior.Reset)]
-                    CCmd Command;
-                }
-            }
-            """;
-
-        AssertDiagnostic(source, "TRECS121");
-    }
-
-    [Test]
-    public void TRECS121_PersistentPtr_OnNonInputField_DoesNotFire()
-    {
-        // The rule only applies to [Input] fields. A persistent ptr embedded in
-        // a regular (non-input) component is fine — the user is responsible for
-        // disposing it as part of normal heap lifecycle.
-        const string source = """
-            namespace Sample
-            {
-                public partial struct CState : Trecs.IEntityComponent
-                {
-                    public Trecs.NativeUniquePtr<int> Payload;
-                }
-
-                public partial class PlayerTemplate : Trecs.ITemplate
-                {
-                    CState State;
-                }
-            }
-            """;
-
-        AssertNoDiagnostic(source, "TRECS121");
-    }
-
-    [Test]
-    public void TRECS121_InputNativeUniquePtr_DoesNotFire()
-    {
-        // Positive control: the migration target (the Input* variant) must not
-        // itself trip TRECS121.
-        const string source = """
-            namespace Sample
-            {
-                public partial struct CCmd : Trecs.IEntityComponent
-                {
-                    public Trecs.InputNativeUniquePtr<int> Payload;
-                }
-
-                public partial class PlayerTemplate : Trecs.ITemplate
-                {
-                    [Trecs.Input(Trecs.MissingInputBehavior.Reset)]
-                    CCmd Command;
-                }
-            }
-            """;
-
-        AssertNoDiagnostic(source, "TRECS121");
-    }
-
-    [Test]
     public void TRECS122_TrecsList_InInputComponent_Fires()
     {
         const string source = """
@@ -152,14 +58,14 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
     }
 
     [Test]
-    public void TRECS123_RetainPlusInputNativeUniquePtr_Fires()
+    public void TRECS123_RetainPlusNativeHeapPtr_Fires()
     {
         const string source = """
             namespace Sample
             {
                 public partial struct CCmd : Trecs.IEntityComponent
                 {
-                    public Trecs.InputNativeUniquePtr<int> Payload;
+                    public Trecs.NativeHeapPtr<int> Payload;
                 }
 
                 public partial class PlayerTemplate : Trecs.ITemplate
@@ -174,14 +80,14 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
     }
 
     [Test]
-    public void TRECS123_RetainPlusInputNativeArrayPtr_Fires()
+    public void TRECS123_RetainPlusTrecsArray_Fires()
     {
         const string source = """
             namespace Sample
             {
                 public partial struct CCmd : Trecs.IEntityComponent
                 {
-                    public Trecs.InputNativeArrayPtr<int> Payload;
+                    public Trecs.TrecsArray<int> Payload;
                 }
 
                 public partial class PlayerTemplate : Trecs.ITemplate
@@ -196,7 +102,7 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
     }
 
     [Test]
-    public void TRECS123_RetainPlusInputSharedPtr_Fires()
+    public void TRECS123_RetainPlusBlobRef_Fires()
     {
         const string source = """
             namespace Sample
@@ -205,7 +111,7 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
 
                 public partial struct CCmd : Trecs.IEntityComponent
                 {
-                    public Trecs.InputSharedPtr<MyBlob> Blob;
+                    public Trecs.BlobRef<MyBlob> Blob;
                 }
 
                 public partial class PlayerTemplate : Trecs.ITemplate
@@ -220,16 +126,14 @@ public class Diagnostics_TRECS121_to_123_InputComponentFieldTests
     }
 
     [Test]
-    public void TRECS123_ResetPlusInputPtr_DoesNotFire()
+    public void TRECS123_ResetPlusNativeHeapPtr_DoesNotFire()
     {
-        // Reset mode discards the component when no input arrives, so there's no
-        // dangling pointer issue. This is the supported pairing.
         const string source = """
             namespace Sample
             {
                 public partial struct CCmd : Trecs.IEntityComponent
                 {
-                    public Trecs.InputNativeUniquePtr<int> Payload;
+                    public Trecs.NativeHeapPtr<int> Payload;
                 }
 
                 public partial class PlayerTemplate : Trecs.ITemplate

@@ -8,14 +8,14 @@ namespace Trecs.Samples.BlobSeedPattern
     /// <see cref="BlobPtr{T}"/>s as members so the palettes stay pinned for the
     /// lifetime of the seeder — without an anchor, the cache could evict them
     /// between init and the first entity spawn. Entities later acquire their
-    /// own <see cref="SharedPtr{T}"/>s by stable BlobId; the seeder's pin and
+    /// own <see cref="BlobRef{T}"/>s by stable BlobId; the seeder's pin and
     /// the entity-side refcount layer keep the blob alive independently.
     /// </summary>
     public class PaletteSeeder
     {
         readonly BlobCache _blobCache;
-        BlobPtr<ColorPalette> _warm;
-        BlobPtr<ColorPalette> _cool;
+        BlobRef<ColorPalette> _warm;
+        BlobRef<ColorPalette> _cool;
 
         public PaletteSeeder(BlobCache blobCache)
         {
@@ -24,11 +24,11 @@ namespace Trecs.Samples.BlobSeedPattern
 
         public void Initialize()
         {
-            // BlobPtr.Alloc(cache, stableId, blob) seeds the blob under a caller-chosen
-            // BlobId and returns a pinning handle. Later SharedPtr.Acquire(heap, stableId)
+            // BlobRef.Alloc(cache, stableId, blob) seeds the blob under a caller-chosen
+            // BlobId and returns a pinning handle. Later BlobRef.Acquire(heap, stableId)
             // calls find the seeded blob and hand out ECS-refcounted handles to it.
-            _warm = BlobPtr.Alloc(_blobCache, PaletteIds.Warm, BuildWarm());
-            _cool = BlobPtr.Alloc(_blobCache, PaletteIds.Cool, BuildCool());
+            _warm = BlobRef.Alloc(_blobCache, PaletteIds.Warm, BuildWarm());
+            _cool = BlobRef.Alloc(_blobCache, PaletteIds.Cool, BuildCool());
         }
 
         public void Dispose()

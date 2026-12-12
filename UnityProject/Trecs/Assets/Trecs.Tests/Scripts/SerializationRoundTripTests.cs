@@ -54,7 +54,7 @@ namespace Trecs.Tests
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 7 }).AssertComplete();
             a.AddEntity(TestTags.Alpha).Set(new TestInt { Value = 11 }).AssertComplete();
             // Toss in a native-unique allocation so the chunk-store path is exercised.
-            var ptr = NativeUniquePtr.Alloc<int>(a, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(a, 42);
             a.Submit();
 
             var registry = new SerializerRegistry();
@@ -263,13 +263,13 @@ namespace Trecs.Tests
         public void Snapshot_PreservesNativeUniquePtrHandleAndData()
         {
             // Handles must round-trip across save/load: components storing a
-            // NativeUniquePtr handle keep resolving after a snapshot restore.
+            // NativeHeapPtr handle keep resolving after a snapshot restore.
             // The chunk-store dump preserves slot/generation; the heap restores its
             // managed-side handle→type bookkeeping.
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var a = env.Accessor;
 
-            var ptr = NativeUniquePtr.Alloc<int>(a, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(a, 42);
             a.Submit();
             var savedHandle = ptr.Handle;
 
@@ -285,7 +285,7 @@ namespace Trecs.Tests
             // state is genuinely different at load time.
             ptr.Dispose(a);
             a.Submit();
-            var sideEffect = NativeUniquePtr.Alloc<int>(a, 99);
+            var sideEffect = NativeHeapPtr.Alloc<int>(a, 99);
             a.Submit();
             NAssert.AreEqual(99, sideEffect.Read(a).Value);
 
@@ -293,7 +293,7 @@ namespace Trecs.Tests
             stream.Position = 0;
             snapshots.LoadSnapshot(stream);
 
-            var restored = new NativeUniquePtr<int>(savedHandle);
+            var restored = new NativeHeapPtr<int>(savedHandle);
             NAssert.AreEqual(42, restored.Read(a).Value);
         }
 

@@ -341,28 +341,16 @@ namespace Trecs.SourceGen.Template
             return isValid;
         }
 
-        // Persistent-pointer struct types: allocating one from an input system would
-        // outlive the input frame (which is bulk-released) and leak. Mapped to the
-        // Input*-equivalent in the diagnostic message so the suggested fix is concrete.
-        private static readonly (string PersistentName, string InputName)[] PersistentPtrTypes =
-        {
-            ("NativeUniquePtr", "InputNativeUniquePtr"),
-            ("NativeSharedPtr", "InputNativeSharedPtr"),
-            ("UniquePtr", "InputUniquePtr"),
-            ("SharedPtr", "InputSharedPtr"),
-        };
-
-        // Input-pointer types that themselves carry a handle into the per-frame arena
-        // / refcount slot. Safe in Reset-mode input components; never safe in
-        // Retain-mode because the previous frame's slot has already been released by
-        // the time Retain would re-apply the component.
+        // Heap pointer/array types that carry an input-scoped handle when used inside an [Input]
+        // component. Safe in Reset-mode input components; never safe in Retain-mode because the
+        // previous frame's handle is freed when that input frame trims.
         private static readonly string[] InputPtrTypeNames =
         {
-            "InputNativeUniquePtr",
-            "InputNativeArrayPtr",
-            "InputNativeSharedPtr",
-            "InputUniquePtr",
-            "InputSharedPtr",
+            "NativeHeapPtr",
+            "ObjectRef",
+            "NativeBlobRef",
+            "BlobRef",
+            "TrecsArray",
         };
 
         private static bool ValidateInputComponentFieldType(
@@ -384,26 +372,6 @@ namespace Trecs.SourceGen.Template
             var location = fieldLoc != null ? LocationInfo.From(fieldLoc) : fallbackLocation;
             bool isValid = true;
 
-            // TRECS121: persistent ptr in [Input] component.
-            foreach (var (persistentName, inputName) in PersistentPtrTypes)
-            {
-                if (named.Name == persistentName && named.TypeArguments.Length == 1)
-                {
-                    reportDiagnostic(
-                        DiagnosticInfo.Create(
-                            DiagnosticDescriptors.InputComponentHasPersistentPtrField,
-                            location,
-                            componentField.Name,
-                            PerformanceCache.GetDisplayString(componentType),
-                            templateField.Name,
-                            PerformanceCache.GetDisplayString(named),
-                            $"{inputName}<{PerformanceCache.GetDisplayString(named.TypeArguments[0])}>"
-                        )
-                    );
-                    return false;
-                }
-            }
-
             // TRECS122: TrecsList<T> in [Input] component.
             if (named.Name == "TrecsList" && named.TypeArguments.Length == 1)
             {
@@ -420,7 +388,7 @@ namespace Trecs.SourceGen.Template
                 return false;
             }
 
-            // TRECS123: InputXxxPtr in a [Input(MissingInputBehavior.Retain)] component.
+            // TRECS123: Heap pointer/array in a [Input(MissingInputBehavior.Retain)] component.
             if (
                 isRetain
                 && InputPtrTypeNames.Contains(named.Name)

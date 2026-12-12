@@ -105,12 +105,12 @@ namespace Trecs.Samples.DynamicCollections
 
         void SpawnQueue(float offset, float3 initialPosition)
         {
-            // ─── Allocate UniquePtr ─────────────────────────────────
+            // ─── Allocate ObjectRef ─────────────────────────────────
             // Each entity gets its own empty Queue that will grow as the
-            // entity moves. UniquePtr.Alloc stores the managed object in
+            // entity moves. ObjectRef.Alloc stores the managed object in
             // the world's UniqueHeap and returns a 4-byte handle that we
             // embed in the entity's TrailQueue component.
-            var trailPtr = UniquePtr.Alloc(_world, new Queue<float3>());
+            var trailPtr = ObjectRef.Alloc(_world, new Queue<float3>());
 
             _world
                 .AddEntity<DynamicCollectionsTags.Character, DynamicCollectionsTags.QueueTrail>()

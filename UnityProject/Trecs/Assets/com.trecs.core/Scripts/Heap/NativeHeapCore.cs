@@ -153,9 +153,7 @@ namespace Trecs.Internal
                 // InUse=1 below. AcquireSideTableSlot guarantees the slot exists, so the
                 // generation read here is the slot's true last-used generation. Skip 0 on
                 // wrap since 0 means "never allocated."
-                var nextGen = (byte)(GetEntry(sideTableIdx).Generation + 1);
-                if (nextGen == 0)
-                    nextGen = 1;
+                var nextGen = NativeHeapResolver.NextGeneration(GetEntry(sideTableIdx).Generation);
 
                 var entry = new NativeHeapEntry
                 {

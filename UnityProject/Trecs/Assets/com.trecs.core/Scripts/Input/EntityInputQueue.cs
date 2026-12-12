@@ -146,6 +146,7 @@ namespace Trecs.Internal
         void SetOrAddInput<T>(int frame, EntityHandle entityHandle, in T value, bool existsOk)
             where T : unmanaged, IEntityComponent
         {
+            InputHandleValidator<T>.Validate(in value);
             var typeHash = TypeId<T>.Value;
 
             if (!_componentTypeHelpersMap.TryGetValue(typeHash, out var componentInfo))

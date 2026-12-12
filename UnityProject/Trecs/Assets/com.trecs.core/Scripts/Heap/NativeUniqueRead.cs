@@ -10,9 +10,9 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs
 {
     /// <summary>
-    /// Read-only safety-checked view over a single <see cref="NativeUniquePtr{T}"/> allocation.
-    /// Obtain via <see cref="WorldAccessor.Read{T}"/> on the main thread, or
-    /// <see cref="NativeUniquePtr{T}.Read(in NativeHeapResolver)"/> in Burst jobs. Both paths fetch the
+    /// Read-only safety-checked view over a single <see cref="NativeHeapPtr{T}"/> allocation.
+    /// Obtain via <see cref="NativeHeapPtr{T}.Read(in ConcurrentWorld)"/> or
+    /// <see cref="NativeHeapPtr{T}.Read(in NativeHeapResolver)"/>. Both paths fetch the
     /// underlying <c>AtomicSafetyHandle</c> from the heap's per-allocation pool so that
     /// cross-job conflicts (concurrent read+write or write+write on the same blob) are
     /// detected at schedule time without the walker needing to traverse anything else.
@@ -20,7 +20,7 @@ namespace Trecs
     /// <para><b>Shipping-build use-after-dispose guard.</b> The wrapper captures the
     /// slot's <c>NativeHeapEntry.Generation</c> at Open and re-checks on
     /// every access. If the pointer was disposed and its side-table slot recycled,
-    /// the check fires (1-byte generation, so ~1/256 chance of coincidental match
+    /// the check fires (6-bit generation 1..63, so ~1/63 chance of coincidental match
     /// after the slot is reused). This check runs unconditionally — closes the
     /// shipping-build hole where <c>AtomicSafetyHandle</c> is compiled out.</para>
     /// </summary>
@@ -58,10 +58,13 @@ namespace Trecs
             _slot = slot;
             _capturedGeneration = capturedGeneration;
             m_Safety = safety;
-            CollectionHelper.SetStaticSafetyId<NativeUniqueRead<T>>(
-                ref m_Safety,
-                ref s_staticSafetyId.Data
-            );
+            if (slot != null)
+            {
+                CollectionHelper.SetStaticSafetyId<NativeUniqueRead<T>>(
+                    ref m_Safety,
+                    ref s_staticSafetyId.Data
+                );
+            }
         }
 #else
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -76,9 +79,11 @@ namespace Trecs
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         void CheckSlotAlive()
         {
+            if (_slot == null)
+                return;
             if (_slot->Generation != _capturedGeneration || _slot->InUse != 1)
                 throw new InvalidOperationException(
-                    $"NativeUniqueRead is stale: the underlying NativeUniquePtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
+                    $"NativeUniqueRead is stale: the underlying NativeHeapPtr allocation has been freed since this wrapper was opened (captured slot gen {_capturedGeneration}, current {_slot->Generation}, InUse {_slot->InUse})."
                 );
         }
 
@@ -88,7 +93,10 @@ namespace Trecs
             get
             {
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
-                AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
+                if (_slot != null)
+                {
+                    AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
+                }
 #endif
                 CheckSlotAlive();
                 return ref UnsafeUtility.AsRef<T>(_ptr);

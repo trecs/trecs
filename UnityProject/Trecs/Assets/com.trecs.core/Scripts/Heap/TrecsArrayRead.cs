@@ -140,6 +140,18 @@ namespace Trecs
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ReadOnlySpan<T> AsSpan()
+        {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS
+            if (_slot != null)
+            {
+                AtomicSafetyHandle.CheckReadAndThrow(m_Safety);
+            }
+#endif
+            return _length == 0 ? default : new ReadOnlySpan<T>(_data, _length);
+        }
+
         /// <summary>
         /// Enables <c>foreach (var x in r)</c> over the read view. Each element
         /// access goes through the wrapper's indexer, so the safety check fires on

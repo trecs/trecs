@@ -9,7 +9,7 @@ namespace Trecs.Samples.DynamicCollections
     /// the queue to <c>SampleSettings.TrailLength</c> whenever the
     /// character has moved more than
     /// <c>SampleSettings.TrailMinSampleDistance</c> from the previous
-    /// sample. Reads through the UniquePtr to get the same live Queue
+    /// sample. Reads through the ObjectRef to get the same live Queue
     /// instance every frame.
     /// </summary>
     [ExecuteAfter(typeof(CharacterMover))]

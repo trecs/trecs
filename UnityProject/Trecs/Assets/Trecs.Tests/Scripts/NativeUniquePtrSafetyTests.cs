@@ -14,7 +14,7 @@ namespace Trecs.Tests
     /// <see cref="NativeUniqueRead{T}"/> / <see cref="NativeUniqueWrite{T}"/>
     /// surfaces the same cross-job conflicts Unity's job-safety walker catches
     /// on its own native containers (concurrent writers, reader+writer, struct
-    /// copies of the persistent <see cref="NativeUniquePtr{T}"/>).
+    /// copies of the persistent <see cref="NativeHeapPtr{T}"/>).
     ///
     /// <para>The whole fixture is conditional on <c>ENABLE_UNITY_COLLECTIONS_CHECKS</c>
     /// — outside the editor / development builds, the safety system is compiled
@@ -59,7 +59,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 7);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 7);
 
             using var sinkA = new NativeReference<int>(Allocator.TempJob);
             using var sinkB = new NativeReference<int>(Allocator.TempJob);
@@ -80,7 +80,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 0);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 0);
 
             var first = new WriteJob
             {
@@ -112,7 +112,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 0);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 0);
 
             using var sink = new NativeReference<int>(Allocator.TempJob);
             var reader = new ReadJob
@@ -143,14 +143,14 @@ namespace Trecs.Tests
         [Test]
         public void StructCopyAliasing_TwoWritersOnSameUnderlyingBlob_SecondScheduleThrows()
         {
-            // The persistent NativeUniquePtr<T> is a POD struct; copying it
+            // The persistent NativeHeapPtr<T> is a POD struct; copying it
             // produces two values that refer to the same heap address. The
             // safety handle is keyed by address, so both wrappers carry the
             // same handle — the walker rejects scheduling both as writers
             // even though the C# locals are independent.
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 0);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 0);
             var aliasOfPtr = ptr;
 
             var first = new WriteJob
@@ -183,7 +183,7 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
             ptr.Dispose(chunkStore);
 
             NAssert.Throws<InvalidOperationException>(() => ptr.Read(chunkStore.Resolver));
@@ -194,15 +194,15 @@ namespace Trecs.Tests
         [Test]
         public void ResolverRead_TypeHashMismatch_Throws()
         {
-            // Parity test: NativeUniquePtr.Read(in NativeHeapResolver) must reject
+            // Parity test: NativeHeapPtr.Read(in NativeHeapResolver) must reject
             // mismatched type-hashes the same way the main-thread Read path does.
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
 
             NAssert.Throws<InvalidOperationException>(() =>
             {
-                var bad = new NativeUniquePtr<float>(ptr.Handle);
+                var bad = new NativeHeapPtr<float>(ptr.Handle);
                 bad.Read(chunkStore.Resolver);
             });
 
@@ -215,11 +215,11 @@ namespace Trecs.Tests
         {
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 42);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 42);
 
             NAssert.Throws<InvalidOperationException>(() =>
             {
-                var bad = new NativeUniquePtr<float>(ptr.Handle);
+                var bad = new NativeHeapPtr<float>(ptr.Handle);
                 bad.Write(chunkStore.Resolver);
             });
 
@@ -233,7 +233,7 @@ namespace Trecs.Tests
             // chunkStore.Dispose() releases every outstanding safety handle. Wrappers
             // held past Dispose carry a released handle and throw on next access.
             var chunkStore = CreateHeap();
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 7);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 7);
 
             var read = ptr.Read(chunkStore.Resolver);
             NAssert.AreEqual(7, read.Value); // works while alive
@@ -255,7 +255,7 @@ namespace Trecs.Tests
             // responsible for completing in-flight jobs before disposing the handle.
             var chunkStore = CreateHeap();
 
-            var ptr = NativeUniquePtr.Alloc<int>(chunkStore, 123);
+            var ptr = NativeHeapPtr.Alloc<int>(chunkStore, 123);
 
             using var sink = new NativeReference<int>(Allocator.TempJob);
             var read = ptr.Read(chunkStore.Resolver);

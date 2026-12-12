@@ -12,7 +12,7 @@ namespace Trecs.Tests
     [TestFixture]
     public class HeapMemoryTests
     {
-        #region UniquePtr
+        #region ObjectRef
 
         [Test]
         public void UniquePtr_Alloc_IsValid()
@@ -86,7 +86,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region SharedPtr via World
+        #region BlobRef via World
 
         [Test]
         public void SharedPtr_AllocAndResolve_ViaWorld()
@@ -94,7 +94,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var world = env.Accessor;
 
-            var ptr = SharedPtr.Alloc(
+            var ptr = BlobRef.Alloc(
                 world,
                 BlobIdGenerator.FromKey(1),
                 new TestHeapObject { Value = 55 }
@@ -112,7 +112,7 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var world = env.Accessor;
 
-            var ptr = SharedPtr.Alloc(
+            var ptr = BlobRef.Alloc(
                 world,
                 BlobIdGenerator.FromKey(1),
                 new TestHeapObject { Value = 33 }
@@ -132,12 +132,12 @@ namespace Trecs.Tests
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
             var world = env.Accessor;
 
-            var ptr1 = SharedPtr.Alloc(
+            var ptr1 = BlobRef.Alloc(
                 world,
                 BlobIdGenerator.FromKey(1),
                 new TestHeapObject { Value = 10 }
             );
-            var ptr2 = SharedPtr.Alloc(
+            var ptr2 = BlobRef.Alloc(
                 world,
                 BlobIdGenerator.FromKey(2),
                 new TestHeapObject { Value = 20 }
@@ -159,7 +159,7 @@ namespace Trecs.Tests
 
         #endregion
 
-        #region NativeSharedPtr
+        #region NativeBlobRef
 
         [Test]
         public void NativeSharedPtr_Alloc_HasValidBlobId()
@@ -168,11 +168,11 @@ namespace Trecs.Tests
             var world = env.Accessor;
 
             var data = 42;
-            var ptr = NativeSharedPtr.Alloc(world, BlobIdGenerator.FromKey(1), in data);
+            var ptr = NativeBlobRef.Alloc(world, BlobIdGenerator.FromKey(1), in data);
 
             NAssert.IsFalse(
                 ptr.GetBlobId(world).IsNull,
-                "NativeSharedPtr should have a valid BlobId"
+                "NativeBlobRef should have a valid BlobId"
             );
         }
 
@@ -184,7 +184,7 @@ namespace Trecs.Tests
 
             var blobId = new BlobId(99999);
             var data = 123;
-            var ptr = NativeSharedPtr.Alloc(world, blobId, in data);
+            var ptr = NativeBlobRef.Alloc(world, blobId, in data);
 
             NAssert.AreEqual(blobId, ptr.GetBlobId(world));
         }

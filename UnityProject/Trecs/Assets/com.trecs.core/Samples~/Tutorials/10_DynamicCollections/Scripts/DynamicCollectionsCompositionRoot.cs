@@ -13,7 +13,7 @@ namespace Trecs.Samples.DynamicCollections
     ///
     /// <list type="bullet">
     /// <item><see cref="TrailCollectionType.UniquePtrQueue"/> — managed
-    ///   <c>Queue&lt;Vector3&gt;</c> behind a <see cref="UniquePtr{T}"/>,
+    ///   <c>Queue&lt;Vector3&gt;</c> behind a <see cref="ObjectRef{T}"/>,
     ///   trimmed to <c>SampleSettings.TrailLength</c> every frame.</item>
     /// <item><see cref="TrailCollectionType.FixedArrayRingBuffer"/> — inline
     ///   <see cref="Trecs.Collections.FixedArray32{T}"/> ring buffer, blittable.</item>
@@ -52,7 +52,7 @@ namespace Trecs.Samples.DynamicCollections
 
             var worldBuilder = new WorldBuilder()
             // Unlike unmanaged data, for managed data we need a custom
-            // serializer in order to use it in a UniquePtr
+            // serializer in order to use it in a ObjectRef
             // (unmanaged data can be directly blitted)
             .RegisterSerializer<QueueSerializer<float3>>();
 

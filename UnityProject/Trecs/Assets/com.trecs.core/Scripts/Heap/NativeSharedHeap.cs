@@ -77,7 +77,7 @@ namespace Trecs.Internal
             }
         }
 
-        public unsafe NativeSharedRead<T> Read<T>(in NativeSharedPtr<T> ptr)
+        public unsafe NativeSharedRead<T> Read<T>(in NativeBlobRef<T> ptr)
             where T : unmanaged
         {
             TrecsAssert.That(!_isDisposed);
@@ -86,7 +86,7 @@ namespace Trecs.Internal
                 "NativeSharedHeap.Read is main-thread only."
             );
 
-            var entry = _resolver.ResolveEntryWithSlotPtr<T>(ptr.Handle, out var slotPtr);
+            var entry = _resolver.ResolveEntryWithSlotPtr<T>(ptr.Handle.Value, out var slotPtr);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
             return new NativeSharedRead<T>(
                 entry.Address.ToPointer(),
@@ -99,7 +99,7 @@ namespace Trecs.Internal
 #endif
         }
 
-        public NativeSharedPtr<T> CreateBlob<T>(BlobId blobId, in T blob)
+        public NativeBlobRef<T> CreateBlob<T>(BlobId blobId, in T blob)
             where T : unmanaged
         {
             TrecsAssert.That(!_isDisposed);
@@ -107,7 +107,7 @@ namespace Trecs.Internal
             return AddBlobEntry<T>(blobId, blobCacheResult.Handle);
         }
 
-        public NativeSharedPtr<T> CreateBlobTakingOwnership<T>(
+        public NativeBlobRef<T> CreateBlobTakingOwnership<T>(
             BlobId blobId,
             NativeBlobAllocation alloc
         )
@@ -118,7 +118,7 @@ namespace Trecs.Internal
             return AddBlobEntry<T>(blobId, blobCacheResult.Handle);
         }
 
-        public bool TryGetBlob<T>(BlobId blobId, out NativeSharedPtr<T> ptr)
+        public bool TryGetBlob<T>(BlobId blobId, out NativeBlobRef<T> ptr)
             where T : unmanaged
         {
             TrecsAssert.That(!_isDisposed);
@@ -142,7 +142,7 @@ namespace Trecs.Internal
             return false;
         }
 
-        public NativeSharedPtr<T> GetBlob<T>(BlobId blobId)
+        public NativeBlobRef<T> GetBlob<T>(BlobId blobId)
             where T : unmanaged
         {
             bool found = TryGetBlob<T>(blobId, out var ptr);
@@ -164,7 +164,7 @@ namespace Trecs.Internal
             throw TrecsAssert.CreateException("No BlobId found for handle {0}", handle);
         }
 
-        unsafe NativeSharedPtr<T> AddBlobEntry<T>(BlobId blobId, PtrHandle blobCacheHandleId)
+        unsafe NativeBlobRef<T> AddBlobEntry<T>(BlobId blobId, PtrHandle blobCacheHandleId)
             where T : unmanaged
         {
             var burstTypeHash = TypeId<T>.Value.Value;
@@ -173,9 +173,7 @@ namespace Trecs.Internal
             var ptr = _store.GetNativeBlobPtr(blobId, TypeId<T>.Value.Value);
 
             var prior = GetEntry(slotIdx);
-            var nextGen = (byte)(prior.Generation + 1);
-            if (nextGen == 0)
-                nextGen = 1;
+            var nextGen = NativeHeapResolver.NextGeneration(prior.Generation);
 
             var newEntry = new NativeSharedHeapSideTableEntry
             {
@@ -228,10 +226,10 @@ namespace Trecs.Internal
                 blobId
             );
 
-            return new NativeSharedPtr<T>(handleValue);
+            return new NativeBlobRef<T>(handleValue);
         }
 
-        NativeSharedPtr<T> IncrementRef<T>(int slotIdx)
+        NativeBlobRef<T> IncrementRef<T>(int slotIdx)
             where T : unmanaged
         {
             var info = _blobInfoBySlot[slotIdx];
@@ -259,10 +257,10 @@ namespace Trecs.Internal
                 info.RefCount
             );
 
-            return new NativeSharedPtr<T>(handleValue);
+            return new NativeBlobRef<T>(handleValue);
         }
 
-        public bool TryClone<T>(uint handle, out NativeSharedPtr<T> result)
+        public bool TryClone<T>(uint handle, out NativeBlobRef<T> result)
             where T : unmanaged
         {
             TrecsAssert.That(!_isDisposed);
