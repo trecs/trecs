@@ -209,6 +209,7 @@ namespace Trecs.Internal
             [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
             void CheckNotExternal(in NativeHeapEntryPayload payload, PtrHandle handle)
             {
+#if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
                 if (
                     payload.OwnsWholePage != 0
                     && ExternalAddresses.Contains(Store.Pages[payload.PageId].Address.ToInt64())
@@ -216,6 +217,7 @@ namespace Trecs.Internal
                     throw new InvalidOperationException(
                         $"Reallocate: heap allocation {handle.Value} owns an external pointer"
                     );
+#endif
             }
 
             /// <inheritdoc cref="NativeHeap.Free"/>

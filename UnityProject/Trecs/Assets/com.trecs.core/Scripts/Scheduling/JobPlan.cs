@@ -157,7 +157,7 @@ namespace Trecs.Internal
             {
                 _mode = JobCountMode.Deferred,
                 _batchSize = batchSize,
-                _listData = NativeListUnsafeUtility.GetInternalListDataPtrUnchecked(ref count),
+                _listData = count.GetUnsafeList(),
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 _listSafety = NativeListUnsafeUtility.GetAtomicSafetyHandle(ref count),
                 _hasListSafety = 1,

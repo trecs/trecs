@@ -59,11 +59,8 @@ namespace Trecs
         internal BlobId GetBlobId(PtrHandle handle)
         {
             TrecsAssert.That(!_isDisposed);
-            TrecsAssert.That(
-                _activeHandles.TryGetValue(handle, out var blobId),
-                "SharedHeap: no BlobId found for handle {0}",
-                handle.Value
-            );
+            bool found = _activeHandles.TryGetValue(handle, out var blobId);
+            TrecsAssert.That(found, "SharedHeap: no BlobId found for handle {0}", handle.Value);
             return blobId;
         }
 

@@ -205,10 +205,8 @@ namespace Trecs
                 Handle.IsCache,
                 "BlobRef.Get(BlobCache) requires a Cache-scoped handle"
             );
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(Handle, out var blobId),
-                "Attempted to Get from a disposed BlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to Get from a disposed BlobRef");
             return blobCache.GetManagedBlob<T>(blobId, updateAccessTime: false);
         }
 
@@ -239,10 +237,8 @@ namespace Trecs
                 Handle.IsCache,
                 "BlobRef.Clone(BlobCache) requires a Cache-scoped handle"
             );
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(Handle, out var blobId),
-                "Attempted to Clone a disposed BlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to Clone a disposed BlobRef");
             return new BlobRef<T>(blobCache.CreateHandle(blobId));
         }
 
@@ -253,10 +249,8 @@ namespace Trecs
                 Handle.IsCache,
                 "BlobRef.GetBlobId(BlobCache) requires a Cache-scoped handle"
             );
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(Handle, out var blobId),
-                "Attempted to GetBlobId from a disposed BlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to GetBlobId from a disposed BlobRef");
             return blobId;
         }
 
@@ -267,10 +261,8 @@ namespace Trecs
                 Handle.IsCache,
                 "BlobRef.WarmUp(BlobCache) requires a Cache-scoped handle"
             );
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(Handle, out var blobId),
-                "Attempted to WarmUp from a disposed BlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to WarmUp from a disposed BlobRef");
             blobCache.WarmUpBlob(blobId);
         }
 
@@ -281,10 +273,8 @@ namespace Trecs
                 Handle.IsCache,
                 "BlobRef.GetLoadingState(BlobCache) requires a Cache-scoped handle"
             );
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(Handle, out var blobId),
-                "Attempted to GetLoadingState from a disposed BlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to GetLoadingState from a disposed BlobRef");
             return blobCache.GetBlobLoadingState(blobId);
         }
 

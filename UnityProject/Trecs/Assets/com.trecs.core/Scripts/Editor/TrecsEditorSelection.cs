@@ -12,8 +12,20 @@ namespace Trecs
     /// </summary>
     public static partial class TrecsEditorSelection
     {
-        [AutoStaticsCleanup]
+        // Cleared when its world is disposed.
+        [NoAutoStaticsCleanup]
         static World _activeWorld;
+
+        static TrecsEditorSelection()
+        {
+            WorldRegistry.WorldUnregistered += world =>
+            {
+                if (world == _activeWorld)
+                {
+                    ActiveWorld = null;
+                }
+            };
+        }
 
         public static World ActiveWorld
         {

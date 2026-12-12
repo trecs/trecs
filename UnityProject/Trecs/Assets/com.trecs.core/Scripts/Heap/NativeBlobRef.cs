@@ -266,10 +266,8 @@ namespace Trecs
         {
             TrecsAssert.That(!blob.IsNull);
             blob.CheckCacheScope();
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(blob.Handle, out var blobId),
-                "Attempted to Get from a disposed NativeBlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(blob.Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to Get from a disposed NativeBlobRef");
             return ref blobCache.GetNativeBlobRef<T>(blobId, updateAccessTime: false);
         }
 
@@ -308,10 +306,8 @@ namespace Trecs
             if (blob.IsNull)
                 return default;
             blob.CheckCacheScope();
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(blob.Handle, out var blobId),
-                "Attempted to Clone a disposed NativeBlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(blob.Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to Clone a disposed NativeBlobRef");
             return new NativeBlobRef<T>(blobCache.CreateHandle(blobId));
         }
 
@@ -320,10 +316,8 @@ namespace Trecs
         {
             TrecsAssert.That(!blob.IsNull);
             blob.CheckCacheScope();
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(blob.Handle, out var blobId),
-                "Attempted to GetBlobId from a disposed NativeBlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(blob.Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to GetBlobId from a disposed NativeBlobRef");
             return blobId;
         }
 
@@ -332,10 +326,8 @@ namespace Trecs
         {
             TrecsAssert.That(!blob.IsNull);
             blob.CheckCacheScope();
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(blob.Handle, out var blobId),
-                "Attempted to WarmUp from a disposed NativeBlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(blob.Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to WarmUp from a disposed NativeBlobRef");
             blobCache.WarmUpBlob(blobId);
         }
 
@@ -347,10 +339,8 @@ namespace Trecs
         {
             TrecsAssert.That(!blob.IsNull);
             blob.CheckCacheScope();
-            TrecsAssert.That(
-                blobCache.TryGetBlobId(blob.Handle, out var blobId),
-                "Attempted to GetLoadingState from a disposed NativeBlobRef"
-            );
+            bool found = blobCache.TryGetBlobId(blob.Handle, out var blobId);
+            TrecsAssert.That(found, "Attempted to GetLoadingState from a disposed NativeBlobRef");
             return blobCache.GetBlobLoadingState(blobId);
         }
 
