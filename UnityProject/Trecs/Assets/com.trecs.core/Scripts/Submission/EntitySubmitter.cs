@@ -13,7 +13,6 @@ using Unity.Scripting.LifecycleManagement;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     public sealed class EntitySubmitter : IDisposable
     {
         readonly TrecsLog _log;
@@ -67,12 +66,14 @@ namespace Trecs.Internal
         // time of the parallel jobs. ponytail: not measured above that, so the cut is a guess.
         const int ParallelJobThreshold = 200_000;
 
+        [NoAutoStaticsCleanup]
         static readonly Action<
             IterableDictionary<GroupIndex, NativeList<MoveInfoEntry>>[],
             IterableDictionary<EntityIndex, (EntityIndex, GroupIndex)>,
             EntitySubmitter
         > _moveEntities;
 
+        [NoAutoStaticsCleanup]
         static readonly Action<List<int>[], EntitySubmitter> _removeEntities;
 
         internal readonly ComponentStore _componentStore;

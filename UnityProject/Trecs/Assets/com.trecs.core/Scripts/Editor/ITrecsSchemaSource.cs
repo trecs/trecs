@@ -64,9 +64,9 @@ namespace Trecs
     /// source walks <c>ResolvedTemplate</c> + <c>WorldInfo</c> once at
     /// construction. Empty list (never null) when the underlying data has none.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class TemplateRef
     {
+        [NoAutoStaticsCleanup]
         static readonly IReadOnlyList<string> EmptyNames = Array.Empty<string>();
 
         public string DebugName { get; }
@@ -173,9 +173,9 @@ namespace Trecs
         }
     }
 
-    [NoAutoStaticsCleanup]
     public sealed class SetRef
     {
+        [NoAutoStaticsCleanup]
         static readonly IReadOnlyList<string> EmptyNames = Array.Empty<string>();
 
         public string DebugName { get; }

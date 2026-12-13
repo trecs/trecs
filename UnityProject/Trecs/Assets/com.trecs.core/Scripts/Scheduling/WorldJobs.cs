@@ -5,6 +5,7 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Jobs.LowLevel.Unsafe;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
@@ -73,6 +74,7 @@ namespace Trecs.Internal
         internal struct Producer<T>
             where T : struct, IWorldJob
         {
+            [NoAutoStaticsCleanup]
             static IntPtr s_reflectionData;
 
             public static IntPtr GetReflectionData()
@@ -153,6 +155,7 @@ namespace Trecs.Internal
         internal struct Producer<T>
             where T : struct, IWorldJobFor
         {
+            [NoAutoStaticsCleanup]
             static IntPtr s_reflectionData;
 
             public static IntPtr GetReflectionData()

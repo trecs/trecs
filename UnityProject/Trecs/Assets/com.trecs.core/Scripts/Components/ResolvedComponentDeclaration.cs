@@ -25,10 +25,10 @@ namespace Trecs
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     internal sealed class ResolvedComponentDeclaration<T> : IResolvedComponentDeclaration
         where T : unmanaged, IEntityComponent
     {
+        [NoAutoStaticsCleanup]
         static readonly Type _componentType = typeof(T);
 
         public ResolvedComponentDeclaration(

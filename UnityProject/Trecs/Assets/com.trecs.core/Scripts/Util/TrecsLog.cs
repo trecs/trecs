@@ -44,7 +44,6 @@ namespace Trecs.Internal
     /// <see cref="WorldSettings.MinLogLevel"/>. Error ignores this and always emits.
     /// </para>
     /// </remarks>
-    [NoAutoStaticsCleanup]
     public sealed class TrecsLog
     {
         const string EditorDefine = "UNITY_EDITOR";
@@ -68,6 +67,7 @@ namespace Trecs.Internal
         /// <see cref="World"/> should use <c>world.Log</c> instead so it honors
         /// that world's <see cref="WorldSettings.MinLogLevel"/>.
         /// </summary>
+        [NoAutoStaticsCleanup]
         public static TrecsLog Default { get; } = new(new WorldSettings());
 
         public bool IsLevelEnabled(LogLevel level) => level >= _settings.MinLogLevel;

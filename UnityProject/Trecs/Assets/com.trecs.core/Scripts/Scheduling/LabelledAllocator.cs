@@ -10,7 +10,6 @@ using Unity.Scripting.LifecycleManagement;
 namespace Trecs.Internal
 {
     /// <summary>What Trecs allocates, by its label in the Memory Profiler.</summary>
-    [NoAutoStaticsCleanup]
     internal static class TrecsMemory
     {
         internal static readonly MemoryLabel Scheduling = new(

@@ -5,7 +5,6 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs.Internal
 {
-    [NoAutoStaticsCleanup]
     internal sealed class BlobStoreCommon
     {
         TrecsLog _log;
@@ -310,9 +309,11 @@ namespace Trecs.Internal
         public const int ManifestSerializationVersion = 1;
 
         // Cached so .Sort doesn't allocate a Comparison delegate per cleanup tick.
+        [NoAutoStaticsCleanup]
         static readonly Comparison<NativeCleanupEntry> _byNativeLastAccessTime = (a, b) =>
             a.LastAccessTime.CompareTo(b.LastAccessTime);
 
+        [NoAutoStaticsCleanup]
         static readonly Comparison<ManagedCleanupEntry> _byManagedLastAccessTime = (a, b) =>
             a.LastAccessTime.CompareTo(b.LastAccessTime);
 

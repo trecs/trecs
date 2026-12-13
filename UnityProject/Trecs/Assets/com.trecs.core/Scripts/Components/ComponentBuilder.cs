@@ -21,10 +21,10 @@ namespace Trecs.Internal
     }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     internal sealed class ComponentBuilder<T> : IComponentBuilder
         where T : unmanaged, IEntityComponent
     {
+        [NoAutoStaticsCleanup]
         static readonly Type _componentType;
 
         static ComponentBuilder()

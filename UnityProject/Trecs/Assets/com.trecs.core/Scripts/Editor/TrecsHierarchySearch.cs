@@ -55,9 +55,9 @@ namespace Trecs
     // predicate evaluation. Refs carry pre-projected name lists (tag
     // names, component names, etc.) populated by the source, so the
     // matchers don't have to branch on live-vs-cache.
-    [NoAutoStaticsCleanup]
     struct PredicateData
     {
+        [NoAutoStaticsCleanup]
         public static readonly PredicateData Empty = default;
 
         public TemplateRef Template; // for templates + entity rows

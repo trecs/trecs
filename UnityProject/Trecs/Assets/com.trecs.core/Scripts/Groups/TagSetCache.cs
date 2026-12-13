@@ -16,13 +16,14 @@ namespace Trecs.Internal
     /// rather than <c>123-456 (id)</c>). Both are cached.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     internal static class TagSetCache
     {
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<int, Tag[]> _tagsBySetId = new(
             new Dictionary<int, Tag[]> { { TypeIdSet.Null.Id, Array.Empty<Tag>() } }
         );
 
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<int, string> _displayStringsBySetId = new(
             new Dictionary<int, string> { { TypeIdSet.Null.Id, "Null" } }
         );

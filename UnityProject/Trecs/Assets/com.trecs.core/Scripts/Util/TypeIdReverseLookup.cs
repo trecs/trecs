@@ -10,10 +10,12 @@ using Debug = UnityEngine.Debug;
 namespace Trecs.Internal
 {
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     internal static class TypeIdReverseLookup
     {
+        [NoAutoStaticsCleanup]
         static readonly IterableDictionary<TypeId, Type> _idToType = new();
+
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<Type, TypeId> _typeToId = new();
 
         public static void Register(Type type, TypeId id)

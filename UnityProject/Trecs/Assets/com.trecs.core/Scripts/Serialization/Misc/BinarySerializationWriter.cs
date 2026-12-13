@@ -13,9 +13,9 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
-    [NoAutoStaticsCleanup]
     public sealed class BinarySerializationWriter : ISerializationWriter
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         // Initial capacity for the data buffer. Sized to keep small payloads

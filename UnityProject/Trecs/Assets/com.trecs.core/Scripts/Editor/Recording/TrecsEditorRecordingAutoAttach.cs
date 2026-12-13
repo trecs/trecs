@@ -21,12 +21,15 @@ namespace Trecs.Internal
     /// per-fixed-frame subscriptions, no scratch buffers, no accessor
     /// allocation.
     /// </summary>
-    [NoAutoStaticsCleanup]
     static class TrecsEditorRecordingAutoAttach
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
+        [NoAutoStaticsCleanup]
         static int _activationCount;
+
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<World, AttachedSet> _attached = new();
 
         struct AttachedSet

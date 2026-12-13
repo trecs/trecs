@@ -21,9 +21,9 @@ namespace Trecs
     ///   * Run: <see cref="IsPaused"/> — straight pass-through of the
     ///     SystemRunner's FixedIsPaused flag.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public class TrecsRecordingSession
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         /// <summary>File extension for full <see cref="RecordingBundle"/> files
@@ -138,6 +138,7 @@ namespace Trecs
         /// (and any other library views) refresh without polling. Static so
         /// any controller's edits notify all observers.
         /// </summary>
+        [NoAutoStaticsCleanup]
         public static event Action SavesChanged;
 
         /// <summary>

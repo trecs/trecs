@@ -6,12 +6,13 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
-    [NoAutoStaticsCleanup]
     public static class SetFactory
     {
         // Track all created set IDs to detect hash collisions
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<SetId, Type> _registeredSetIds = new();
 
+        [NoAutoStaticsCleanup]
         static readonly Type[] EntitySetGenericDefs =
         {
             typeof(IEntitySet<>),

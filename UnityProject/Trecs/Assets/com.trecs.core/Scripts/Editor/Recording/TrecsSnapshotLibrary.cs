@@ -26,7 +26,6 @@ namespace Trecs.Internal
     ///
     /// Main-thread only.
     /// </summary>
-    [NoAutoStaticsCleanup]
     internal sealed class TrecsSnapshotLibrary
     {
         /// <summary>File extension for standalone <c>.snap</c> snapshot files.</summary>
@@ -38,6 +37,7 @@ namespace Trecs.Internal
         // version (callers compare schema versions themselves).
         const int SnapshotFileVersion = 1;
 
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         readonly World _world;

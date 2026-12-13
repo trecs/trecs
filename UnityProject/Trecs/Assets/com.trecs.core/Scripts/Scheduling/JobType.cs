@@ -78,10 +78,10 @@ namespace Trecs.Internal
         struct Key { }
     }
 
-    [NoAutoStaticsCleanup]
     internal static class JobType
     {
         // By index: the run of an entity callback, null for a job.
+        [NoAutoStaticsCleanup]
         static readonly List<EntityCallbackRun> _runs = new() { null };
 
         static JobType()
@@ -196,6 +196,7 @@ namespace Trecs.Internal
         // Apart from the index: Burst reads every static field of a class it reads one of.
         static class Registration
         {
+            [NoAutoStaticsCleanup]
             public static bool IsDone;
         }
     }

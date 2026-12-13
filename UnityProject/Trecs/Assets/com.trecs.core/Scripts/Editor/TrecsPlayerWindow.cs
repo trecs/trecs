@@ -25,7 +25,6 @@ namespace Trecs.Internal
     /// Keyboard shortcuts (Space, Home/End, ←/→, Shift+arrows) drive the
     /// same actions when the window has focus.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public class TrecsPlayerWindow : EditorWindow
     {
         [InitializeOnLoadMethod]
@@ -163,22 +162,39 @@ namespace Trecs.Internal
         // Cached editor icons for the transport buttons. Loaded lazily once
         // per domain reload via EditorGUIUtility.IconContent so we get the
         // correct light/dark variants automatically.
+        [NoAutoStaticsCleanup]
         static Texture2D _iconJumpStart;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconStepBack;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconPlay;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconPause;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconStepForward;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconJumpEnd;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconMenu;
+
+        [NoAutoStaticsCleanup]
         static Texture2D _iconRecord;
 
         // Unity has no clean "loop" icon in the public icon set; we fall
         // back to a Unicode "↻" if the lookup fails.
+        [NoAutoStaticsCleanup]
         static Texture2D _iconLoop;
 
         // Snapshot icon: Unity ships "Favorite" (a yellow star) which reads
         // well as "pin this moment". Falls back to a Unicode "★" when the
         // icon isn't available on a given Unity version.
+        [NoAutoStaticsCleanup]
         static Texture2D _iconBookmark;
 
         // Scrubber: slider with hover-cursor indicator + adaptive time ruler.

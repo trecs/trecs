@@ -19,7 +19,6 @@ namespace Trecs
     /// click on the corresponding hierarchy row.</item>
     /// </list>
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class TrecsInspectorLinks
     {
         static readonly Color _hoverColor = new(0.4f, 0.7f, 1.0f);
@@ -33,13 +32,25 @@ namespace Trecs
         // when the mouse leaves the link. None of these change
         // Selection.activeObject; selection only happens on click, via the
         // SelectXxx helpers below.
+        [NoAutoStaticsCleanup]
         public static event Action<string> PreviewRequested;
+
+        [NoAutoStaticsCleanup]
         public static event Action<World, EntityHandle> PreviewEntityRequested;
+
+        [NoAutoStaticsCleanup]
         public static event Action PreviewClearRequested;
 
+        [NoAutoStaticsCleanup]
         static Texture _iconTemplate;
+
+        [NoAutoStaticsCleanup]
         static Texture _iconScript;
+
+        [NoAutoStaticsCleanup]
         static Texture _iconScriptable;
+
+        [NoAutoStaticsCleanup]
         static Texture _iconTag;
 
         /// <summary>
@@ -384,6 +395,7 @@ namespace Trecs
             );
         }
 
+        [NoAutoStaticsCleanup]
         static Texture _iconFolder;
 
         static Texture IconForFolder() =>

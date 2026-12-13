@@ -29,7 +29,6 @@ namespace Trecs.Internal
     /// Every mutating method asserts it's running on the main thread in debug builds.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     public sealed unsafe class RuntimeJobScheduler : IDisposable
     {
         readonly AllocatorHelper<LabelledAllocator> _allocator;

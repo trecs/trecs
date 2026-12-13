@@ -15,11 +15,11 @@ namespace Trecs.Internal
     /// is exactly one. With multiple worlds, logs a warning and does nothing
     /// (the user should use the per-window controls in that case).
     /// </summary>
-    [NoAutoStaticsCleanup]
     static class TrecsEditorShortcuts
     {
         const string ShortcutCategory = "Trecs";
 
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<World, WorldAccessor> _accessorCache = new();
 
         static TrecsEditorShortcuts()

@@ -71,13 +71,21 @@ namespace Trecs
 
     // Icons for hierarchy tree rows. Lazy-cached on first access; not
     // invalidated on theme switch (icons stay until domain reload).
-    [NoAutoStaticsCleanup]
     static class TrecsRowIcons
     {
+        [NoAutoStaticsCleanup]
         static Texture _template;
+
+        [NoAutoStaticsCleanup]
         static Texture _entity;
+
+        [NoAutoStaticsCleanup]
         static Texture _folder;
+
+        [NoAutoStaticsCleanup]
         static Texture _script;
+
+        [NoAutoStaticsCleanup]
         static Texture _scriptable;
 
         public static Texture For(RowKind kind)

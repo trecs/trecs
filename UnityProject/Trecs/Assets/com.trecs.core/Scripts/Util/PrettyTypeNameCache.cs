@@ -9,10 +9,10 @@ namespace Trecs.Internal
     /// Provides functionality to generate human-readable type names with proper generic
     /// and nested type formatting.
     /// </summary>
-    [NoAutoStaticsCleanup]
     internal static class PrettyTypeNameCache
     {
         // Cache to avoid redundant formatting operations
+        [NoAutoStaticsCleanup]
         private static readonly Dictionary<Type, string> _formattedTypeNames = new();
 
         /// <summary>

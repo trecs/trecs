@@ -38,9 +38,9 @@ namespace Trecs
     ///   </list>
     ///
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class SerializerRegistry
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         readonly Dictionary<Type, ISerializer> _objectTypeToSerializer = new();

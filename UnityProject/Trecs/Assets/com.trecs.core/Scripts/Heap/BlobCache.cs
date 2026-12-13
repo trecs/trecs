@@ -18,7 +18,6 @@ namespace Trecs
     /// a clean pass runs immediately and drains back down to the configured cap.
     /// There is no periodic tick — see <see cref="BlobCache"/>.
     /// </remarks>
-    [NoAutoStaticsCleanup]
     public sealed class BlobCacheSettings
     {
         /// <summary>
@@ -33,6 +32,7 @@ namespace Trecs
 
         public int SerializationVersion { get; init; } = 1;
 
+        [NoAutoStaticsCleanup]
         public static readonly BlobCacheSettings Default = new();
     }
 

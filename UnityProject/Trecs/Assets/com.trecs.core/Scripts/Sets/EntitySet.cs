@@ -74,10 +74,10 @@ namespace Trecs
     /// <see cref="IEntitySet"/> struct types. Provides zero-allocation access to
     /// pre-computed identity instances.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class EntitySet<T>
         where T : struct, IEntitySet
     {
+        [NoAutoStaticsCleanup]
         public static readonly EntitySet Value = SetFactory.CreateSet(typeof(T));
     }
 }

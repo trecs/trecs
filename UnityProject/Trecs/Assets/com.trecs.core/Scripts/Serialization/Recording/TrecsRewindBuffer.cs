@@ -15,9 +15,9 @@ namespace Trecs
     /// through a <see cref="TrecsRecordingSession"/>, by editor tooling (see
     /// <c>TrecsPlayerWindow</c>) or by game code such as an in-game rewind.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public class TrecsRewindBuffer : IDisposable, IInputHistoryLocker
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         // Lifecycle / IO primitives (accessor + checksum calculator + reusable

@@ -30,7 +30,6 @@ namespace Trecs
     /// </code>
     /// </para>
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class FlatPathSerializationWriter : ISerializationWriter
     {
         const int HashBytes = 8;
@@ -38,6 +37,7 @@ namespace Trecs
         // BlitWrite reflects into struct fields when the type isn't a
         // recognised primitive. Cache so each type pays the reflection cost
         // once per debug snapshot session.
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<Type, FieldInfo[]> _structFieldsCache = new();
 
         readonly SerializerRegistry _serializerManager;

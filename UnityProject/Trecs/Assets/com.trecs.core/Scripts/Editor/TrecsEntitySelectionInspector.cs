@@ -13,7 +13,6 @@ using UnityEngine.UIElements;
 namespace Trecs
 {
     [CustomEditor(typeof(TrecsEntitySelection))]
-    [NoAutoStaticsCleanup]
     public sealed class TrecsEntitySelectionInspector : Editor
     {
         [InitializeOnLoadMethod]
@@ -778,7 +777,10 @@ namespace Trecs
             public string UnwrapFieldName;
         }
 
+        [NoAutoStaticsCleanup]
         static readonly ConcurrentDictionary<Assembly, string> _componentPrefixCache = new();
+
+        [NoAutoStaticsCleanup]
         static readonly ConcurrentDictionary<
             Type,
             (bool isUnwrap, string fieldName)
@@ -796,6 +798,7 @@ namespace Trecs
             );
         }
 
+        [NoAutoStaticsCleanup]
         static readonly ConcurrentDictionary<Type, bool> _unsupportedFieldCache = new();
 
         /// <summary>

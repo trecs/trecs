@@ -5,9 +5,9 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Trecs
 {
-    [NoAutoStaticsCleanup]
     public sealed class BinarySerializationReader : ISerializationReader
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         readonly SerializerRegistry _serializerManager;

@@ -16,9 +16,9 @@ namespace Trecs
     ///
     /// Main-thread only.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class RecordingBundleSerializer : IDisposable
     {
+        [NoAutoStaticsCleanup]
         static readonly TrecsLog _log = TrecsLog.Default;
 
         readonly SerializationBuffer _buffer;

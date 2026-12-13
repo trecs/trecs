@@ -17,9 +17,9 @@ namespace Trecs
     /// names live here as a small starter set so stale on-disk snapshots
     /// don't leak old debug accessors into the user-facing list.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class TrecsEditorAccessorNames
     {
+        [NoAutoStaticsCleanup]
         static readonly HashSet<string> _all = new()
         {
             // Pre-rename names kept around in case of stale instances.

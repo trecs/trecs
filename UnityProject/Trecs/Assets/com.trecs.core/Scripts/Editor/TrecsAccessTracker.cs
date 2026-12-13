@@ -210,9 +210,9 @@ namespace Trecs
     /// moment a world starts running, even before any debug window opens.
     /// </summary>
     [InitializeOnLoad]
-    [NoAutoStaticsCleanup]
     public static class TrecsAccessRegistry
     {
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<World, TrecsAccessTracker> _trackers = new();
 
         // Fires inside OnWorldUnregistered, before the tracker is detached
@@ -221,6 +221,7 @@ namespace Trecs
         // WorldRegistry.WorldUnregistered event would race with this class's
         // own handler, since [InitializeOnLoad] subscription order is
         // implementation-defined.
+        [NoAutoStaticsCleanup]
         public static event Action<World> WorldAccessTrackerWillClear;
 
         static TrecsAccessRegistry()

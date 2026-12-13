@@ -195,10 +195,12 @@ namespace Trecs.Internal
     /// Backs both <see cref="ComponentTypeIdSet"/> and <see cref="TagSet"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [NoAutoStaticsCleanup]
     internal static class TypeIdSetRegistry
     {
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<int, TypeId[]> _members = new();
+
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<int, string> _names = new() { { TypeIdSet.Null.Id, "Null" } };
 
         static TypeIdSetRegistry() => NativeTypeIdSets.Clear();

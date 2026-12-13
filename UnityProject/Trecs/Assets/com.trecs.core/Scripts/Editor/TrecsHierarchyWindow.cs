@@ -27,7 +27,6 @@ namespace Trecs
     ///
     /// Replaces <c>TrecsEntitiesWindow</c> and <c>TrecsSystemsWindow</c>.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class TrecsHierarchyWindow : EditorWindow, IHasCustomMenu
     {
         [InitializeOnLoadMethod]
@@ -75,6 +74,7 @@ namespace Trecs
         // data is recomputed each tick from whichever source is current.
         // Last writer wins across multiple hierarchy windows; in practice
         // only one is open at a time.
+        [NoAutoStaticsCleanup]
         public static ITrecsSchemaSource ActiveSource { get; private set; }
 
         void SetSource(ITrecsSchemaSource src)

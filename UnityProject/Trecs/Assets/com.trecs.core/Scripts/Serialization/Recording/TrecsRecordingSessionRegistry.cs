@@ -15,10 +15,12 @@ namespace Trecs
     /// <see cref="TrecsRecordingSessionLease"/> from <see cref="Acquire"/>.
     /// The first lease builds the session, the last one disposed tears it down.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class TrecsRecordingSessionRegistry
     {
+        [NoAutoStaticsCleanup]
         static readonly List<TrecsRecordingSession> _all = new();
+
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<TrecsRecordingSession, Owned> _owned = new();
 
         struct Owned
@@ -31,7 +33,10 @@ namespace Trecs
 
         public static IReadOnlyList<TrecsRecordingSession> All => _all;
 
+        [NoAutoStaticsCleanup]
         public static event Action<TrecsRecordingSession> ControllerRegistered;
+
+        [NoAutoStaticsCleanup]
         public static event Action<TrecsRecordingSession> ControllerUnregistered;
 
         public static TrecsRecordingSession GetForWorld(World world)

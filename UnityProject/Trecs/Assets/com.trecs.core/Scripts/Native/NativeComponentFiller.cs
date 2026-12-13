@@ -32,9 +32,9 @@ namespace Trecs.Internal
         }
     }
 
-    [NoAutoStaticsCleanup]
     static class EntityComponentIdMap
     {
+        [NoAutoStaticsCleanup]
         static readonly IterableDictionary<TypeId, IFiller> _map;
 
         static EntityComponentIdMap()

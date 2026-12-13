@@ -13,7 +13,6 @@ namespace Trecs
     /// or other pinning handle). Active blobs are always retained — eviction can never
     /// pull bytes out from under a live pointer.
     /// </remarks>
-    [NoAutoStaticsCleanup]
     public sealed class BlobStoreInMemorySettings
     {
         /// <summary>
@@ -30,6 +29,7 @@ namespace Trecs
         /// </summary>
         public int MaxInactiveManagedBlobsCount { get; init; } = 1024;
 
+        [NoAutoStaticsCleanup]
         public static readonly BlobStoreInMemorySettings Default = new();
     }
 

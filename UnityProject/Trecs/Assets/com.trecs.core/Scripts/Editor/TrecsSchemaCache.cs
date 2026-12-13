@@ -216,9 +216,9 @@ namespace Trecs
     /// <c>Library/</c> tree, gitignored by default).
     /// </summary>
     [InitializeOnLoad]
-    [NoAutoStaticsCleanup]
     public static class TrecsSchemaCache
     {
+        [NoAutoStaticsCleanup]
         public static event Action SchemaSaved;
 
         // Snapshots from worlds that haven't been registered in a long
@@ -1304,6 +1304,7 @@ namespace Trecs
         // Per-world accessor so we don't allocate a fresh one on every
         // schema save and pollute the world's accessor count (which the
         // hierarchy uses as part of its structural fingerprint).
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<World, WorldAccessor> _cachedAccessors = new();
 
         static WorldAccessor GetCachedAccessor(World world)

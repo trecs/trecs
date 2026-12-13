@@ -12,12 +12,14 @@ namespace Trecs
     /// runtime API doesn't carry reflection-based boxing helpers that only
     /// editor windows need.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class WorldAccessorBoxedExtensions
     {
         // Cached generic-method lookups for the type-erased component API,
         // populated lazily per component type.
+        [NoAutoStaticsCleanup]
         static readonly ConcurrentDictionary<Type, MethodInfo> _readBoxedMethodCache = new();
+
+        [NoAutoStaticsCleanup]
         static readonly ConcurrentDictionary<Type, MethodInfo> _writeBoxedMethodCache = new();
 
         /// <summary>

@@ -76,19 +76,31 @@ namespace Trecs
     /// selection identity worth preserving, and history tools don't navigate
     /// to it.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class TrecsSelectionProxies
     {
         const int PoolSize = 16;
 
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsEntitySelection> _entityPool = new("Trecs Entity");
+
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsTemplateSelection> _templatePool = new("Trecs Template");
+
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsComponentTypeSelection> _componentTypePool = new(
             "Trecs Component"
         );
+
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsAccessorSelection> _accessorPool = new("Trecs Accessor");
+
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsSetSelection> _setPool = new("Trecs Set");
+
+        [NoAutoStaticsCleanup]
         static readonly Pool<TrecsTagSelection> _tagPool = new("Trecs Tag");
+
+        [NoAutoStaticsCleanup]
         static TrecsMultiSelection _multi;
 
         public static TrecsEntitySelection NextEntity() => _entityPool.Next();

@@ -15,7 +15,6 @@ namespace Trecs
         menuName = "Trecs/Debug Window Settings",
         fileName = "TrecsDebugWindowSettings"
     )]
-    [NoAutoStaticsCleanup]
     public sealed class TrecsDebugWindowSettings : ScriptableObject
     {
         [SerializeField, Min(50)]
@@ -46,6 +45,7 @@ namespace Trecs
         public int MaxEntitiesPerGroup => Mathf.Max(0, _maxEntitiesPerGroup);
         public int MaxCollectionElementsShown => Mathf.Max(0, _maxCollectionElementsShown);
 
+        [NoAutoStaticsCleanup]
         static TrecsDebugWindowSettings _cached;
 
         /// <summary>

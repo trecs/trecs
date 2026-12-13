@@ -12,14 +12,17 @@ namespace Trecs
     /// Main-thread-only, like <see cref="World"/> itself.
     /// </para>
     /// </summary>
-    [NoAutoStaticsCleanup]
     public static class WorldRegistry
     {
+        [NoAutoStaticsCleanup]
         static readonly List<World> _activeWorlds = new();
 
         public static IReadOnlyList<World> ActiveWorlds => _activeWorlds;
 
+        [NoAutoStaticsCleanup]
         public static event Action<World> WorldRegistered;
+
+        [NoAutoStaticsCleanup]
         public static event Action<World> WorldUnregistered;
 
         internal static void Register(World world)

@@ -14,7 +14,6 @@ namespace Trecs.Serialization
     /// values). Register via
     /// <c>SerializerRegistry.RegisterSerializer&lt;EnumSerializer&lt;T&gt;&gt;()</c>.
     /// </summary>
-    [NoAutoStaticsCleanup]
     public sealed class EnumSerializer<T> : ISerializer<T>, ISerializerDelta<T>
         where T : unmanaged
     {
@@ -35,6 +34,8 @@ namespace Trecs.Serialization
         static readonly UnderlyingKind _underlyingKind;
         static readonly bool _isFlags;
         static readonly T[] _indexToValue;
+
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<T, byte> _valueToIndex;
 
         public EnumSerializer() { }

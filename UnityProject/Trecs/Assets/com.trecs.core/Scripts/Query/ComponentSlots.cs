@@ -207,9 +207,9 @@ namespace Trecs.Internal
     /// <summary>
     /// A dense index per component type, the same in every world, for tables indexed by type.
     /// </summary>
-    [NoAutoStaticsCleanup]
     internal static class ComponentTypeIndex
     {
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<TypeId, int> _indices = new();
 
         internal static int Of(TypeId id)
