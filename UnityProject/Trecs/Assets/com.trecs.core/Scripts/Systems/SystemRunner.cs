@@ -740,14 +740,7 @@ namespace Trecs.Internal
             {
                 using (systemInfo.ExecuteMarker.Auto())
                 {
-                    if (systemInfo.System is IExecuteInBurst burstSystem)
-                    {
-                        burstSystem.ExecuteInBurst();
-                    }
-                    else
-                    {
-                        ((IExecuteInCSharp)systemInfo.System).ExecuteInCSharp();
-                    }
+                    ((ISystemInternal)systemInfo.System).RunExecute();
                 }
 
                 long now = Stopwatch.GetTimestamp();

@@ -316,16 +316,22 @@ public class AutoSystemGeneratorTests
         Assert.That(run.GenErrors, Is.Empty, run.Format());
         const string deterministic = "BurstCompile(FloatMode = (global::Unity.Burst.FloatMode)2)";
         var inBurst = Generated(run, "InBurst", "ISystemInternal");
-        Assert.That(inBurst, Does.Contain("IExecuteInBurst").And.Contain("OnReadyInBurst();"));
+        Assert.That(
+            inBurst,
+            Does.Contain("ExecuteInBurst(JobData.Of(ref system))").And.Contain("OnReadyInBurst();")
+        );
         Assert.That(inBurst, Does.Contain("OnShutdown();").And.Not.Contain("OnShutdownInBurst"));
         Assert.That(inBurst, Does.Contain(deterministic));
         Assert.That(Generated(run, "InBurst", "_Move_AutoJob"), Does.Contain(deterministic));
         Assert.That(
             Generated(run, "WithBurstCompile", "ISystemInternal"),
-            Does.Contain("IExecuteInBurst")
+            Does.Contain("ExecuteInBurst(JobData.Of(ref system))")
         );
         var inCSharp = Generated(run, "InCSharp", "ISystemInternal");
-        Assert.That(inCSharp, Does.Contain("IExecuteInCSharp").And.Not.Contain("BurstCompile"));
+        Assert.That(
+            inCSharp,
+            Does.Contain("RunExecute() => Execute();").And.Not.Contain("BurstCompile")
+        );
         Assert.That(Generated(run, "InCSharp", "_Move_AutoJob"), Does.Not.Contain("BurstCompile"));
     }
 
@@ -378,10 +384,13 @@ public class AutoSystemGeneratorTests
         // A repeated [BurstCompile] on OwnAttributeJob would be a compile error.
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         Assert.That(run.GenErrors, Is.Empty, run.Format());
-        Assert.That(Generated(run, "Auto", "ISystemInternal"), Does.Contain("IExecuteInBurst"));
+        Assert.That(
+            Generated(run, "Auto", "ISystemInternal"),
+            Does.Contain("ExecuteInBurst(JobData.Of(ref system))")
+        );
         Assert.That(
             Generated(run, "OptedOut", "ISystemInternal"),
-            Does.Contain("IExecuteInCSharp")
+            Does.Contain("RunExecute() => Execute();")
         );
         Assert.That(
             Generated(run, "AutoJob", "IWorldJobFor"),

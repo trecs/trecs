@@ -537,7 +537,8 @@ public class JobGeneratorTests
         Assert.That(run.CompileErrors, Is.Empty, run.Format());
         var generated = string.Join("\n", run.GeneratedTrees.Select(t => t.ToString()));
         StringAssert.Contains("RegisterLog(__world);", generated, run.Format());
-        StringAssert.DoesNotContain("IExecuteIn", generated, run.Format());
+        StringAssert.Contains("HasExecute => false;", generated, run.Format());
+        StringAssert.DoesNotContain("HasExecute => true;", generated, run.Format());
     }
 
     [Test]

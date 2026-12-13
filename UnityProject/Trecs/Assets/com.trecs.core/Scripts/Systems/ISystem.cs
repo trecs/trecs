@@ -39,25 +39,17 @@ namespace Trecs.Internal
     {
         WorldAccessor World { get; set; }
 
+        /// <summary>False for a system without <c>Execute</c>: the runner never calls <see cref="RunExecute"/>.</summary>
+        bool HasExecute { get; }
+
+        /// <summary>Runs <c>Execute</c>, in Burst for a system whose <c>Execute</c> runs in Burst.</summary>
+        void RunExecute();
+
         void Ready();
         void Shutdown();
 
         /// <summary>Runs an event hook. On a struct, through its box, so the hook changes the system.</summary>
         /// <param name="hook">The index of the hook method among those of the system.</param>
         void OnWorldEvent(int hook);
-    }
-
-    /// <summary>Source generation adds this to a struct system that runs its <c>Execute</c> in Burst.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public interface IExecuteInBurst
-    {
-        void ExecuteInBurst();
-    }
-
-    /// <summary>Source generation adds this to a system that has an <c>Execute</c> and runs it in C#.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public interface IExecuteInCSharp
-    {
-        void ExecuteInCSharp();
     }
 }

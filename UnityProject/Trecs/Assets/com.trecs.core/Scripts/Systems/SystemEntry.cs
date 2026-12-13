@@ -55,7 +55,7 @@ namespace Trecs
 
         public SystemPhase Phase { get; }
         public ISystem System { get; }
-        public bool HasExecute => System is IExecuteInBurst or IExecuteInCSharp;
+        public bool HasExecute => ((ISystemInternal)System).HasExecute;
 
         public ReadOnlyList<int> SystemDependencies { get; }
         public string DebugName { get; }

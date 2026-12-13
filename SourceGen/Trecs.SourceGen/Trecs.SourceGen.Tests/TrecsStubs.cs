@@ -1155,14 +1155,12 @@ internal static class TrecsStubs
             public interface ISystemInternal
             {
                 Trecs.WorldAccessor World { get; set; }
+                bool HasExecute { get; }
+                void RunExecute();
                 void Ready();
                 void Shutdown();
                 void OnWorldEvent(int hook);
             }
-
-            public interface IExecuteInBurst { void ExecuteInBurst(); }
-
-            public interface IExecuteInCSharp { void ExecuteInCSharp(); }
 
             // TrecsAssert.That — generated code (e.g. AutoSystemGenerator's World setter, aspect
             // Query DSLs) uses this for runtime invariants. Real signature lives at

@@ -794,30 +794,33 @@ namespace Trecs.SourceGen
                 builder.AppendLine(1, "[Unity.Burst.BurstCompile]");
             if (model.IsStruct)
             {
-                var execute =
-                    !hasExecute ? ""
-                    : isBurst ? ", Trecs.Internal.IExecuteInBurst"
-                    : ", Trecs.Internal.IExecuteInCSharp";
                 builder.AppendLine(
                     1,
-                    $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal{execute}"
+                    $"partial struct {model.ClassName} : Trecs.Internal.ISystemInternal"
                 );
             }
             else
             {
-                var execute = hasExecute ? ", Trecs.Internal.IExecuteInCSharp" : "";
                 builder.AppendLine(
                     1,
-                    $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{execute}{model.ConstraintClauses}"
+                    $"partial class {model.ClassName}{model.TypeParameterList} : Trecs.Internal.ISystemInternal{model.ConstraintClauses}"
                 );
             }
             builder.AppendLine(1, "{");
 
             GenerateInitialize(builder, model);
+            builder.AppendLine(2, GeneratedCodeAttributes.Line);
+            builder.AppendLine(
+                2,
+                $"bool Trecs.Internal.ISystemInternal.HasExecute => {(hasExecute ? "true" : "false")};"
+            );
+            builder.AppendLine();
             if (hasExecute && isBurst)
                 GenerateExecuteInBurst(builder, model.ClassName, model.ExecuteBurst);
             else if (hasExecute)
                 GenerateExecuteInCSharp(builder);
+            else
+                GenerateNoExecute(builder);
             if (model.Info.HasOnReady && model.OnReadyBurst.Length > 0)
                 GenerateHookInBurst(builder, model.ClassName, "OnReady", model.OnReadyBurst);
             if (model.Info.HasOnShutdown && model.OnShutdownBurst.Length > 0)
@@ -842,7 +845,7 @@ namespace Trecs.SourceGen
         )
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
-            sb.AppendLine(2, "void Trecs.Internal.IExecuteInBurst.ExecuteInBurst()");
+            sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.RunExecute()");
             GenerateBurstCall(sb, "Execute");
             GenerateBurstEntry(sb, systemName, "Execute", burstAttribute);
         }
@@ -893,9 +896,16 @@ namespace Trecs.SourceGen
         private static void GenerateExecuteInCSharp(OptimizedStringBuilder sb)
         {
             sb.AppendLine(2, GeneratedCodeAttributes.Line);
+            sb.AppendLine(2, "void Trecs.Internal.ISystemInternal.RunExecute() => Execute();");
+            sb.AppendLine();
+        }
+
+        private static void GenerateNoExecute(OptimizedStringBuilder sb)
+        {
+            sb.AppendLine(2, GeneratedCodeAttributes.Line);
             sb.AppendLine(
                 2,
-                "void Trecs.Internal.IExecuteInCSharp.ExecuteInCSharp() => Execute();"
+                "void Trecs.Internal.ISystemInternal.RunExecute() => throw new System.InvalidOperationException(\"The system has no Execute\");"
             );
             sb.AppendLine();
         }

@@ -162,6 +162,10 @@ namespace {nameSpace}
         {{
         }}
 
+        bool Trecs.Internal.ISystemInternal.HasExecute => true;
+
+        void Trecs.Internal.ISystemInternal.RunExecute() => Execute();
+
         public void Execute()
         {{
             var percentThroughFixedFrame = InterpolationUtil.CalculatePercentThroughFixedFrame(__world);

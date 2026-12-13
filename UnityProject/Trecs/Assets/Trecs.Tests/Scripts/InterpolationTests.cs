@@ -8,9 +8,7 @@ namespace Trecs.Tests
     /// <summary>
     /// Interpolation subsystem tests — the framework copies current component values into
     /// <see cref="InterpolatedPrevious{T}"/> each fixed tick and blends them into
-    /// <see cref="Interpolated{T}"/> each variable tick. These tests exercise the
-    /// building blocks (extension, saver, utility) without depending on the
-    /// source-generated <see cref="InterpolatedUpdater{T}"/> variants.
+    /// <see cref="Interpolated{T}"/> each variable tick.
     /// </summary>
     [TestFixture]
     public class InterpolationTests
@@ -144,6 +142,45 @@ namespace Trecs.Tests
             });
         }
 
+        // ─── Generated interpolator system ─────────────────────────────────────
+
+        [Test]
+        public void GeneratedInterpolatorSystem_WritesInterpolated()
+        {
+            var template = new Template(
+                debugName: "InterpolatedIntTemplate",
+                localBaseTemplates: Array.Empty<Template>(),
+                partitions: Array.Empty<TagSet>(),
+                localComponentDeclarations: new IComponentDeclaration[]
+                {
+                    new ComponentDeclaration<TestInt>(
+                        null,
+                        null,
+                        null,
+                        null,
+                        true,
+                        default(TestInt)
+                    ),
+                },
+                localTags: new Tag[] { TestTags.Alpha }
+            );
+            using var env = EcsTestHelper.CreateEnvironment(
+                b => b.AddTestInterpolators(),
+                template
+            );
+            var a = env.Accessor;
+            a.AddEntity(TestTags.Alpha)
+                .SetInterpolated(new TestInt { Value = 42 })
+                .AssertComplete();
+            a.Submit();
+            var entity = a.Query().WithTags(TestTags.Alpha).SingleHandle();
+
+            entity.Component<TestInt>(a).Write.Value = 7;
+            env.StepFixedFrames(1);
+
+            NAssert.AreEqual(7, entity.Component<Interpolated<TestInt>>(a).Read.Value.Value);
+        }
+
         // ─── InterpolationUtil.CalculatePercentThroughFixedFrame ───────────────
         //
         // The percent is computed from the world's variable/fixed elapsed/delta
@@ -158,5 +195,16 @@ namespace Trecs.Tests
             var percent = InterpolationUtil.CalculatePercentThroughFixedFrame(env.Accessor);
             NAssert.AreEqual(0f, percent);
         }
+    }
+
+    static class TestInterpolators
+    {
+        [GenerateInterpolatorSystem("TestIntInterpolatedUpdater", "TestInterpolators")]
+        internal static void InterpolateTestInt(
+            in TestInt previous,
+            in TestInt current,
+            ref TestInt result,
+            float t
+        ) => result = current;
     }
 }
