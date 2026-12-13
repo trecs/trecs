@@ -623,9 +623,6 @@ namespace Trecs.Internal
 
                     ExecuteSystemGroup(_fixedRun);
 
-                    Clock.FixedFrame += 1;
-                    _fixedCurrentFrameChangeEvent.Invoke(Clock.FixedFrame);
-
                     // It's tempting to let jobs keep running here, and then
                     // rely on the jobs dependencies to ensure that required
                     // state is completed before each subsequence system,
@@ -648,6 +645,10 @@ namespace Trecs.Internal
                     // This is because it's often required that variable update runs in
                     // order to actually enable the linked game objects
                     SyncJobsAndFlushWrites();
+
+                    // After the sync: a job reads the clock through a pointer, so a job of this step still running would see the next frame.
+                    Clock.FixedFrame += 1;
+                    _fixedCurrentFrameChangeEvent.Invoke(Clock.FixedFrame);
 
                     TrecsAssert.That(IsExecutingSystemsFlag);
                     IsExecutingSystemsFlag = false;
