@@ -564,8 +564,10 @@ namespace Trecs
             out EntityIndex entityIndex
         )
         {
+            // A handle claimed for an entity not yet submitted maps to a null index.
             if (
                 _state->EntityIds.TryGetEntityIndex(entityHandle, out entityIndex)
+                && !entityIndex.IsNull
                 && (
                     !_state->RemovedStarts.IsCreated
                     || entityIndex.Index < _state->RemovedStarts[entityIndex.GroupIndex.Index]

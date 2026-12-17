@@ -32,6 +32,36 @@ namespace Trecs.Tests
         }
 
         [Test]
+        public void NativeAccessor_AddEntity_HandleResolvesOnlyAfterSubmit()
+        {
+            using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
+            var a = env.Accessor;
+
+            // A main-thread add claims its handle at once. In a recycled slot the handle's version matches before the submit,
+            // with a null index. The job's accessor is made after the add, as for a job scheduled later in the step.
+            var removed = a.ToConcurrent()
+                .AddEntity<TestAlpha>()
+                .Set(new TestInt { Value = 0 })
+                .Handle;
+            a.Submit();
+            removed.Remove(a);
+            a.Submit();
+            var handle = a.ToConcurrent()
+                .AddEntity<TestAlpha>()
+                .Set(new TestInt { Value = 1 })
+                .Handle;
+            var job = a.ToConcurrent();
+            NAssert.IsFalse(handle.TryToIndex(job, out _), "an entity not yet submitted resolved");
+            NAssert.IsFalse(handle.Exists(job), "an entity not yet submitted exists");
+
+            a.Submit();
+            NAssert.IsTrue(
+                handle.TryToIndex(a.ToConcurrent(), out _),
+                "a submitted entity did not resolve"
+            );
+        }
+
+        [Test]
         public void NativeAccessor_AddMultiple_AllExist()
         {
             using var env = EcsTestHelper.CreateEnvironment(TestTemplates.SimpleAlpha);
