@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Trecs.SourceGen
 {
     /// <summary>
-    /// Enforces that the type argument to <c>NativeSharedPtr&lt;T&gt;</c> and
+    /// Enforces that the type argument to <c>NativeBlobRef&lt;T&gt;</c> and
     /// <c>NativeSharedRead&lt;T&gt;</c> is defensive-copy-safe so that
     /// <c>NativeSharedRead&lt;T&gt;.Value</c> can return <c>ref readonly T</c>
     /// without silently copying the value through a non-readonly method. Two
@@ -25,7 +25,7 @@ namespace Trecs.SourceGen
     /// </list>
     ///
     /// <para>Built-in primitives and enums are accepted unconditionally.
-    /// Unresolved type parameters (<c>NativeSharedPtr&lt;T&gt;</c> inside a
+    /// Unresolved type parameters (<c>NativeBlobRef&lt;T&gt;</c> inside a
     /// generic helper) are skipped — the actual instantiation site catches
     /// any bad concrete T.</para>
     ///
@@ -35,10 +35,11 @@ namespace Trecs.SourceGen
     /// above prevent that.</para>
     ///
     /// <para>Also catches the static factory methods on the non-generic
-    /// <c>Trecs.NativeSharedPtr</c> helper class (<c>Alloc</c>, <c>Acquire</c>,
-    /// <c>TryGet</c>, <c>AllocTakingOwnership</c>, <c>GetOrAlloc</c>,
+    /// <c>Trecs.NativeBlobRef</c> helper class (<c>Alloc</c>, <c>AllocInput</c>,
+    /// <c>Acquire</c>, <c>AcquireInput</c>, <c>TryGet</c>, <c>TryGetInput</c>,
+    /// <c>AllocTakingOwnership</c>, <c>GetOrAlloc</c>,
     /// <c>GetOrAllocTakingOwnership</c>) so a call like
-    /// <c>NativeSharedPtr.Alloc&lt;Bad&gt;(...)</c> is rejected at the call
+    /// <c>NativeBlobRef.Alloc&lt;Bad&gt;(...)</c> is rejected at the call
     /// site too, not just wherever the returned handle lands.</para>
     ///
     /// <list type="bullet">
@@ -46,14 +47,14 @@ namespace Trecs.SourceGen
     /// </list>
     /// </summary>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
-    public class NativeSharedPtrImmutabilityAnalyzer : DiagnosticAnalyzer
+    public class NativeBlobRefImmutabilityAnalyzer : DiagnosticAnalyzer
     {
         const string TrecsNamespace = "Trecs";
-        const string NativeSharedPtrName = "NativeBlobRef";
+        const string NativeBlobRefName = "NativeBlobRef";
         const string NativeSharedReadName = "NativeSharedRead";
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-            ImmutableArray.Create(DiagnosticDescriptors.NativeSharedPtrTypeMustBeReadonlyStruct);
+            ImmutableArray.Create(DiagnosticDescriptors.NativeBlobRefTypeMustBeReadonlyStruct);
 
         public override void Initialize(AnalysisContext context)
         {
@@ -65,6 +66,8 @@ namespace Trecs.SourceGen
         static void AnalyzeGenericName(SyntaxNodeAnalysisContext context)
         {
             var generic = (GenericNameSyntax)context.Node;
+            if (generic.TypeArgumentList.Arguments.Count != 1)
+                return;
             var symbolInfo = context.SemanticModel.GetSymbolInfo(
                 generic,
                 context.CancellationToken
@@ -110,7 +113,7 @@ namespace Trecs.SourceGen
 
             context.ReportDiagnostic(
                 Diagnostic.Create(
-                    DiagnosticDescriptors.NativeSharedPtrTypeMustBeReadonlyStruct,
+                    DiagnosticDescriptors.NativeBlobRefTypeMustBeReadonlyStruct,
                     generic.GetLocation(),
                     typeArg.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
                 )
@@ -122,14 +125,14 @@ namespace Trecs.SourceGen
             if (type.ContainingNamespace?.ToDisplayString() != TrecsNamespace)
                 return false;
             var name = type.OriginalDefinition.Name;
-            return name == NativeSharedPtrName || name == NativeSharedReadName;
+            return name == NativeBlobRefName || name == NativeSharedReadName;
         }
 
         static bool IsTrackedStaticFactoryMethod(IMethodSymbol method)
         {
-            // The non-generic helper class Trecs.NativeSharedPtr hosts the Alloc / Acquire /
+            // The non-generic helper class Trecs.NativeBlobRef hosts the Alloc / Acquire /
             // TryGet / AllocTakingOwnership / GetOrAlloc / GetOrAllocTakingOwnership factories.
-            // Arity == 0 distinguishes it from the generic struct NativeSharedPtr<T>; instance
+            // Arity == 0 distinguishes it from the generic struct NativeBlobRef<T>; instance
             // methods on the generic struct are caught at the field/local that holds the result.
             if (!method.IsStatic)
                 return false;
@@ -137,7 +140,7 @@ namespace Trecs.SourceGen
                 return false;
             if (containing.ContainingNamespace?.ToDisplayString() != TrecsNamespace)
                 return false;
-            if (containing.Name != NativeSharedPtrName)
+            if (containing.Name != NativeBlobRefName)
                 return false;
             return containing.Arity == 0;
         }

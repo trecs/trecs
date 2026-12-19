@@ -24,7 +24,7 @@ namespace Trecs.Tests
     /// out and these checks are no-ops.</para>
     /// </summary>
     [TestFixture]
-    public class NativeSharedPtrSafetyTests
+    public class NativeBlobRefSafetyTests
     {
         static (NativeSharedHeap heap, BlobCache cache) CreateHeap()
         {

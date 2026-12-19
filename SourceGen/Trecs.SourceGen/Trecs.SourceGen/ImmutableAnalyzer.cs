@@ -14,19 +14,19 @@ namespace Trecs.SourceGen
     /// <summary>
     /// Enforces immutability for managed shared blobs.
     ///
-    /// <para><b>TRECS125</b> — at every <c>SharedPtr&lt;T&gt;</c> instantiation
+    /// <para><b>TRECS125</b> — at every <c>BlobRef&lt;T&gt;</c> instantiation
     /// site (field, local, parameter, generic method type arg, factory call
-    /// like <c>SharedPtr.Alloc&lt;T&gt;(...)</c>), require T to be either:
+    /// like <c>BlobRef.Alloc&lt;T&gt;(...)</c>), require T to be either:
     /// <list type="bullet">
     ///   <item>a <b>class</b> marked <c>[Trecs.Immutable]</c> — the class
     ///   itself is structurally immutable, audited by TRECS126;</item>
     ///   <item>an <b>interface</b> marked <c>[Trecs.Immutable]</c> — the
     ///   interface represents the read-only face of an underlying mutable
-    ///   concrete; callers holding the SharedPtr see only the immutable
+    ///   concrete; callers holding the BlobRef see only the immutable
     ///   surface even though the implementation may be pool-built. Audited
     ///   by TRECS126 with a smaller rule set;</item>
     ///   <item>or one of the implicitly-allowed types (<c>string</c>; the
-    ///   marker doesn't make sense on primitives since <c>SharedPtr&lt;T&gt;</c>
+    ///   marker doesn't make sense on primitives since <c>BlobRef&lt;T&gt;</c>
     ///   already constrains T to a reference type).</item>
     /// </list>
     /// Unresolved type parameters defer to the instantiation site.</para>
@@ -102,11 +102,11 @@ namespace Trecs.SourceGen
         const string TrecsNamespace = "Trecs";
         const string ImmutableAttributeName = "ImmutableAttribute";
         const string AllowMutableReturnAttributeName = "AllowMutableReturnAttribute";
-        const string SharedPtrName = "BlobRef";
+        const string BlobRefName = "BlobRef";
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
             ImmutableArray.Create(
-                DiagnosticDescriptors.SharedPtrTypeMustBeImmutable,
+                DiagnosticDescriptors.BlobRefTypeMustBeImmutable,
                 DiagnosticDescriptors.ImmutableTypeViolatesContract,
                 DiagnosticDescriptors.ImmutableInterfaceMethodMutableReturn
             );
@@ -122,10 +122,7 @@ namespace Trecs.SourceGen
                     SymbolEqualityComparer.Default
                 );
 
-                start.RegisterSyntaxNodeAction(
-                    ctx => AnalyzeGenericName(ctx, safeTypeCache),
-                    SyntaxKind.GenericName
-                );
+                start.RegisterSyntaxNodeAction(AnalyzeGenericName, SyntaxKind.GenericName);
 
                 start.RegisterSymbolAction(
                     ctx => AnalyzeImmutableType(ctx, safeTypeCache),
@@ -136,12 +133,11 @@ namespace Trecs.SourceGen
 
         // ─────────────────────────── TRECS125 ────────────────────────────
 
-        static void AnalyzeGenericName(
-            SyntaxNodeAnalysisContext context,
-            ConcurrentDictionary<ITypeSymbol, bool> cache
-        )
+        static void AnalyzeGenericName(SyntaxNodeAnalysisContext context)
         {
             var generic = (GenericNameSyntax)context.Node;
+            if (generic.TypeArgumentList.Arguments.Count != 1)
+                return;
             var symbolInfo = context.SemanticModel.GetSymbolInfo(
                 generic,
                 context.CancellationToken
@@ -159,7 +155,7 @@ namespace Trecs.SourceGen
 
             if (symbol is INamedTypeSymbol named)
             {
-                if (!IsSharedPtrGenericType(named))
+                if (!IsBlobRefGenericType(named))
                     return;
                 if (named.TypeArguments.Length != 1)
                     return;
@@ -167,7 +163,7 @@ namespace Trecs.SourceGen
             }
             else if (symbol is IMethodSymbol method)
             {
-                if (!IsSharedPtrStaticFactoryMethod(method))
+                if (!IsBlobRefStaticFactoryMethod(method))
                     return;
                 if (method.TypeArguments.Length != 1)
                     return;
@@ -180,28 +176,28 @@ namespace Trecs.SourceGen
 
             if (typeArg is null)
                 return;
-            if (IsAcceptableSharedPtrTypeArg(typeArg))
+            if (IsAcceptableBlobRefTypeArg(typeArg))
                 return;
 
             context.ReportDiagnostic(
                 Diagnostic.Create(
-                    DiagnosticDescriptors.SharedPtrTypeMustBeImmutable,
+                    DiagnosticDescriptors.BlobRefTypeMustBeImmutable,
                     generic.GetLocation(),
                     typeArg.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
                 )
             );
         }
 
-        static bool IsSharedPtrGenericType(INamedTypeSymbol type)
+        static bool IsBlobRefGenericType(INamedTypeSymbol type)
         {
             if (type.ContainingNamespace?.ToDisplayString() != TrecsNamespace)
                 return false;
-            return type.OriginalDefinition.Name == SharedPtrName;
+            return type.OriginalDefinition.Name == BlobRefName;
         }
 
-        static bool IsSharedPtrStaticFactoryMethod(IMethodSymbol method)
+        static bool IsBlobRefStaticFactoryMethod(IMethodSymbol method)
         {
-            // Non-generic static helper Trecs.SharedPtr hosts Alloc / Acquire / TryGet /
+            // Non-generic static helper Trecs.BlobRef hosts Alloc / Acquire / TryGet /
             // GetOrAlloc factories. Arity == 0 distinguishes it from the generic struct.
             if (!method.IsStatic)
                 return false;
@@ -209,18 +205,18 @@ namespace Trecs.SourceGen
                 return false;
             if (containing.ContainingNamespace?.ToDisplayString() != TrecsNamespace)
                 return false;
-            if (containing.Name != SharedPtrName)
+            if (containing.Name != BlobRefName)
                 return false;
             return containing.Arity == 0;
         }
 
-        static bool IsAcceptableSharedPtrTypeArg(ITypeSymbol type)
+        static bool IsAcceptableBlobRefTypeArg(ITypeSymbol type)
         {
             // Defer unresolved type parameters — the instantiation site catches concrete T.
             if (type is ITypeParameterSymbol)
                 return true;
 
-            // SharedPtr's T : class constraint means only reference types reach here.
+            // BlobRef's T : class constraint means only reference types reach here.
             // string is the canonical "always immutable" reference type.
             if (type.SpecialType == SpecialType.System_String)
                 return true;

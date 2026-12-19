@@ -149,8 +149,8 @@ namespace Trecs
         public readonly int InactiveManagedEntries;
 
         /// <summary>
-        /// Number of outstanding pinning handles (<see cref="BlobPtr{T}"/>,
-        /// <see cref="NativeBlobPtr{T}"/>, <see cref="IBlobAnchor"/>) currently
+        /// Number of outstanding pinning handles (<see cref="BlobRef{T}"/>,
+        /// <see cref="NativeBlobRef{T}"/>, <see cref="IBlobAnchor"/>) currently
         /// alive. Each handle keeps its referenced blob in the active set until
         /// disposed; a chronically rising count over time is a leak signal.
         /// </summary>
@@ -950,7 +950,7 @@ namespace Trecs
 
         /// <summary>
         /// Allocates a new native blob under <paramref name="id"/> in the writable
-        /// store and returns a pinning <see cref="NativeBlobPtr{T}"/>. Fails if a
+        /// store and returns a pinning <see cref="NativeBlobRef{T}"/>. Fails if a
         /// blob already exists at this id.
         /// </summary>
         public NativeBlobRef<T> AllocNativeBlob<T>(BlobId id, in T value)

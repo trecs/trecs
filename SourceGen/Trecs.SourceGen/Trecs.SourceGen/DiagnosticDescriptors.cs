@@ -760,11 +760,11 @@ namespace Trecs.SourceGen
 
         // ── NativeBlobRef<T> immutability enforcement (TRECS124) ───────────
 
-        public static readonly DiagnosticDescriptor NativeSharedPtrTypeMustBeReadonlyStruct = new(
+        public static readonly DiagnosticDescriptor NativeBlobRefTypeMustBeReadonlyStruct = new(
             id: "TRECS124",
             title: "NativeBlobRef<T> requires T to be defensive-copy-safe",
             messageFormat: "Type argument '{0}' to NativeBlobRef<T> must be either a 'readonly struct' or a struct whose every instance "
-                + "method/accessor carries the 'readonly' modifier (or a built-in primitive / allowlisted trecs type). "
+                + "method/accessor carries the 'readonly' modifier (or a built-in primitive / enum). "
                 + "Native shared blobs are immutable by design — the BlobCache does not snapshot blob memory along with game-state snapshots, "
                 + "so any post-Alloc mutation would silently desync determinism, and a defensive copy through 'ref readonly T' would silently "
                 + "break relative-offset BlobArray<T> reads. The readonly-struct form is the simplest fix; the all-readonly-members form lets "
@@ -776,7 +776,7 @@ namespace Trecs.SourceGen
 
         // ── BlobRef<T> immutability enforcement (TRECS125-126) ─────────────
 
-        public static readonly DiagnosticDescriptor SharedPtrTypeMustBeImmutable = new(
+        public static readonly DiagnosticDescriptor BlobRefTypeMustBeImmutable = new(
             id: "TRECS125",
             title: "BlobRef<T> requires T to carry [Trecs.Immutable]",
             messageFormat: "Type argument '{0}' to BlobRef<T> must be a class or interface marked with [Trecs.Immutable] "

@@ -21,7 +21,7 @@ namespace Trecs.Tests
     /// out and the calls under test are no-ops.</para>
     /// </summary>
     [TestFixture]
-    public class NativeUniquePtrSafetyTests
+    public class NativeHeapPtrSafetyTests
     {
         static NativeHeap CreateHeap()
         {

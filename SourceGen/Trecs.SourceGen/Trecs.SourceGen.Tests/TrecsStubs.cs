@@ -1032,9 +1032,8 @@ internal static class TrecsStubs
             public enum MissingInputBehavior { Reset, Retain }
 
             // Mirrors heap pointer types from
-            // Packages/com.trecs.core/Scripts/Heap/{NativeUniquePtr,NativeSharedPtr,
-            // UniquePtr,SharedPtr,InputNativeUniquePtr,InputNativeSharedPtr,
-            // InputUniquePtr,InputSharedPtr,TrecsList}.cs — only the type symbol
+            // Packages/com.trecs.core/Scripts/Heap/{NativeHeapPtr,NativeBlobRef,
+            // ObjectRef,BlobRef,TrecsArray,TrecsList}.cs — only the type symbol
             // (name + namespace + single type-argument) is what TemplateValidator
             // pattern-matches on.
             public readonly struct NativeHeapPtr<T> where T : unmanaged { }
@@ -1044,14 +1043,14 @@ internal static class TrecsStubs
             public readonly struct TrecsArray<T> where T : unmanaged { }
             public readonly struct TrecsList<T> where T : unmanaged { }
 
-            // NativeSharedRead<T> — safety-checked read view returned by NativeSharedPtr<T>.Read(...).
+            // NativeSharedRead<T> — safety-checked read view returned by NativeBlobRef<T>.Read(...).
             // Real type at Packages/com.trecs.core/Scripts/Heap/NativeSharedRead.cs. Stubbed here
-            // so NativeSharedPtrImmutabilityAnalyzer tests can reference it.
+            // so NativeBlobRefImmutabilityAnalyzer tests can reference it.
             public readonly struct NativeSharedRead<T> where T : unmanaged { }
 
             // Non-generic static helper class hosting the Alloc/Acquire/TryGet/etc factories
-            // for the generic NativeSharedPtr<T> struct above. The analyzer recognizes it as
-            // a static factory site so a call like NativeSharedPtr.Alloc<Bad>(...) is rejected
+            // for the generic NativeBlobRef<T> struct above. The analyzer recognizes it as
+            // a static factory site so a call like NativeBlobRef.Alloc<Bad>(...) is rejected
             // even before the returned handle is stored anywhere.
             public static class NativeBlobRef
             {
@@ -1059,7 +1058,7 @@ internal static class TrecsStubs
                     where T : unmanaged => default;
             }
 
-            // Marker that gates a managed type for use behind SharedPtr<T>.
+            // Marker that gates a managed type for use behind BlobRef<T>.
             // ImmutableAnalyzer (TRECS125/126/127) keys on attribute name + Trecs namespace.
             [System.AttributeUsage(
                 System.AttributeTargets.Class | System.AttributeTargets.Interface,
@@ -1075,9 +1074,9 @@ internal static class TrecsStubs
             {
             }
 
-            // Non-generic static helper for SharedPtr<T> (mirrors Trecs.NativeSharedPtr).
+            // Non-generic static helper for BlobRef<T> (mirrors Trecs.NativeBlobRef).
             // The factories themselves don't matter to the analyzer — only that they exist
-            // as generic static methods on a class named SharedPtr in the Trecs namespace.
+            // as generic static methods on a class named BlobRef in the Trecs namespace.
             public static class BlobRef
             {
                 public static BlobRef<T> Alloc<T>(T value) where T : class => default;

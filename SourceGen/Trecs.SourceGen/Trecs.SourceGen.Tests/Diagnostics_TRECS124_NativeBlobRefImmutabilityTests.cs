@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace Trecs.SourceGen.Tests;
 
 /// <summary>
-/// Tests for <see cref="NativeSharedPtrImmutabilityAnalyzer"/> (TRECS124). The
+/// Tests for <see cref="NativeBlobRefImmutabilityAnalyzer"/> (TRECS124). The
 /// analyzer flags <c>NativeBlobRef&lt;T&gt;</c> / <c>NativeSharedRead&lt;T&gt;</c>
 /// and the factory methods on the static <c>Trecs.NativeBlobRef</c> class
 /// when T isn't defensive-copy-safe. Two shapes pass: <c>readonly struct</c>
@@ -17,7 +17,7 @@ namespace Trecs.SourceGen.Tests;
 /// users mutate fields directly during construction).
 /// </summary>
 [TestFixture]
-public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
+public class Diagnostics_TRECS124_NativeBlobRefImmutabilityTests
 {
     [Test]
     public void TRECS124_PrimitiveTypeArg_DoesNotFire()
@@ -409,7 +409,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
     static void AssertFires(string source, string expectedId)
     {
         var diagnostics = GeneratorTestHarness.RunAnalyzers(
-            new DiagnosticAnalyzer[] { new NativeSharedPtrImmutabilityAnalyzer() },
+            new DiagnosticAnalyzer[] { new NativeBlobRefImmutabilityAnalyzer() },
             source
         );
         var diag = diagnostics.FirstOrDefault(d => d.Id == expectedId);
@@ -419,7 +419,7 @@ public class Diagnostics_TRECS124_NativeSharedPtrImmutabilityTests
     static void AssertDoesNotFire(string source, string id)
     {
         var diagnostics = GeneratorTestHarness.RunAnalyzers(
-            new DiagnosticAnalyzer[] { new NativeSharedPtrImmutabilityAnalyzer() },
+            new DiagnosticAnalyzer[] { new NativeBlobRefImmutabilityAnalyzer() },
             source
         );
         var hit = diagnostics.FirstOrDefault(d => d.Id == id);
