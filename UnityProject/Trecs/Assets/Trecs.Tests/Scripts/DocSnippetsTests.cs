@@ -220,9 +220,7 @@ namespace Trecs.Tests
         public void TrecsDictionary_And_GlobalIndexWrapAsJob_Work()
         {
             using var env = EcsTestHelper.CreateEnvironment(
-                settings: null,
                 configure: builder => builder.AddSystem(new DocSnippets.DocGlobalIndexSystem()),
-                globalsTemplate: null,
                 DocSnippets.DocUnitTemplate.Template
             );
 

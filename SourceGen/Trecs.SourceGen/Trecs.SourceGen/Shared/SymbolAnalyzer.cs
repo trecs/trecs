@@ -315,22 +315,28 @@ namespace Trecs.SourceGen.Shared
         }
 
         /// <summary>
-        /// Gets the namespace of a class declaration by walking up to the nearest
-        /// <see cref="BaseNamespaceDeclarationSyntax"/> parent.
+        /// Gets the full namespace of a type declaration by walking all enclosing
+        /// <see cref="BaseNamespaceDeclarationSyntax"/> parents.
         /// </summary>
         public static string GetNamespace(TypeDeclarationSyntax classNode)
         {
-            // Walk up the syntax tree so nested classes resolve to the enclosing namespace.
-            // The immediate parent of a nested class is a TypeDeclarationSyntax, not a
-            // BaseNamespaceDeclarationSyntax — without this walk the iteration generators
-            // would emit their wrapping `partial class Outer { ... }` at top level rather
-            // than inside the user's namespace.
+            List<string>? parts = null;
             for (SyntaxNode? node = classNode.Parent; node != null; node = node.Parent)
             {
                 if (node is BaseNamespaceDeclarationSyntax ns)
-                    return ns.Name.ToString();
+                {
+                    parts ??= new List<string>();
+                    parts.Add(ns.Name.ToString());
+                }
             }
-            return string.Empty;
+
+            if (parts == null)
+                return string.Empty;
+            if (parts.Count == 1)
+                return parts[0];
+
+            parts.Reverse();
+            return string.Join(".", parts);
         }
 
         /// <summary>

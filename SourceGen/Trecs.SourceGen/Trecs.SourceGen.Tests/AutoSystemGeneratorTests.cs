@@ -477,4 +477,38 @@ public class AutoSystemGeneratorTests
 
         Assert.That(run.GenErrors.Count(d => d.Id == "TRECS134"), Is.EqualTo(3), run.Format());
     }
+
+    [Test]
+    public void NestedNamespace_EmitsFullNamespace()
+    {
+        const string source = """
+            namespace Outer
+            {
+                namespace Inner
+                {
+                    public partial struct CPos : Trecs.IEntityComponent { public float X; }
+                    public struct UnitTag : Trecs.ITag { }
+
+                    [Trecs.RunInBurst]
+                    public partial struct NestedSystem : Trecs.ISystem
+                    {
+                        [Trecs.ForEachEntity(typeof(UnitTag))]
+                        [Trecs.WrapAsJob]
+                        static void Step(ref CPos pos) => pos.X += 1;
+
+                        public void Execute() => Step();
+                    }
+                }
+            }
+            """;
+
+        var run = RunSystemAndJobGenerators(source);
+
+        Assert.That(run.CompileErrors, Is.Empty, run.Format());
+        Assert.That(run.GenErrors, Is.Empty, run.Format());
+        Assert.That(
+            Generated(run, "NestedSystem", "ISystemInternal"),
+            Does.Contain("namespace Outer.Inner")
+        );
+    }
 }
