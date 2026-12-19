@@ -119,7 +119,7 @@ namespace Trecs.Tests
         [Test]
         public void ResolverRead_TypeHashMismatch_Throws()
         {
-            // Parity test for NativeSharedPtrResolver.Read: must reject
+            // Parity test for NativeSharedResolver.Read: must reject
             // mismatched type-hashes the same way ResolveUnsafePtr<T> does.
             var (heap, cache) = CreateHeap();
 

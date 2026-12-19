@@ -47,7 +47,7 @@ internal static class TrecsStubs
             public class NativeDisableParallelForRestrictionAttribute : System.Attribute { }
 
             // Allocator enum — generated job code passes Allocator.TempJob into
-            // CreateNativeComponentLookup*ForJob.
+            // CreateComponentLookup*ForJob.
             public enum Allocator { Invalid, None, Temp, TempJob, Persistent }
 
             // NativeList<T> used by InterpolatorJob to collect handles before disposal.
@@ -875,9 +875,9 @@ internal static class TrecsStubs
                     where T : unmanaged, IEntityComponent => default;
                 public (ComponentBufferWrite<T>, int) GetBufferWriteForJob<T>(GroupIndex group)
                     where T : unmanaged, IEntityComponent => default;
-                public ComponentRead<T> GetNativeComponentReadForJob<T>(EntityIndex entityIndex)
+                public ComponentRead<T> GetComponentReadForJob<T>(EntityIndex entityIndex)
                     where T : unmanaged, IEntityComponent => default;
-                public ComponentWrite<T> GetNativeComponentWriteForJob<T>(EntityIndex entityIndex)
+                public ComponentWrite<T> GetComponentWriteForJob<T>(EntityIndex entityIndex)
                     where T : unmanaged, IEntityComponent => default;
                 // Returns (indices, lifetime, count) — emitted code deconstructs the tuple.
                 public (Trecs.Internal.JobSparseIndices, Trecs.Internal.JobIndicesLifetime, int)
@@ -887,33 +887,33 @@ internal static class TrecsStubs
                 public int GetLookupForJob<T>(
                     System.Collections.Generic.IEnumerable<GroupIndex> groups
                 ) where T : unmanaged, IEntityComponent => default;
-                public ComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
+                public ComponentLookupRead<T> CreateComponentLookupReadForJob<T>(
                     int lookup
                 ) where T : unmanaged, IEntityComponent => default;
-                public ComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
+                public ComponentLookupWrite<T> CreateComponentLookupWriteForJob<T>(
                     int lookup
                 ) where T : unmanaged, IEntityComponent => default;
 
                 // Set-related job scheduling helpers. Real impls are extension methods in
                 // com.trecs.core/Scripts/Internal/JobGenSchedulingExtensions.cs.
-                public SetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>()
+                public SetCommandBuffer<TSet> CreateSetCommandBufferForJob<TSet>()
                     where TSet : struct, IEntitySet => default;
-                public Unity.Jobs.JobHandle IncludeNativeSetCommandBufferDepsForJob<TSet>(
+                public Unity.Jobs.JobHandle IncludeSetCommandBufferDepsForJob<TSet>(
                     Unity.Jobs.JobHandle deps
                 ) where TSet : struct, IEntitySet => default;
-                public void TrackNativeSetCommandBufferDepsForJob<TSet>(
+                public void TrackSetCommandBufferDepsForJob<TSet>(
                     Unity.Jobs.JobHandle handle
                 ) where TSet : struct, IEntitySet { }
 
                 public JobSetIndices<TSet> GetSetIndicesForJob<TSet>(GroupIndex group)
                     where TSet : struct, IEntitySet => default;
 
-                public JobSetRead<TSet> CreateNativeSetReadForJob<TSet>()
+                public JobSetRead<TSet> CreateSetReadForJob<TSet>()
                     where TSet : struct, IEntitySet => default;
-                public Unity.Jobs.JobHandle IncludeNativeSetReadDepsForJob<TSet>(
+                public Unity.Jobs.JobHandle IncludeSetReadDepsForJob<TSet>(
                     Unity.Jobs.JobHandle deps
                 ) where TSet : struct, IEntitySet => default;
-                public void TrackNativeSetReadDepsForJob<TSet>(
+                public void TrackSetReadDepsForJob<TSet>(
                     Unity.Jobs.JobHandle handle
                 ) where TSet : struct, IEntitySet { }
 

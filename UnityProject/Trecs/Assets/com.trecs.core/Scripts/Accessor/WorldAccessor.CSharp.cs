@@ -344,7 +344,7 @@ namespace Trecs
 
         internal NativeHeap NativeUniqueChunkStore => World.HeapAllocator.NativeUniqueChunkStore;
 
-        internal ref NativeSharedPtrResolver NativeSharedPtrResolver =>
+        internal ref NativeSharedResolver NativeSharedResolver =>
             ref World.HeapAllocator.NativeSharedHeap.Resolver;
 
         // Carries the role: a Variable-role resolver fails at Write open in Burst jobs.

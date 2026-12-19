@@ -10,12 +10,12 @@ namespace Trecs.Tests
     public class ComponentLookupTests
     {
         static ComponentLookupRead<TestInt> CreateLookupRead(WorldAccessor a, TagSet tags) =>
-            a.CreateNativeComponentLookupReadForJob<TestInt>(
+            a.CreateComponentLookupReadForJob<TestInt>(
                 a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 
         static ComponentLookupWrite<TestInt> CreateLookupWrite(WorldAccessor a, TagSet tags) =>
-            a.CreateNativeComponentLookupWriteForJob<TestInt>(
+            a.CreateComponentLookupWriteForJob<TestInt>(
                 a.GetLookupForJob<TestInt>(a.WorldInfo.GetGroupsWithTags(tags))
             );
 

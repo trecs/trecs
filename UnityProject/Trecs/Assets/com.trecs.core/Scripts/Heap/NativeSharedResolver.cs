@@ -36,12 +36,12 @@ namespace Trecs.Internal
     /// Uses a chunked side-table directory identical in structure to <see cref="NativeHeapResolver"/>,
     /// enabling main-thread allocations concurrent with job reads.
     /// </summary>
-    public readonly unsafe struct NativeSharedPtrResolver
+    public readonly unsafe struct NativeSharedResolver
     {
         [NativeDisableContainerSafetyRestriction]
         readonly NativeArray<IntPtr> _chunkDirectory;
 
-        internal NativeSharedPtrResolver(NativeArray<IntPtr> chunkDirectory)
+        internal NativeSharedResolver(NativeArray<IntPtr> chunkDirectory)
         {
             _chunkDirectory = NativeHeapResolver.WithFreeSafety(chunkDirectory);
         }

@@ -527,7 +527,7 @@ public class IncrementalCacheTests
     {
         // FromWorldFieldKind.ComponentLookupWrite — cross-group hoisted
         // write lookup. Exercises the NeedsHoistedGroups path, the per-group
-        // dep tracking loop, and the CreateNativeComponentLookupWriteForJob emission.
+        // dep tracking loop, and the CreateComponentLookupWriteForJob emission.
         const string source = """
             namespace Sample
             {
@@ -774,7 +774,7 @@ public class IncrementalCacheTests
     {
         // AutoJobParamRoleKind.SetCommandBuffer via [FromWorld] — exercises the
         // SetCommandBuffer projection path: no schedule param (set type on the
-        // generic arg), CreateNativeSetCommandBufferForJob + dep tracking.
+        // generic arg), CreateSetCommandBufferForJob + dep tracking.
         const string source = """
             namespace Sample
             {

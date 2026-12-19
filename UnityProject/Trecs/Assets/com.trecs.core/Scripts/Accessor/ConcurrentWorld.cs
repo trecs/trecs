@@ -40,8 +40,8 @@ namespace Trecs
         public int SchedulerIndex;
         public EntityHandleMap EntityIds;
         public AccessorFlags Flags;
-        public NativeSharedPtrResolver SharedPtrResolver;
-        public InputNativeSharedPtrResolver InputSharedPtrResolver;
+        public NativeSharedResolver SharedResolver;
+        public InputNativeSharedResolver InputSharedResolver;
         public InputNativeUniqueResolver InputUniqueResolver;
         public NativeHeapResolver ChunkStoreResolver;
         public NativeHashMap<SetId, NativeSetDeferredQueues> DeferredQueues;
@@ -132,14 +132,14 @@ namespace Trecs
         /// Provides read-only shared pointer resolution for use in Burst jobs.
         /// Only resolves entries flushed to the native heap (not pending adds from the current frame).
         /// </summary>
-        internal readonly NativeSharedPtrResolver SharedPtrResolver => _state->SharedPtrResolver;
+        internal readonly NativeSharedResolver SharedResolver => _state->SharedResolver;
 
         internal readonly int AccessorId => _state->AccessorId;
 
         internal readonly bool IsFixed => _state->IsFixed != 0;
 
-        internal readonly InputNativeSharedPtrResolver InputSharedPtrResolver =>
-            _state->InputSharedPtrResolver;
+        internal readonly InputNativeSharedResolver InputSharedResolver =>
+            _state->InputSharedResolver;
 
         internal readonly InputNativeUniqueResolver InputUniqueResolver =>
             _state->InputUniqueResolver;

@@ -37,7 +37,7 @@ namespace Trecs.Internal
 
         bool _isDisposed;
         int _liveCount;
-        NativeSharedPtrResolver _resolver;
+        NativeSharedResolver _resolver;
 
         public NativeSharedHeap(TrecsLog log, BlobCache store)
         {
@@ -56,7 +56,7 @@ namespace Trecs.Internal
 
             EnsureSideTableLength(1);
 
-            _resolver = new NativeSharedPtrResolver(_chunkDirectory);
+            _resolver = new NativeSharedResolver(_chunkDirectory);
         }
 
         public int NumEntries
@@ -68,7 +68,7 @@ namespace Trecs.Internal
             }
         }
 
-        public ref NativeSharedPtrResolver Resolver
+        public ref NativeSharedResolver Resolver
         {
             get
             {
@@ -213,7 +213,7 @@ namespace Trecs.Internal
                 }
             );
 
-            var handleValue = NativeSharedPtrResolver.EncodeHandle(nextGen, (uint)slotIdx);
+            var handleValue = NativeSharedResolver.EncodeHandle(nextGen, (uint)slotIdx);
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts[handleValue] = 1;
@@ -243,7 +243,7 @@ namespace Trecs.Internal
             _densePayloads[denseIdx] = payload;
 
             var entry = GetEntry(slotIdx);
-            var handleValue = NativeSharedPtrResolver.EncodeHandle(entry.Generation, (uint)slotIdx);
+            var handleValue = NativeSharedResolver.EncodeHandle(entry.Generation, (uint)slotIdx);
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _activeHandleRefCounts.TryGetValue(handleValue, out var debugCount);
@@ -644,7 +644,7 @@ namespace Trecs.Internal
                     _sparseToDense[slotIdx] = n;
 
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
-                    var handleValue = NativeSharedPtrResolver.EncodeHandle(
+                    var handleValue = NativeSharedResolver.EncodeHandle(
                         payload.Generation,
                         (uint)slotIdx
                     );

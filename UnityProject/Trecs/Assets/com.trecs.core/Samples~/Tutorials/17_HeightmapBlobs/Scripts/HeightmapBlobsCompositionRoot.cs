@@ -19,7 +19,7 @@ namespace Trecs.Samples.HeightmapBlobs
     ///   struct <see cref="NativeHeightmapData"/> behind a
     ///   <see cref="NativeBlobRef{T}"/>, sampled inside a Burst-compiled
     ///   <c>[WrapAsJob]</c> static method that resolves the handle via
-    ///   <see cref="ConcurrentWorld.SharedPtrResolver"/>. Heights live
+    ///   <see cref="ConcurrentWorld.SharedResolver"/>. Heights live
     ///   inline in a <c>FixedArray256{float}</c>; seeded by
     ///   <c>NativeBlobRef.Alloc(in value)</c> with the by-value copy
     ///   that implies.</item>

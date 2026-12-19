@@ -197,7 +197,7 @@ namespace Trecs.Tests
             var group = a.WorldInfo.GetSingleGroupWithTags(TestTags.Alpha);
 
             a.GetBufferReadForJob<TestInt>(group);
-            a.GetNativeComponentWriteForJob<TestInt>(new EntityIndex(0, group));
+            a.GetComponentWriteForJob<TestInt>(new EntityIndex(0, group));
 
             var recorder = new Recorder();
             env.World.SetAccessRecorder(recorder);

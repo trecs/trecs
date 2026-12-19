@@ -381,7 +381,7 @@ namespace Trecs
         /// <see cref="BlobCacheSettings.HighWaterMarkMultiplier"/>.
         /// <para><b>Main-thread only</b> and must not be called while a job is
         /// reading from any store's memory cache — a concurrent eviction can free
-        /// entries that jobs may be reading via <see cref="NativeSharedPtrResolver"/>.
+        /// entries that jobs may be reading via <see cref="NativeSharedResolver"/>.
         /// The hot-path trigger paths (<c>AllocXxxBlob</c>, handle-dispose) all
         /// already satisfy <see cref="AssertMainThreadAndNotDisposed"/>.</para>
         /// </summary>

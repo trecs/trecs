@@ -1210,13 +1210,13 @@ namespace Trecs.Tests
                 new LookupInputWriteJob().Schedule(fixedAccessor).Complete()
             );
 
-            // Legacy path: CreateNativeComponentLookupWriteForJob must enforce the same rules.
+            // Legacy path: CreateComponentLookupWriteForJob must enforce the same rules.
             var groups = env.Accessor.WorldInfo.GetGroupsWithTagsAndComponents<WritePhaseSimComp>(
                 TagSet.FromTags(TestTags.Alpha)
             );
             int lookup = variableAccessor.GetLookupForJob<WritePhaseSimComp>(groups);
             NAssert.Throws<InvalidOperationException>(() =>
-                variableAccessor.CreateNativeComponentLookupWriteForJob<WritePhaseSimComp>(lookup)
+                variableAccessor.CreateComponentLookupWriteForJob<WritePhaseSimComp>(lookup)
             );
         }
 

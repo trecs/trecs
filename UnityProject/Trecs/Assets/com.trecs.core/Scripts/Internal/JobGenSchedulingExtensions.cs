@@ -96,7 +96,7 @@ namespace Trecs.Internal
         ) => world.GetEntityHandleBufferForJobScheduling(group);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ComponentRead<T> GetNativeComponentReadForJob<T>(
+        public static ComponentRead<T> GetComponentReadForJob<T>(
             this WorldAccessor world,
             EntityIndex entityIndex
         )
@@ -104,7 +104,7 @@ namespace Trecs.Internal
             world.GetComponentReadForJobScheduling<T>(entityIndex);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ComponentWrite<T> GetNativeComponentWriteForJob<T>(
+        public static ComponentWrite<T> GetComponentWriteForJob<T>(
             this WorldAccessor world,
             EntityIndex entityIndex
         )
@@ -120,7 +120,7 @@ namespace Trecs.Internal
 
         /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ComponentLookupRead<T> CreateNativeComponentLookupReadForJob<T>(
+        public static ComponentLookupRead<T> CreateComponentLookupReadForJob<T>(
             this WorldAccessor world,
             int lookup
         )
@@ -139,7 +139,7 @@ namespace Trecs.Internal
 
         /// <param name="lookup">As of <see cref="GetLookupForJob"/>.</param>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static ComponentLookupWrite<T> CreateNativeComponentLookupWriteForJob<T>(
+        public static ComponentLookupWrite<T> CreateComponentLookupWriteForJob<T>(
             this WorldAccessor world,
             int lookup
         )
@@ -175,7 +175,7 @@ namespace Trecs.Internal
         // ── SetCommandBuffer (job-side set writes, flushed by SetFlushJob) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static SetCommandBuffer<TSet> CreateNativeSetCommandBufferForJob<TSet>(
+        public static SetCommandBuffer<TSet> CreateSetCommandBufferForJob<TSet>(
             this WorldAccessor world
         )
             where TSet : struct, IEntitySet
@@ -185,7 +185,7 @@ namespace Trecs.Internal
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static JobHandle IncludeNativeSetCommandBufferDepsForJob<TSet>(
+        public static JobHandle IncludeSetCommandBufferDepsForJob<TSet>(
             this WorldAccessor world,
             JobHandle deps
         )
@@ -200,7 +200,7 @@ namespace Trecs.Internal
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void TrackNativeSetCommandBufferDepsForJob<TSet>(
+        public static unsafe void TrackSetCommandBufferDepsForJob<TSet>(
             this WorldAccessor world,
             JobHandle handle
         )
@@ -251,7 +251,7 @@ namespace Trecs.Internal
         // ── JobSetRead (read + deferred set ops) ──
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static JobSetRead<TSet> CreateNativeSetReadForJob<TSet>(this WorldAccessor world)
+        public static JobSetRead<TSet> CreateSetReadForJob<TSet>(this WorldAccessor world)
             where TSet : struct, IEntitySet
         {
             var collection = world.GetSetForJobScheduling<TSet>();
@@ -259,7 +259,7 @@ namespace Trecs.Internal
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static JobHandle IncludeNativeSetReadDepsForJob<TSet>(
+        public static JobHandle IncludeSetReadDepsForJob<TSet>(
             this WorldAccessor world,
             JobHandle deps
         )
@@ -275,10 +275,7 @@ namespace Trecs.Internal
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static void TrackNativeSetReadDepsForJob<TSet>(
-            this WorldAccessor world,
-            JobHandle handle
-        )
+        public static void TrackSetReadDepsForJob<TSet>(this WorldAccessor world, JobHandle handle)
             where TSet : struct, IEntitySet
         {
             var setId = EntitySet<TSet>.Value.Id;

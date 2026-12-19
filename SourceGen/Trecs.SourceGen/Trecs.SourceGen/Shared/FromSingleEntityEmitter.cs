@@ -113,8 +113,8 @@ namespace Trecs.SourceGen.Shared
                 else
                 {
                     var method = e.IsComponentWrite
-                        ? "GetNativeComponentWriteForJob"
-                        : "GetNativeComponentReadForJob";
+                        ? "GetComponentWriteForJob"
+                        : "GetComponentReadForJob";
                     sb.AppendLine(
                         $"{body}{GenPrefix}job.{e.JobFieldAssignmentLhs} = {GenPrefix}world.{method}<{e.ComponentTypeDisplay}>({ei});"
                     );

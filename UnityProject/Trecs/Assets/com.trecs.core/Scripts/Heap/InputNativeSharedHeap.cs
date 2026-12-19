@@ -25,7 +25,7 @@ namespace Trecs
         readonly Dictionary<BlobId, PtrHandle> _blobIdToHandle = new();
         readonly Dictionary<PtrHandle, BlobId> _handleToBlobId = new();
         readonly Dictionary<BlobId, int> _blobIdRefCount = new();
-        InputNativeSharedPtrResolver _resolver;
+        InputNativeSharedResolver _resolver;
 
         uint _nextHandleId = 1;
         bool _isDisposed;
@@ -52,7 +52,7 @@ namespace Trecs
                 16,
                 Allocator.Persistent
             );
-            _resolver = new InputNativeSharedPtrResolver(_resolverEntries);
+            _resolver = new InputNativeSharedResolver(_resolverEntries);
         }
 
         public int NumLiveFrames
@@ -64,7 +64,7 @@ namespace Trecs
             }
         }
 
-        public ref InputNativeSharedPtrResolver Resolver
+        public ref InputNativeSharedResolver Resolver
         {
             get
             {

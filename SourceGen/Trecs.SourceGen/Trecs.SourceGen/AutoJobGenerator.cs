@@ -2204,11 +2204,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
+                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
+                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
             }
 
@@ -2249,11 +2249,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateNativeSetReadForJob<{p.SetTypeArg}>();"
+                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateSetReadForJob<{p.SetTypeArg}>();"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateNativeSetCommandBufferForJob<{p.SetTypeArg}>();"
+                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateSetCommandBufferForJob<{p.SetTypeArg}>();"
                     );
             }
 
@@ -2282,11 +2282,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}world.TrackNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
+                        $"{innerBody}{GenPrefix}world.TrackSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}world.TrackNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
+                        $"{innerBody}{GenPrefix}world.TrackSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
             }
 
@@ -2388,11 +2388,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
+                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
+                        $"{innerBody}{GenPrefix}deps = {GenPrefix}world.IncludeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}deps);"
                     );
             }
 
@@ -2433,11 +2433,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateNativeSetReadForJob<{p.SetTypeArg}>();"
+                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nsr_{p.Name} = {GenPrefix}world.CreateSetReadForJob<{p.SetTypeArg}>();"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateNativeSetCommandBufferForJob<{p.SetTypeArg}>();"
+                        $"{innerBody}{GenPrefix}job.{FromWorldEmitter.JobFieldPrefix}nscb_{p.Name} = {GenPrefix}world.CreateSetCommandBufferForJob<{p.SetTypeArg}>();"
                     );
             }
 
@@ -2471,11 +2471,11 @@ namespace Trecs.SourceGen
             {
                 if (p.Role == AutoJobParamRoleKind.JobSetRead)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}world.TrackNativeSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
+                        $"{innerBody}{GenPrefix}world.TrackSetReadDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
                 else if (p.Role == AutoJobParamRoleKind.SetCommandBuffer)
                     sb.AppendLine(
-                        $"{innerBody}{GenPrefix}world.TrackNativeSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
+                        $"{innerBody}{GenPrefix}world.TrackSetCommandBufferDepsForJob<{p.SetTypeArg}>({GenPrefix}handle);"
                     );
             }
 

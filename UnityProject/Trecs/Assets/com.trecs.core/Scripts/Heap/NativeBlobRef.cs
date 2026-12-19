@@ -169,7 +169,7 @@ namespace Trecs
         {
             if (Handle.IsInput)
             {
-                var inputEntry = world.InputSharedPtrResolver.ResolveEntry<T>(Handle);
+                var inputEntry = world.InputSharedResolver.ResolveEntry<T>(Handle);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
                 return new NativeSharedRead<T>(
                     inputEntry.Ptr.ToPointer(),
@@ -187,7 +187,7 @@ namespace Trecs
             }
 
             CheckWorldScope();
-            var entry = world.SharedPtrResolver.ResolveEntryWithSlotPtr<T>(
+            var entry = world.SharedResolver.ResolveEntryWithSlotPtr<T>(
                 Handle.Value,
                 out var slotPtr
             );

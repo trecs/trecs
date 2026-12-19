@@ -155,7 +155,7 @@ namespace Trecs.Samples.HeightmapBlobs
     // ─── Native flavor ─────────────────────────────────────────────────
     // NativeHeightmapData is an unmanaged struct, so it lives behind a
     // NativeBlobRef<T> on the native shared heap and can be read by
-    // Burst-compiled jobs via NativeSharedPtrResolver.
+    // Burst-compiled jobs via NativeSharedResolver.
 
     /// <summary>
     /// Unmanaged heightmap blob: the descriptor plus a 16×16 (256-element)
@@ -206,7 +206,7 @@ namespace Trecs.Samples.HeightmapBlobs
     /// References the shared native heightmap. <see cref="NativeBlobRef{T}"/>
     /// is a 4-byte value type and the blob it points at is unmanaged, so
     /// the system that reads it can run as a Burst-compiled job that
-    /// resolves the handle via <c>NativeSharedPtrResolver</c>.
+    /// resolves the handle via <c>NativeSharedResolver</c>.
     /// </summary>
     [Unwrap]
     public partial struct NativeHeightmapRef : IEntityComponent

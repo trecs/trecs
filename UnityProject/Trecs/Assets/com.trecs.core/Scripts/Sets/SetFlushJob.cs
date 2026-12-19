@@ -12,7 +12,7 @@ namespace Trecs
     /// data, making the writes visible to subsequent reader jobs.
     ///
     /// Scheduled eagerly after every writer job by
-    /// <see cref="JobGenSchedulingExtensions.TrackNativeSetCommandBufferDepsForJob{TSet}"/>,
+    /// <see cref="JobGenSchedulingExtensions.TrackSetCommandBufferDepsForJob{TSet}"/>,
     /// and tracked as the new writer so readers naturally depend on it.
     ///
     /// If the writer queued a <see cref="SetCommandBuffer{TSet}.Clear"/>, all

@@ -147,7 +147,7 @@ namespace Trecs.Samples.HeightmapBlobs
         void InitializeNative(WorldAccessor world, HeightmapDescriptor descriptor, BlobId blobId)
         {
             // NativeBlobRef is for unmanaged blobs and lets Burst jobs
-            // resolve the data via NativeSharedPtrResolver. Same cache-miss /
+            // resolve the data via NativeSharedResolver. Same cache-miss /
             // cache-hit logic as the managed path.
             //
             // The blob is a NativeHeightmapData struct that fits inline

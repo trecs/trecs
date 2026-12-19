@@ -37,12 +37,12 @@ namespace Trecs.Internal
     /// the input phase. Safe without a pending queue because input allocations and job reads
     /// occur in non-overlapping phases.
     /// </summary>
-    public readonly struct InputNativeSharedPtrResolver
+    public readonly struct InputNativeSharedResolver
     {
         [Unity.Collections.ReadOnly]
         readonly NativeHashMap<PtrHandle, InputNativeSharedHeapEntry> _entries;
 
-        internal InputNativeSharedPtrResolver(
+        internal InputNativeSharedResolver(
             NativeHashMap<PtrHandle, InputNativeSharedHeapEntry> entries
         )
         {
@@ -74,7 +74,7 @@ namespace Trecs.Internal
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         static void ThrowNotFound(long handle, int typeHash) =>
             throw new InvalidOperationException(
-                $"InputNativeSharedPtrResolver could not resolve handle {handle} for type hash {typeHash}."
+                $"InputNativeSharedResolver could not resolve handle {handle} for type hash {typeHash}."
             );
     }
 }

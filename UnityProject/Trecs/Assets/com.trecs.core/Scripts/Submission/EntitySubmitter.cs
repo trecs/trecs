@@ -1534,8 +1534,8 @@ namespace Trecs.Internal
                 SchedulerIndex = schedulerIndex,
                 EntityIds = _entitiesQuerier._entityLocator,
                 Flags = flags,
-                SharedPtrResolver = _nativeSharedHeap.Resolver,
-                InputSharedPtrResolver = _inputNativeSharedHeap.Resolver,
+                SharedResolver = _nativeSharedHeap.Resolver,
+                InputSharedResolver = _inputNativeSharedHeap.Resolver,
                 InputUniqueResolver = _jobScheduler.Data.InputResolver,
                 // Stamped with the role, so the Write paths of Burst jobs (TrecsList.Write,
                 // NativeHeapPtr.Write) reject Variable-role callers at Open time.

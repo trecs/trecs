@@ -127,7 +127,7 @@ namespace Trecs.Tests
         [BurstCompile]
         struct ReadBlobJob : IJob
         {
-            public NativeSharedPtrResolver Resolver;
+            public NativeSharedResolver Resolver;
             public uint Handle;
             public NativeReference<int> Result;
 
