@@ -79,7 +79,7 @@ namespace Trecs.Internal
         {
             ThrowGroupNotInLookupManaged<T>(group);
             throw new InvalidOperationException(
-                "NativeComponentLookup: the entity's group is not in this lookup's permitted group set. Add the group to the lookup's [FromWorld] or schedule-time TagSet."
+                "ComponentLookup: the entity's group is not in this lookup's permitted group set. Add the group to the lookup's [FromWorld] or schedule-time TagSet."
             );
         }
 
@@ -87,7 +87,7 @@ namespace Trecs.Internal
         [BurstDiscard]
         static void ThrowGroupNotInLookupManaged<T>(GroupIndex group)
         {
-            var containerName = $"NativeComponentLookup<{typeof(T).Name}>";
+            var containerName = $"ComponentLookup<{typeof(T).Name}>";
             throw new GroupNotInContainerException(
                 containerName,
                 group.GetHashCode(),
