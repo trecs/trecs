@@ -9,18 +9,18 @@ A progressive tutorial series plus full game samples. Each builds on the previou
 | 01 | [Hello Entity](01-hello-entity.md) | Components, tags, templates, systems, world setup |
 | 02 | [Spawn & Destroy](02-spawn-and-destroy.md) | Entity lifecycle, dynamic spawning, timed destruction |
 | 03 | [Aspects](03-aspects.md) | Bundled component access for clean iteration |
-| 04 | [Predator Prey](04-predator-prey.md) | Cross-entity references, template inheritance, event cleanup |
-| 05 | [Job System](05-job-system.md) | Burst compilation, parallel jobs, WrapAsJob |
+| 04 | [Predator Prey](04-predator-prey.md) | Cross-entity references, template inheritance |
+| 05 | [Job System](05-job-system.md) | Burst compilation, parallel jobs, `[WrapAsJob]`, manual job structs |
 | 06 | [Partitions](06-partitions.md) | Template partitions, partition transitions, partition-filtered iteration |
-| 07 | [Feeding Frenzy](07-feeding-frenzy.md) | Complex simulation, visual smoothing, multiple interacting systems |
+| 07 | [Feeding Frenzy](07-feeding-frenzy.md) | Complex simulation, visual smoothing, Burst struct systems, multiple interacting systems |
 | 08 | [Sets](08-sets.md) | Dynamic entity subsets, overlapping membership |
 | 09 | [Interpolation](09-interpolation.md) | Fixed-to-variable timestep interpolation |
-| 10 | [Dynamic Collections](10-dynamic-collections.md) | Five trail-storage strategies: UniquePtr Queue, FixedArray, FixedList, TrecsList, TrecsArray |
+| 10 | [Dynamic Collections](10-dynamic-collections.md) | Five trail-storage strategies: `ObjectRef` Queue, `FixedArray`, `FixedList`, `TrecsList`, `TrecsArray` |
 | 13 | [Aspect Interfaces](13-aspect-interfaces.md) | Shared aspect contracts via `partial interface` for reusable cross-species helpers |
-| 14 | [Blob Seed Pattern](14-blob-seed-pattern.md) | Content-pipeline-stable `BlobId`s for shared immutable assets on the heap |
-| 15 | [Reactive Events](15-reactive-events.md) | `OnAdded` / `OnRemoved` observers for cleanup and stat tracking |
-| 16 | [Multiple Worlds](16-multiple-worlds.md) | Two independent `World` instances ticking side-by-side |
-| 17 | [Heightmap Blobs](17-heightmap-blobs.md) | Content-derived `BlobId`s via `UniqueHashGenerator`, plus a `NativeSharedPtr` Burst-job variant |
+| 14 | [Blob Seed Pattern](14-blob-seed-pattern.md) | Content-pipeline-stable `BlobId`s for shared immutable `BlobRef` assets |
+| 15 | [Reactive Events](15-reactive-events.md) | `World.Events` observers, declarative Burst `[OnRemoved]` callbacks, and `[OnSubmissionCompleted]` frame hooks |
+| 16 | [Multiple Worlds](16-multiple-worlds.md) | Two independent `World` instances ticking side by side |
+| 17 | [Heightmap Blobs](17-heightmap-blobs.md) | Content-derived `BlobId`s via `UniqueHashGenerator`, plus inline and `BlobBuilder` `NativeBlobRef` Burst-job variants |
 
 ## Game samples
 

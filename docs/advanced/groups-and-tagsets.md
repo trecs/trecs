@@ -1,6 +1,6 @@
 # Groups, GroupIndex & TagSets
 
-This page covers the low-level storage model behind [tags](../core/tags.md). Most users interact with tags through templates and `[ForEachEntity]` attributes and don't need these APIs. They're useful for high performance job scheduling, dynamic queries, or tooling.
+This page covers the low-level storage model behind [tags](../core/tags.md). Most users interact with tags through templates and `[ForEachEntity]` attributes and don't need these APIs. They are useful for high-performance job scheduling, dynamic queries, or tooling.
 
 It can also be useful to understand conceptually since it's fundamental to how Trecs works.
 
@@ -41,7 +41,7 @@ Groups are the foundation of Trecs' performance model:
 
 ## GroupSlices
 
-`GroupSlices()` is a low-level iteration pattern that gives direct access to component buffers per group. It bypasses the per-entity abstraction and can be more efficient for bulk operations, but requires you to manage group-level access yourself.
+`GroupSlices()` is a low-level iteration pattern that provides direct access to component buffers per group (both dense and sparse `GroupSlices()` automatically skip empty groups, and both work in Burst). It bypasses per-entity views for bulk loops at the cost of managing group-level access yourself.
 
 ### Dense GroupSlices
 
@@ -95,25 +95,27 @@ TagSet tags = TagSet.FromTags(Tag<GameTags.Player>.Value, Tag<GameTags.Enemy>.Va
 TagSet combined = playerTags.CombineWith(TagSet<GameTags.Active>.Value);
 ```
 
-`TagSet` uses a stable identity (the `Id` property), so it's safe to serialize — the same tag combination produces the same value across runs.
+`TagSet` uses a stable identity (the `Id` property), so it is safe to serialize — the same tag combination produces the same value across runs. Inside Burst code, use `TagSet.BurstableFromTags<T1, ...>()` to construct a `TagSet` without managed static initialization.
 
 ## GroupIndex
 
-`GroupIndex` is the runtime handle the core ECS plumbing uses to index into per-group storage (component buffers, sets, events). It's a `ushort` internally.
+`GroupIndex` is the 1-based `ushort` runtime handle (`0` is `GroupIndex.Null`; up to 65,535 groups) used internally to index per-group storage (component buffers, sets, events).
 
 ```csharp
-// Resolve a TagSet to its GroupIndex (main-thread world queries)
-GroupIndex playerGroup = worldInfo.GetSingleGroupWithTags(TagSet<GameTags.Player>.Value);
+// Resolve a TagSet to its single matching GroupIndex (throws InvalidOperationException if 0 or >1 groups match)
+GroupIndex playerGroup = accessor.WorldInfo.GetSingleGroupWithTags(TagSet<GameTags.Player>.Value);
 
-// Null check
-if (playerGroup.IsNull) { /* no group registered for this tag combination */ }
-
-// Use with per-group APIs (on a WorldAccessor)
-var positions = accessor.ComponentBuffer<Position>(playerGroup).Read;
-int count = accessor.CountEntitiesInGroup(playerGroup);
+// Zero-allocation, Burst-compatible group enumeration and inspection
+foreach (GroupIndex group in accessor.Query().WithTags<GameTags.Player>().Groups())
+{
+    bool hasVel = accessor.GroupHasComponent<Velocity>(group);
+    bool isActive = accessor.GroupHasTag<GameTags.Active>(group);
+    var positions = accessor.ComponentBuffer<Position>(group).Read;
+    int count = accessor.CountEntitiesInGroup(group);
+}
 ```
 
-`GroupIndex` values are assigned sequentially during `WorldBuilder.Build()` and are stable for the lifetime of a `World`. They are **not** stable across runs — don't store them on disk. Persist the `TagSet` and resolve back to a `GroupIndex` after load.
+Use `QueryBuilder.Matches(group)` to test whether a `GroupIndex` matches a query in Burst, and `WorldInfo.ToGroupIndex(tagSet)` / `ToTagSet(group)` in C# to convert between exact `TagSet` and `GroupIndex` values. `GroupIndex` values are assigned sequentially during `WorldBuilder.Build()` and are stable only for one `World`'s lifetime — persist the `TagSet` instead of `GroupIndex`.
 
 Event callbacks receive `GroupIndex` directly when iterating ranges:
 
@@ -134,9 +136,9 @@ Tag playerTag = Tag<GameTags.Player>.Value;
 
 The tags you pass to `AddEntity<...>()` are a **filter**, not a label. Trecs picks the registered group whose tag set contains every tag you passed:
 
-- **One group matches** → that's the target.
-- **Several match, all from different partitions on the same template** → the one with the fewest tags wins, as long as it's a unique minimum.
-- **Matches span multiple templates, or several tie at the smallest size** → throws ambiguous.
+- **One group matches:** that group is the target.
+- **Several groups match, all from partitions of the same template:** the group with the fewest tags wins, provided it has a unique minimum size and its tag set is a subset of every other matching group's tag set.
+- **Matches span multiple templates, or no unique subset minimum exists:** throws `InvalidOperationException` (ambiguous tag set).
 
 ```csharp
 // Given the two templates above ({Player, Character} and {Enemy, Character}):

@@ -8,8 +8,8 @@ Two independent Trecs `World` instances running side-by-side in one Unity scene.
 
 Two worlds tick every frame:
 
-- **World A** -- spawns red spheres around `x = -3`, every 0.5 s, lifetime 3 s.
-- **World B** -- spawns blue cubes around `x = +3`, every 0.7 s, lifetime 3 s.
+- **World A** — spawns red spheres around `x = -3`, every 0.5 s, lifetime 3 s.
+- **World B** — spawns blue cubes around `x = +3`, every 0.7 s, lifetime 3 s.
 
 Each world has its own `WorldBuilder`, `World`, system instances, and entity store. They share a `Construct()` call but otherwise know nothing about each other.
 
@@ -121,7 +121,7 @@ disposables = new()
 };
 ```
 
-Each world ticks independently. If you wanted to pause one world while the other runs, you would simply skip its `Tick()` call. Worlds maintain independent fixed-update accumulators, so a paused world resumes where it left off -- it doesn't try to catch up missed simulation time.
+Each world ticks independently. If you wanted to pause one world while the other runs, you would simply skip its `Tick()` call. Worlds maintain independent fixed-update accumulators, so a paused world resumes where it left off — it doesn't try to catch up missed simulation time.
 
 ## Per-world GameObject managers
 

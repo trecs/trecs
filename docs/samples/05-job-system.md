@@ -82,7 +82,7 @@ public partial class ParticleMoveSystem : ISystem
 }
 ```
 
-The job version is `static` and uses `ConcurrentWorld`; the main-thread version is an instance method that accesses `World` directly.
+The job version is `static` and uses `ConcurrentWorld`; the main-thread version is an instance method that accesses `World` directly. Because Burst is opt-in in Trecs, `[RunInBurst]` on `ParticleMoveSystem` compiles the generated `[WrapAsJob]` job with Burst.
 
 The source generator emits a job struct that calls the static method per entity, plus a wrapper that resolves groups, wires dependencies, and schedules:
 
@@ -148,7 +148,8 @@ The sort key controls the deterministic post-submission order of entities create
 
 ## Concepts introduced
 
-- **`[WrapAsJob]`** — source-generated parallel Burst iteration. See [Jobs & Burst](../performance/jobs-and-burst.md).
+- **`[RunInBurst]` & `[WrapAsJob]`** — opt-in Burst compilation and source-generated parallel iteration. See [Jobs & Burst](../performance/jobs-and-burst.md).
+- **`ref var rng = ref World.Rng`** — binding `Rng` by `ref` in `ParticleSpawnerSystem` so draws advance the world's RNG stream. See [Time & RNG](../advanced/time-and-rng.md).
 - **`ConcurrentWorld`** — structural operations and reads inside jobs. See [Advanced Job Features](../advanced/advanced-jobs.md).
 - **`ReserveEntityHandles`** — pre-allocate stable handles before parallel creation.
 - **Sort keys** — deterministic ordering of job-created entities. See [Structural Changes](../entity-management/structural-changes.md).

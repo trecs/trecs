@@ -22,8 +22,8 @@ A high-performance Entity Component System framework for Unity, designed for **d
 ## Features
 
 - **Cache-friendly storage.** Components live in contiguous structure-of-arrays buffers grouped by tag set.
-- **Composable building blocks.** Aspects bundle component access; sets give sparse subsets without restructuring storage; templates declare entity blueprints with inheritance and partitions; `SharedPtr` / `UniquePtr` let components reference heap data.
-- **Burst and Jobs out of the box.** A source generator emits job structs and chains `JobHandle` dependencies from the components you read and write — no manual wiring.
+- **Composable building blocks.** Aspects bundle component access; sets provide sparse subsets without restructuring storage; templates declare entity blueprints with inheritance and partitions; `ObjectRef` / `BlobRef` / `NativeHeapPtr` / `NativeBlobRef` and dynamic collections (`TrecsList`, `TrecsArray`, `TrecsDictionary`) let components reference heap data.
+- **Burst and Jobs with automatic dependency tracking.** A source generator emits parallel jobs from `[WrapAsJob]` methods or manual job structs, compiles opted-in struct systems and entity callbacks with Burst (`[RunInBurst]` or `BurstByDefault`), and chains `JobHandle` dependencies from component reads and writes automatically.
 - **Deterministic by construction.** Fixed-timestep simulation, seeded RNG, isolated input, and built-in snapshot / record / replay with desync detection.
 - **Editor tooling.** A live entity inspector and a record / scrub / fork timeline window for diagnosing transient bugs.
 
@@ -61,8 +61,9 @@ var world = new WorldBuilder()
     .BuildAndInitialize();
 
 // In a MonoBehaviour:
-void Update()    => world.Tick();
-void OnDestroy() => world.Dispose();
+void Update()     => world.Tick();
+void LateUpdate() => world.LateTick();
+void OnDestroy()  => world.Dispose();
 ```
 
 `World` inside a system body is a source-generated property — your access into the running world for that phase. See [Getting Started](https://trecs.github.io/trecs/getting-started/) for the full walkthrough, or the [Glossary](https://trecs.github.io/trecs/glossary/) for a one-stop reference of the terminology.
@@ -113,20 +114,20 @@ The project includes 17 samples covering everything from basic entity creation t
 | 01 Hello Entity | Components, tags, templates, systems, world setup |
 | 02 Spawn & Destroy | Entity lifecycle, dynamic spawning, timed destruction |
 | 03 Aspects | Bundled component access for clean iteration |
-| 04 Predator Prey | Cross-entity references, template inheritance, event cleanup |
-| 05 Job System | Burst compilation, parallel jobs, WrapAsJob |
+| 04 Predator Prey | Cross-entity references, template inheritance |
+| 05 Job System | Burst compilation, parallel jobs, `[WrapAsJob]`, manual job structs |
 | 06 Partitions | Template partitions, partition transitions, partition-filtered iteration |
-| 07 Feeding Frenzy | Complex simulation, visual smoothing, multiple interacting systems |
+| 07 Feeding Frenzy | Complex simulation, visual smoothing, Burst struct systems, multiple interacting systems |
 | 08 Sets | Dynamic entity subsets, overlapping membership |
 | 09 Interpolation | Fixed-to-variable timestep interpolation |
-| 10 Dynamic Collections | Five trail-storage strategies: UniquePtr Queue, FixedArray, FixedList, TrecsList, TrecsArray |
+| 10 Dynamic Collections | Five trail-storage strategies: `ObjectRef` Queue, `FixedArray`, `FixedList`, `TrecsList`, `TrecsArray` |
 | 11 Snake | Complete grid-based game with input handling and recording/playback |
 | 12 Feeding Frenzy Benchmark | Performance benchmark comparing partition approaches and iteration styles |
 | 13 Aspect Interfaces | Shared aspect contracts via `partial interface` for reusable cross-species helpers |
-| 14 Blob Seed Pattern | Content-pipeline-stable `BlobId`s for shared immutable assets on the heap |
-| 15 Reactive Events | `OnAdded` / `OnRemoved` observers for cleanup and stat tracking |
+| 14 Blob Seed Pattern | Content-pipeline-stable `BlobId`s for shared immutable `BlobRef` assets |
+| 15 Reactive Events | `World.Events` observers, declarative Burst `[OnRemoved]` callbacks, and `[OnSubmissionCompleted]` frame hooks |
 | 16 Multiple Worlds | Two independent `World` instances ticking side by side |
-| 17 Heightmap Blobs | Content-derived `BlobId`s via `UniqueHashGenerator`, plus a `NativeSharedPtr` Burst-job variant |
+| 17 Heightmap Blobs | Content-derived `BlobId`s via `UniqueHashGenerator`, plus inline and `BlobBuilder` `NativeBlobRef` Burst-job variants |
 
 ## Acknowledgments
 

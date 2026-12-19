@@ -34,7 +34,7 @@ namespace Trecs
     /// because copying the wrapper duplicates the inner storage the same way. To
     /// ship a wrapper of inline-storage data, either mark the wrapper
     /// <c>[NonCopyable]</c> too (acknowledging the constraint) or restructure so
-    /// the non-copyable lives behind an indirection (e.g. <c>NativeUniquePtr</c>).
+    /// the non-copyable lives behind an indirection (e.g. <see cref="NativeHeapPtr{T}"/>).
     /// </para>
     /// <para>
     /// <c>IEntityComponent</c> structs are non-copyable by default without needing

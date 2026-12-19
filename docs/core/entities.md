@@ -14,7 +14,7 @@ EntityHandle handle = World.AddEntity<MyTag>()
     .Set(new Position(float3.zero))
     .Handle;
 
-// From inside an aspect query (source-generated method)
+// From inside an aspect query (extension method on IAspect)
 EntityHandle preyHandle = prey.Handle(World);
 
 // From a query iterator
@@ -31,9 +31,11 @@ void Execute(ref Position pos, EntityHandle handle)
 }
 ```
 
+`EntityHandle` also provides `EntityHandle.Null`, `IsNull`, `Exists(world)`, `ToIndex(world)`, `TryToIndex(world, out var index)`, and `IComparable<EntityHandle>`.
+
 ## Creating entities
 
-Entities are created via `WorldAccessor.AddEntity()`, which exposes a fluent API for setting component values:
+Entities are created via `WorldAccessor.AddEntity()` (which works in both C# and Burst on the main thread) and exposes a fluent `EntityInitializer` for setting component values:
 
 ```csharp
 World.AddEntity<SampleTags.Spinner>()
@@ -52,11 +54,11 @@ EntityHandle handle = World.AddEntity<MyTag>()
     .Handle;
 ```
 
-Note that `.AssertComplete()` is optional.  This verifies that every non-optional template field has been set. The same check runs at submission; calling it explicitly as part of AddEntity just surfaces the error earlier.
+`.AssertComplete()` is optional. It verifies that every non-optional template field has been set; the same check runs at submission (when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled and `TRECS_IS_PROFILING` is not defined), so calling it on `AddEntity` surfaces missing fields earlier.
 
 ## Creating entities in jobs
 
-Entities can also be created from Burst jobs via [`ConcurrentWorld`](../performance/jobs-and-burst.md#nativeworldaccessor). There are two forms depending on whether you need the handle afterward.
+Entities can also be created from Burst jobs via [`ConcurrentWorld`](../performance/jobs-and-burst.md#concurrentworld). There are two forms depending on whether you need the handle afterward.
 
 **Pre-reserved handles** — use when the caller needs to track the entity after the add (subsequent move, remove, or component lookup by handle):
 
@@ -65,18 +67,18 @@ Entities can also be created from Burst jobs via [`ConcurrentWorld`](../performa
 using var refs = World.ReserveEntityHandles(count, Allocator.TempJob);
 
 // In the job:
-nativeAccessor.AddEntity<MyTag>(sortKey: (uint)i, refs[i]);
+world.AddEntity<MyTag>(sortKey: (uint)i, refs[i]);
 ```
 
-**Fire-and-forget** — use when the caller doesn't need a handle (most particles, projectiles, spawn-and-find-by-tag-later patterns). Skip `ReserveEntityHandles` entirely:
+**Fire-and-forget** — use when the caller doesn't need a handle (particles, projectiles, or entities queried by tag later). Skip `ReserveEntityHandles` entirely:
 
 ```csharp
 // In the job — no main-thread setup, no NativeArray to thread through:
-nativeAccessor.AddEntity<MyTag>(sortKey: (uint)i)
+world.AddEntity<MyTag>(sortKey: (uint)i)
     .Set(new MyComponent { Value = 42 });
 ```
 
-The submitter claims an `EntityHandle` for each fire-and-forget add on the main thread *after* the deterministic sort runs, so id assignment follows sort-key order rather than bag-thread arrival order. The entity is still addressable by tag / query after [submission](../entity-management/structural-changes.md) — the caller just doesn't get a handle back from the add site. The returned `AnonymousEntityInitializer` exposes only `.Set<T>()` (no `.Handle` property), reflecting the API contract.
+The submitter claims an `EntityHandle` for each fire-and-forget add on the main thread *after* the deterministic sort runs, so ID assignment follows sort-key order rather than worker-thread arrival order. The entity is still addressable by tag or query after [submission](../entity-management/structural-changes.md) — the caller simply doesn't receive a handle at the add site. The returned `AnonymousEntityInitializer` exposes only `.Set<T>()` (no `.Handle` property), reflecting that contract.
 
 The two forms compose freely in the same job — mix them per call site based on whether you need the handle.
 
@@ -128,11 +130,11 @@ if (handle.TryComponent<Velocity>(World, out var velAccessor))
     // ...
 }
 
-// Structural / input ops
+// Structural and input operations
 handle.Remove(World);
 handle.SetTag<BallTags.Resting>(World);    // partition transition (turn tag on / switch variant)
-handle.UnsetTag<BallTags.Active>(World);   // partition transition (presence/absence dim only)
-handle.AddInput<TInput>(World, value);     // queue an input component (only from Input-phase systems)
+handle.UnsetTag<BallTags.Active>(World);   // partition transition (presence/absence dimension only)
+handle.AddInput<TInput>(World, value);     // queue an input component (Input phase or Unrestricted role)
 ```
 
 You can also receive an `EntityHandle` directly as a `[ForEachEntity]` parameter (typically alongside an aspect for the component data), or from a query terminator:

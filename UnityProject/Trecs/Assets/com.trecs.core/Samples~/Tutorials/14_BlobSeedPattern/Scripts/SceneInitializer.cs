@@ -7,7 +7,7 @@ namespace Trecs.Samples.BlobSeedPattern
     /// Spawns a 6×6 grid of entities, each referencing one of the two seeded
     /// palettes by stable <see cref="BlobId"/>. Many entities share a single
     /// blob — the palette's managed data lives once in the shared heap, and
-    /// every entity holds just a 12-byte <see cref="BlobRef{T}"/> handle.
+    /// every entity holds just a 4-byte <see cref="BlobRef{T}"/> handle.
     /// </summary>
     public partial class SceneInitializer
     {

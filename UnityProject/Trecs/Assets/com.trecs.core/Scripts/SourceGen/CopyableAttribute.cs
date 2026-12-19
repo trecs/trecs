@@ -11,8 +11,8 @@ namespace Trecs
     /// All <c>IEntityComponent</c> structs are treated as non-copyable by default
     /// (enforced by <c>NonCopyableAnalyzer</c> — TRECS118 / TRECS119), reflecting
     /// the framework's invariant that components live in component buffers and are
-    /// accessed by reference (via aspect properties, <c>NativeComponentLookup</c>
-    /// indexers, etc.). Apply this attribute to small flat components — typed
+    /// accessed by reference (via aspect properties, <c>ComponentLookupRead</c> /
+    /// <c>ComponentLookupWrite</c> indexers, etc.). Apply this attribute to small flat components — typed
     /// handles, configs, primitive wrappers — where copying is cheap and
     /// semantically meaningful (e.g. capturing a value snapshot for comparison).
     /// </para>

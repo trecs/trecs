@@ -5,7 +5,7 @@ namespace Trecs.Samples.BlobSeedPattern
     /// <summary>
     /// Seeds the world's <see cref="BlobCache"/> with one <see cref="ColorPalette"/>
     /// per stable <see cref="BlobId"/> at startup. The seeder holds
-    /// <see cref="BlobPtr{T}"/>s as members so the palettes stay pinned for the
+    /// <see cref="BlobRef{T}"/>s as members so the palettes stay pinned for the
     /// lifetime of the seeder — without an anchor, the cache could evict them
     /// between init and the first entity spawn. Entities later acquire their
     /// own <see cref="BlobRef{T}"/>s by stable BlobId; the seeder's pin and

@@ -26,7 +26,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // these, every character entity would still hold a handle, but
         // there's a brief window where refcount could drop to zero (e.g.
         // if all character spawns were deferred). Matches the seeder
-        // pattern in Sample 15 / BlobSeedPattern.
+        // pattern in Sample 14 / BlobSeedPattern.
         BlobRef<HeightmapData> _managedAnchor;
         NativeBlobRef<NativeHeightmapData> _nativeAnchor;
         NativeBlobRef<NativeHeightmapDataLarge> _nativeLargeAnchor;
@@ -80,16 +80,16 @@ namespace Trecs.Samples.HeightmapBlobs
 
             switch (_settings.Flavor)
             {
-                case HeightmapFlavor.ManagedSharedPtr:
+                case HeightmapFlavor.ManagedBlobRef:
                     InitializeManaged(world, descriptor, blobId);
                     break;
-                case HeightmapFlavor.NativeSharedPtrInline:
+                case HeightmapFlavor.NativeBlobRefInline:
                     InitializeNative(world, descriptor, blobId);
                     break;
-                case HeightmapFlavor.NativeSharedPtrTakingOwnership:
+                case HeightmapFlavor.NativeBlobRefTakingOwnership:
                     InitializeNativeLarge(world, descriptor, blobId);
                     break;
-                case HeightmapFlavor.ManagedSharedPtrInterface:
+                case HeightmapFlavor.ManagedBlobRefInterface:
                     InitializeInterface(world, descriptor, blobId);
                     break;
             }
@@ -99,25 +99,25 @@ namespace Trecs.Samples.HeightmapBlobs
 
             switch (_settings.Flavor)
             {
-                case HeightmapFlavor.ManagedSharedPtr:
+                case HeightmapFlavor.ManagedBlobRef:
                     world
                         .Events.EntitiesWithTags<SampleTags.ManagedFollower>()
                         .OnRemoved(OnManagedRemoved)
                         .AddTo(_subscriptions);
                     break;
-                case HeightmapFlavor.NativeSharedPtrInline:
+                case HeightmapFlavor.NativeBlobRefInline:
                     world
                         .Events.EntitiesWithTags<SampleTags.NativeFollower>()
                         .OnRemoved(OnNativeRemoved)
                         .AddTo(_subscriptions);
                     break;
-                case HeightmapFlavor.NativeSharedPtrTakingOwnership:
+                case HeightmapFlavor.NativeBlobRefTakingOwnership:
                     world
                         .Events.EntitiesWithTags<SampleTags.NativeFollowerLarge>()
                         .OnRemoved(OnNativeLargeRemoved)
                         .AddTo(_subscriptions);
                     break;
-                case HeightmapFlavor.ManagedSharedPtrInterface:
+                case HeightmapFlavor.ManagedBlobRefInterface:
                     world
                         .Events.EntitiesWithTags<SampleTags.InterfaceFollower>()
                         .OnRemoved(OnInterfaceRemoved)
@@ -250,16 +250,16 @@ namespace Trecs.Samples.HeightmapBlobs
 
                 switch (_settings.Flavor)
                 {
-                    case HeightmapFlavor.ManagedSharedPtr:
+                    case HeightmapFlavor.ManagedBlobRef:
                         SpawnManaged(world, offset, initial);
                         break;
-                    case HeightmapFlavor.NativeSharedPtrInline:
+                    case HeightmapFlavor.NativeBlobRefInline:
                         SpawnNative(world, offset, initial);
                         break;
-                    case HeightmapFlavor.NativeSharedPtrTakingOwnership:
+                    case HeightmapFlavor.NativeBlobRefTakingOwnership:
                         SpawnNativeLarge(world, offset, initial);
                         break;
-                    case HeightmapFlavor.ManagedSharedPtrInterface:
+                    case HeightmapFlavor.ManagedBlobRefInterface:
                         SpawnInterface(world, offset, initial);
                         break;
                 }
@@ -343,12 +343,10 @@ namespace Trecs.Samples.HeightmapBlobs
 
         public void Dispose()
         {
-            // Drop the seeder's anchor handle. Entity-owned handles aren't
-            // explicitly disposed here (this sample doesn't remove entities
-            // during play); they're released by the framework when the
-            // world tears down. For samples that do remove entities mid-
-            // run, hook an OnRemoved observer and dispose each entity's
-            // handle there — see docs/advanced/shared-heap-data.md.
+            // Drop the seeder's anchor handle. Entity-owned handles are
+            // disposed by the OnRemoved handlers registered in Initialize()
+            // whenever entities are removed during play. See
+            // docs/experimental/shared-heap-data.md.
             var world = _world.CreateAccessor(AccessorRole.Unrestricted);
             if (!_managedAnchor.IsNull)
             {

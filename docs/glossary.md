@@ -6,9 +6,9 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 
 | Term | What it is |
 |---|---|
-| **[Entity](core/entities.md)** | An identifier that groups components. Has no data of its own. |
-| **[EntityHandle](core/entities.md#entityhandle)** | A *stable* reference to an entity that survives structural changes. Primary user-facing identifier. Carries `Component<T>(world)` / `TryComponent<T>(world, out)` / `Remove(world)` / `SetTag<T>(world)` / `UnsetTag<T>(world)` / `AddInput<T>(world, v)`. `Remove`, `SetTag`, and `UnsetTag` also have `ConcurrentWorld` overloads for Burst. |
-| **[EntityIndex](advanced/entity-index.md)** | (Advanced) A *transient* reference (buffer position within a group). Only valid within the current submission cycle. Same method surface as `EntityHandle` but skips the handle-to-index lookup. Always prefer `EntityHandle` unless profiling identifies the lookup as a bottleneck. |
+| **[Entity](core/entities.md)** | An identifier that groups components; it holds no data of its own. |
+| **[EntityHandle](core/entities.md#entityhandle)** | A *stable* reference to an entity that survives structural changes. Primary user-facing identifier with `Component<T>(world)`, `TryComponent<T>(world, out ...)`, `Remove(world)`, `SetTag<T>(world)`, `UnsetTag<T>(world)`, and `AddInput<T>(world, value)`. `Remove`, `SetTag`, and `UnsetTag` take `in ConcurrentWorld` (with implicit conversion from `WorldAccessor`), so the same signature works in C#, Burst, and jobs. |
+| **[EntityIndex](advanced/entity-index.md)** | (Advanced) A *transient* direct storage index (buffer position within a group), valid only within the current submission cycle. Exposes the same entity operations (except `Exists`) without the handle-to-index lookup. Prefer `EntityHandle` unless profiling identifies handle lookup as a bottleneck. |
 
 ## Classifying entities
 
@@ -23,7 +23,7 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 
 | Term | What it is |
 |---|---|
-| **[Group](advanced/groups-and-tagsets.md#groups)** | The contiguous memory block holding some number of entities. Created implicitly based on a unique tag combination. |
+| **[Group](advanced/groups-and-tagsets.md#groups)** | The structure-of-arrays storage (one contiguous buffer per component type) holding all entities that share a unique tag combination. |
 | **[GroupIndex](advanced/groups-and-tagsets.md#groupindex)** | `ushort` runtime handle for a group, valid only for one `World`'s lifetime. |
 | **[Partition](core/templates.md#partitions)** | A group an entity *moves between* at runtime via `SetTag<T>()` / `UnsetTag<T>()`, for cache locality across entities sharing dynamic state. Partitions an entity moves between share the same template and component types. |
 | **[Set](entity-management/sets.md)** | A dynamic membership flag on entities, independent of tags and groups. Iteration visits only members. Allows efficient sparse iteration across groups. |
@@ -41,9 +41,9 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 | Term | What it is |
 |---|---|
 | **[World](core/world-setup.md)** | Container that owns all entities, components, and systems. Drives the per-frame update. |
-| **[WorldAccessor](core/world-setup.md#worldaccessor)** | Main-thread API for a world. Tagged with an `AccessorRole` which determines what operations are permitted. |
+| **[WorldAccessor](core/world-setup.md#worldaccessor)** | Main-thread `readonly struct` handle for a world (usable in C# and Burst; check `.IsCreated` instead of `!= null`). Carries an `AccessorRole` that determines which operations are permitted. |
 | **[AccessorRole](advanced/accessor-roles.md)** | `Fixed` / `Variable` / `Unrestricted` — controls what an accessor can do. System-owned accessors get the right role from their phase. |
-| **[ConcurrentWorld](performance/jobs-and-burst.md#nativeworldaccessor)** | Burst-compatible counterpart to `WorldAccessor` for use inside jobs. |
+| **[ConcurrentWorld](performance/jobs-and-burst.md#concurrentworld)** | Thread-safe, Burst-compatible counterpart to `WorldAccessor` for use inside jobs. |
 
 ## Running logic
 
@@ -59,15 +59,17 @@ Trecs uses several similar-sounding terms with distinct meanings. Each entry lin
 
 | Term | What it is |
 |---|---|
-| **[Submission](entity-management/structural-changes.md)** | The point in the frame where queued structural ops are applied. Add / remove / partition transitions are deferred until submission. |
-| **[Heap](experimental/pointers.md)** | Storage for managed or unmanaged data outside the component buffer, accessed via `SharedPtr` / `UniquePtr` / native variants. |
-| **[BlobId](experimental/shared-heap-data.md#pattern-b-look-up-by-stable-blobid)** | Stable identifier for a heap blob. Supplied explicitly when allocating shared data on heap. |
+| **[`[RunInBurst]`](performance/jobs-and-burst.md#opting-into-burst)** | Opts a system, job struct, `[WrapAsJob]` method, or static entity callback into Burst compilation (`[RunInBurst(false)]` keeps it in C#). |
+| **[`[OnAdded]` / `[OnRemoved]`](entity-management/entity-events.md)** | Marks a `[ForEachEntity]` method as a declarative entity callback (Burst-compiled when `static` and opted in). |
+| **[Submission](entity-management/structural-changes.md)** | The point in the frame where queued structural operations are applied. Add, remove, and partition transitions are deferred until submission. |
+| **[Heap](experimental/pointers.md)** | Storage for managed or unmanaged data outside component buffers, accessed via `ObjectRef<T>`, `BlobRef<T>`, `NativeHeapPtr<T>`, `NativeBlobRef<T>`, or dynamic collections (`TrecsList<T>`, `TrecsArray<T>`, `TrecsDictionary<TKey, TValue>`). |
+| **[BlobId](experimental/shared-heap-data.md#pattern-b-look-up-by-stable-blobid)** | Stable 64-bit identifier for a shared heap blob, supplied explicitly when allocating on the shared heap. |
 
 ## Quick mental model
 
-- **[Tags](core/tags.md)** describe an entity's identity
-- **[Groups](advanced/groups-and-tagsets.md#groups)** are the contiguous memory blocks entities live in — one per unique tag combination.
-- **[Partitions](core/templates.md#partitions)** are groups that double as runtime state (entities move between them so logic runs with maximum cache locality).
+- **[Tags](core/tags.md)** describe an entity's identity.
+- **[Groups](advanced/groups-and-tagsets.md#groups)** store entities with the same tag combination in contiguous component buffers.
+- **[Partitions](core/templates.md#partitions)** are groups that double as runtime state (entities move between them for high cache locality).
 - **[TagSets](advanced/groups-and-tagsets.md#tagset)** are portable handles naming a tag combination.
 - **[Sets](entity-management/sets.md)** are ad-hoc subsets you maintain yourself.
 - **[Aspects](data-access/aspects.md)** are reusable bundles of read/write component access.

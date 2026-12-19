@@ -10,17 +10,17 @@ namespace Trecs
     /// reached via an offset relative to the field's own address.
     ///
     /// <para>Designed to live <i>inside</i> a blob root type that is itself
-    /// stored behind a <see cref="NativeSharedPtr{T}"/>. The relative-offset
+    /// stored behind a <see cref="NativeBlobRef{T}"/>. The relative-offset
     /// design makes the whole allocation relocatable: <c>memcpy</c> the entire
     /// blob to a new address and every internal <c>BlobArray</c> still resolves
     /// correctly, because each one's offset is a delta from its own location,
     /// not from the root or from any absolute pointer.</para>
     ///
-    /// <para>Constructed via <see cref="BlobBuilder.Allocate{T}(ref BlobArray{T}, int)"/>.
+    /// <para>Constructed via <see cref="BlobBuilder.Allocate{T}(in BlobArray{T}, int)"/>.
     /// Storing this struct directly on an ECS component is meaningless — the
     /// offset would point at whatever bytes happened to follow the component
     /// in chunk memory. Always store the enclosing blob root behind a
-    /// <see cref="NativeSharedPtr{T}"/> (or its managed sibling) instead.</para>
+    /// <see cref="NativeBlobRef{T}"/> (or <see cref="NativeHeapPtr{T}"/>) instead.</para>
     ///
     /// <para>Marked <see cref="NonCopyableAttribute"/> because the relative-
     /// offset trick depends on the struct living at its original address inside

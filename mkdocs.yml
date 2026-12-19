@@ -60,6 +60,7 @@ nav:
       - OOP Integration: guides/oop-integration.md
       - Entity Subset Patterns: guides/entity-subset-patterns.md
       - Trecs vs Unity ECS: guides/trecs-vs-unity-ecs.md
+      - Migrating from 0.3 to 0.4: guides/migrating-0.4.md
   - Advanced:
       - Accessor Roles: advanced/accessor-roles.md
       - Time & RNG: advanced/time-and-rng.md

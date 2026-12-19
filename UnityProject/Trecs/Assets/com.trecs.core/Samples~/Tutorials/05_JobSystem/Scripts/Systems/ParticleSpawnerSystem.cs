@@ -145,7 +145,7 @@ namespace Trecs.Samples.JobSystem
         }
 
         [BurstCompile]
-        partial struct SpawnParticleJob : IJobFor
+        partial struct SpawnParticleJob
         {
             [FromWorld]
             public ConcurrentWorld World;

@@ -151,7 +151,7 @@ namespace Trecs
             _world.GetUniqueHeap().ClearAll(warnUndisposed: false);
             _world.GetSharedHeap().ClearAll(warnUndisposed: false);
             _world.GetNativeSharedHeap().ClearAll(warnUndisposed: false);
-            // Persistent NativeUniquePtr / TrecsList allocations live entirely in
+            // Persistent NativeHeapPtr / TrecsList allocations live entirely in
             // the chunk store. The chunk-store wipe inside
             // NativeHeap.Deserialize is sufficient to reset their state
             // before re-populating from the snapshot. Input-allocated unmanaged
@@ -728,7 +728,7 @@ namespace Trecs
                 _world.GetSharedHeap().Deserialize(reader);
                 _world.GetNativeSharedHeap().Deserialize(reader);
                 // Chunk-store deserialize restores all pages + side-table entries,
-                // which is all persistent NativeUniquePtr / TrecsList allocations need
+                // which is all persistent NativeHeapPtr / TrecsList allocations need
                 // — both live entirely in the chunk store. Input-allocated unmanaged
                 // data is owned by InputNativeUniqueHeap (not the chunk store) and
                 // is not part of the snapshot payload.

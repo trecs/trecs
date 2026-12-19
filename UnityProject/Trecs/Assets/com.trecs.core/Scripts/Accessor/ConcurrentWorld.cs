@@ -145,8 +145,9 @@ namespace Trecs
             _state->InputUniqueResolver;
 
         /// <summary>
-        /// Job-safe resolver for both <see cref="NativeUniquePtr{T}"/> and
-        /// <see cref="TrecsList{T}"/> dereferences. The per-allocation TypeId tag on the
+        /// Job-safe resolver for <see cref="NativeHeapPtr{T}"/>,
+        /// <see cref="TrecsList{T}"/>, <see cref="TrecsArray{T}"/>, and
+        /// <see cref="TrecsDictionary{TKey, TValue}"/> dereferences. The per-allocation TypeId tag on the
         /// shared <see cref="NativeHeap"/> distinguishes which heap owns each slot,
         /// so a single resolver covers every native-heap pointer type.
         /// </summary>
@@ -458,7 +459,7 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Burst-job-side gate for heap mutation (TrecsList Write, NativeUniquePtr
+        /// Burst-job-side gate for heap mutation (TrecsList Write, NativeHeapPtr
         /// Write, etc. through a resolver). Shares the same role check as
         /// <c>AssertStructuralChangesAllowed</c> — both are restricted to
         /// Fixed-role and Unrestricted-role accessors.

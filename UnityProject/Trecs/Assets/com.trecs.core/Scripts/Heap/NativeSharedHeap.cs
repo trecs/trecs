@@ -8,7 +8,7 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs.Internal
 {
     /// <summary>
-    /// Manages reference-counted native (unmanaged) allocations backing <see cref="NativeSharedPtr{T}"/>.
+    /// Manages reference-counted native (unmanaged) allocations backing <see cref="NativeBlobRef{T}"/>.
     /// Uses a chunked side-table directory for Burst-compatible pointer resolution, allowing
     /// main-thread allocations concurrent with job reads — no pending queue or deferred flush.
     /// </summary>

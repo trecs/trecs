@@ -61,8 +61,8 @@ Each approach is tested with several iteration patterns:
 | AspectQuery | Manual `Aspect.Query(World).WithTags<T>()` loop |
 | QueryGroupSlices | `World.Query().GroupSlices()` with direct buffer access |
 | RawComponentBuffersJob | Manual Burst job with `ComponentBufferRead/Write` |
-| ForEachMethodAspectJob | `[ForEachEntity]` aspect with `[WrapAsJob]` |
-| ForEachMethodComponentsJob | `[ForEachEntity]` components with `[WrapAsJob]` |
+| ForEachMethodAspectJob | Hand-declared `partial struct` job with `[ForEachEntity]` and aspect |
+| ForEachMethodComponentsJob | Hand-declared `partial struct` job with `[ForEachEntity]` and components |
 | WrapAsJobAspect | Static `[WrapAsJob]` method with aspect |
 | WrapAsJobComponents | Static `[WrapAsJob]` method with components |
 
@@ -88,7 +88,7 @@ Fish and meal counts lerp toward the desired preset. The spawner removes idle en
 
 ### GPU rendering
 
-At high entity counts, `RendererSystem` uses GPU-instanced indirect rendering. A Burst job marshals Position, Rotation, Scale, and Color from ECS components into GPU instance buffers each frame.
+At high entity counts, `IndirectRenderer` uses GPU-instanced indirect rendering. A Burst job marshals `Position`, `Rotation`, `Scale`, and `Color` from ECS components into GPU instance buffers each frame.
 
 ### Bidirectional entity references
 

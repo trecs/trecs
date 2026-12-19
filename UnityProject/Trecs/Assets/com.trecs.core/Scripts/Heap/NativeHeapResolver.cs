@@ -129,7 +129,7 @@ namespace Trecs.Internal
         readonly unsafe NativeHeapDetachLog* _detachLog;
 
         // 1 if this resolver may be passed to a heap-mutating Write open
-        // (TrecsList, NativeUniquePtr); 0 if Read-only. Stamped from the role
+        // (TrecsList, NativeHeapPtr); 0 if Read-only. Stamped from the role
         // when WorldAccessor / ConcurrentWorld hand the resolver out. The
         // raw resolver owned by NativeHeap itself is permissive (1)
         // because it's only consumed by already-gated internal paths.
@@ -221,7 +221,7 @@ namespace Trecs.Internal
 
         /// <summary>
         /// Burst-job-side gate for heap mutation through this resolver. Called from
-        /// <see cref="NativeUniquePtr{T}"/>'s <c>Write(in NativeHeapResolver)</c>
+        /// <see cref="NativeHeapPtr{T}"/>'s <c>Write(in NativeHeapResolver)</c>
         /// and from <see cref="TrecsList{T}"/>'s <c>Write(in NativeHeapResolver)</c>.
         /// The flag is stamped from the originating accessor's role.
         /// </summary>

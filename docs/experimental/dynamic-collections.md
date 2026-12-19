@@ -15,20 +15,21 @@ public partial struct CCollisionPairBuffer : IEntityComponent
 }
 ```
 
-For collections with known bounds, [`FixedList<N>`](../advanced/fixed-collections.md) is usually simplest — it stores data inline in the component and needs no manual disposal.
+For collections with known bounds, [`FixedList2<T>`–`FixedList256<T>`](../advanced/fixed-collections.md) are usually simplest — they store data inline in the component and need no manual disposal.
 
-For dynamically-sized data, Trecs provides its own collection types: `TrecsList<T>`, `TrecsArray<T>`, and `TrecsDictionary<TKey, TValue>`. Their backing storage lives on a dedicated heap that Trecs walks during snapshot / record / playback, so the contents round-trip automatically alongside the component bytes — no `NativeUniquePtr` wrapper or custom serializer needed.
+For dynamically-sized data, Trecs provides its own collection types: `TrecsList<T>`, `TrecsArray<T>`, and `TrecsDictionary<TKey, TValue>`. Their backing storage lives on a dedicated native heap that Trecs walks during snapshot, recording, and playback, so the contents round-trip automatically alongside the component bytes — no `NativeHeapPtr` wrapper or custom serializer needed.
 
 ## Common patterns
 
 All three collection types share these traits:
 
-- **Handle-sized structs.** The struct on the component is a lightweight handle (4-8 bytes). Backing data lives on the world's native heap.
-- **Read/Write wrappers.** Access goes through `Read(...)` / `Write(...)` methods that return typed wrappers, so Unity's job-safety system can track conflicts.
-- **One view type for every thread.** `TrecsListRead<T>`, `TrecsListWrite<T>`, `TrecsDictionaryRead`, `TrecsDictionaryWrite` and the `TrecsArray` views work in C#, in Burst and in jobs. A write view grows on overflow, in a job too: it grows into a detached block that the heap moves into its pages at the next phase boundary. The handle never changes. `AddNoResize` (and `TryAddNoResize`, `GetOrAddNoResize` on dictionaries) skip the capacity check for hot loops that sized the collection first.
-- **One heap slot per collection.** Header and elements share one block. Capacity fills the slot, so `Alloc` with capacity 0 still holds a few small elements.
-- **Manual disposal.** Not auto-freed when an entity is removed. Dispose in an `OnRemoved` observer — see [Pointers — cleanup is manual](pointers.md#cleanup-is-manual-for-entity-owned-pointers).
-- **`Write` is `ref this`.** The call site needs a writable reference to the handle — same rule as [the gotcha for `NativeUniquePtr`](../guides/gotchas.md#mutating-a-nativeuniqueptrt-needs-write-access-to-the-owning-component).
+- **Handle-sized structs.** The struct on the component is a lightweight handle (4–8 bytes). Backing data lives on the world's native heap.
+- **Allocation and disposal require `WorldAccessor`.** `Alloc`, `Dispose`, and handle-level `EnsureCapacity` run on the main thread (in C# or Burst) via `WorldAccessor` (not `ConcurrentWorld`).
+- **One view type for every thread.** `Read(world)` and `Write(world)` take `in ConcurrentWorld` (with implicit conversion from `WorldAccessor`), so `TrecsListRead<T>`, `TrecsListWrite<T>`, `TrecsDictionaryRead`, `TrecsDictionaryWrite`, and the `TrecsArray` views work identically in C#, Burst, and parallel jobs.
+- **Growable in jobs.** `TrecsListWrite<T>` and `TrecsDictionaryWrite<TKey, TValue>` grow on overflow — including inside parallel jobs — by allocating a per-thread detached block that the heap adopts into its pages at the next phase boundary in handle order. The handle never changes. `AddNoResize` (and `TryAddNoResize` / `GetOrAddNoResize` on dictionaries) skip the capacity check when pre-sized.
+- **One heap slot per collection.** Header and elements share one block. Capacity fills the slot, so `Alloc` with capacity `0` still holds a few small elements.
+- **Manual disposal.** Persistent collections are not auto-freed when an entity is removed. Dispose them in an `[OnRemoved]` callback — see [Pointers — cleanup is manual](pointers.md#cleanup-is-manual-for-entity-owned-pointers).
+- **`Write` is a `this ref` extension.** The call site needs a writable reference to the handle — same rule as [the gotcha for `NativeHeapPtr<T>`](../guides/gotchas.md#mutating-a-nativeheapptrt-needs-write-access-to-the-owning-component).
 
 ## `TrecsList<T>`
 
@@ -75,13 +76,13 @@ static void Execute(ref CCollisionPairBuffer buf, in ConcurrentWorld world)
 }
 ```
 
-### Capacity
+### Capacity and operations
 
-`Add` doubles the capacity when full, on the main thread and in Burst jobs. A job grows into a block outside the heap's pages; the heap moves it back into its pages at the next phase boundary, in handle order, so snapshots and lockstep peers stay identical. `list.EnsureCapacity(World, minCapacity)` sizes up front; `AddNoResize` then skips the capacity check.
+`Add` doubles capacity on overflow on both the main thread and inside Burst jobs (with detached blocks adopted at the next phase boundary in deterministic handle order). `TrecsListWrite<T>` also supports `Insert`, `RemoveAt`, `RemoveAtSwapBack`, `Sort`, `EnsureCapacity`, and `foreach` (`ref var` on write, `ref readonly var` on read).
 
 ## `TrecsArray<T>`
 
-A fixed-size array of unmanaged values. 8-byte handle (handle + inline length). The size is locked at allocation and never grows — use this when the element count is known up front but too large to inline via `FixedArray<N>`.
+A fixed-size array of unmanaged values (8-byte handle storing handle + length). Length is fixed at allocation and never grows — use it when the element count is known at allocation time but too large to inline via `FixedArray256<T>`. Allocating length `0` returns a null handle (`Length == 0`, no heap slot allocated), and disposing a null `TrecsArray<T>` is a no-op.
 
 ```csharp
 public partial struct CWaypoints : IEntityComponent
@@ -102,14 +103,20 @@ World.AddEntity<MyTag>()
 ### Reading and writing
 
 ```csharp
-// Main thread
-ref readonly var point = ref arr.Read(World)[0];
+// Main thread or job
+var read = arr.Read(World);
+ref readonly var point = ref read[0];
+ReadOnlySpan<float3> span = read.AsSpan();
 
 var write = arr.Write(World);
 write[0] = new float3(1, 2, 3);
 ```
 
-`TrecsArrayRead<T>` and `TrecsArrayWrite<T>` are Burst-safe — the same wrappers work on the main thread and in jobs. There is no `Add` or `Remove`; only indexed access.
+`TrecsArrayRead<T>` and `TrecsArrayWrite<T>` work on both the main thread and in Burst jobs, supporting indexed access and `foreach` (plus `AsSpan()` on read). There is no `Add` or `Remove`.
+
+### Input-scoped arrays (`TrecsArray.AllocInput`)
+
+`TrecsArray<T>` also serves as Trecs's variable-length array type inside [`[Input]` components](../core/input-system.md). Allocate from an `Input`-phase system using `TrecsArray.AllocInput<T>` (copying a `ReadOnlySpan<T>`, `IReadOnlyList<T>`, or filling an out `Span<T>`). Input-scoped arrays are read-only, readable in Burst via `.Read(World)`, serialize only their live elements, require no `Dispose` (freed when the input frame retires), and cannot be used with `MissingInputBehavior.Retain` (`TRECS123`). See [Pointers — input-scoped pointers and arrays](pointers.md#input-pointer-types).
 
 ## `TrecsDictionary<TKey, TValue>`
 
@@ -145,7 +152,7 @@ write.Remove(itemId);
 write.Clear();
 ```
 
-Other write operations: `TryAdd`, `Set` (update existing, throws if missing), `GetOrAdd` (get-or-create returning `ref TValue`), `GetValueByRef`.
+Other operations: `TryAdd`, `Set` (update existing key), `GetOrAdd` (get-or-create returning `ref TValue`), `GetValueByRef`, `Remove(key, out TValue)`, `EnsureCapacity`, `.Keys`, and `foreach` iteration over key-value entries.
 
 Inside a Burst job, `TrecsDictionaryWrite` provides the same API and grows the same way as a list.
 
@@ -154,11 +161,13 @@ Inside a Burst job, `TrecsDictionaryWrite` provides the same API and grows the s
 ```csharp
 var write = dict.Write(World);
 
-write.Add(42, 100);                   // insert only; debug-assert on duplicate
-bool added = write.TryAdd(42, 200);   // insert only; silent no-op on duplicate
-write.Set(42, 300);                   // update only; throws if key missing
+write.Add(42, 100);                   // insert only; throws InvalidOperationException on duplicate when checks are enabled
+bool added = write.TryAdd(42, 200);   // insert only; returns false on duplicate
+write.Set(42, 300);                   // update only; throws InvalidOperationException if key missing when checks are enabled
 write[99] = 500;                      // add-or-update (most permissive)
 ```
+
+Both `Add` and `Set` checks are gated by `ENABLE_UNITY_COLLECTIONS_CHECKS` and `UNITY_DOTS_DEBUG`.
 
 ### Index-based access
 
@@ -175,28 +184,31 @@ if (write.TryGetIndex(key, out int idx))
 
 ## Disposing
 
-All three types must be manually disposed. Dispose in an [`[OnRemoved]`](../entity-management/entity-events.md) method of a system:
+All three persistent collection types must be disposed manually via a `WorldAccessor` — for example, in a Burst-compiled static [`[OnRemoved]`](../entity-management/entity-events.md) callback on a system:
 
 ```csharp
 [OnRemoved]
 [ForEachEntity(MatchByComponents = true)]
-static void OnEntityRemoved(in CCollisionPairBuffer buf, in CInventory inv, WorldAccessor world)
+static void OnEntityRemoved(
+    in CCollisionPairBuffer buf,
+    in CWaypoints waypoints,
+    in CInventory inv,
+    WorldAccessor world)
 {
     buf.Value.Dispose(world);
+    waypoints.Value.Dispose(world);
     inv.Value.Dispose(world);
 }
 ```
 
-A `TrecsArray` disposes with a `WorldAccessor` only, so in an instance method.
+Forgetting to dispose leaks heap slots for the lifetime of the world; `NativeHeap` reports leaks at world shutdown in the Unity Editor (`ENABLE_UNITY_COLLECTIONS_CHECKS`).
 
-Forgetting to dispose leaks the backing storage; Trecs reports leaks at world shutdown in debug/editor builds.
-
-## When to reach for each option
+## Choosing the right collection
 
 | Use | When |
 |---|---|
-| [`FixedList<N>`](../advanced/fixed-collections.md) / [`FixedArray<N>`](../advanced/fixed-collections.md) | Known small upper bound. Inline, no disposal. |
-| `TrecsArray<T>` | Fixed count known at allocation, too large to inline. |
+| [`FixedList2<T>`–`FixedList256<T>` / `FixedArray2<T>`–`FixedArray256<T>`](../advanced/fixed-collections.md) | Known small upper bound. Inline, no disposal. |
+| `TrecsArray<T>` | Fixed length known at allocation time, too large to inline (or variable-length `[Input]` arrays via `AllocInput`). |
 | `TrecsList<T>` | Variable per-entity count. |
 | `TrecsDictionary<TKey, TValue>` | Key-value lookups. |
-| `UniquePtr<List<T>>` | Managed element types (classes, strings). Main-thread only. Needs a registered `ISerializer<T>` — see [Serialization](serialization.md). |
+| `ObjectRef<List<T>>` | Managed element types (classes, strings). Main-thread only. Needs a registered `ISerializer<T>` — see [Serialization](serialization.md). |

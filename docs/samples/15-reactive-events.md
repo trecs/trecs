@@ -1,14 +1,17 @@
 # 15 — Reactive Events
 
-Subscribe to entity add / remove / move events via `WorldAccessor.Events` so side-effects (logging, VFX, GameObject cleanup, stat counters) run reactively instead of by polling.
+Subscribe to entity add, remove, and move events — either imperatively via `WorldAccessor.Events` or declaratively with `[OnAdded]` / `[OnRemoved]` / `[OnSubmissionCompleted]` on a system — so side effects (logging, VFX, GameObject cleanup, stat counters) run reactively instead of by polling.
 
 **Source:** `com.trecs.core/Samples~/Tutorials/15_ReactiveEvents/`
 
 ## What it does
 
-A spawner adds a new `Bubble` entity every 0.3s. Each entity has a companion `GameObject` spawned reactively by `RenderableGameObjectManager` (in `Common/`). A lifetime system removes bubbles whose timer runs out. A **stats updater** subscribes to `OnAdded` and `OnRemoved` for the `Bubble` tag and bumps live-count / total-spawned / total-removed counters on a global component.
+A spawner adds a new `Bubble` entity every 0.3s. Each entity has a companion `GameObject` spawned reactively by `RenderableGameObjectManager` (in `Common/`). A lifetime system removes bubbles whose timer runs out. Two observers react to those lifecycle changes:
 
-This sample focuses on the observer side: how application code subscribes to entity lifecycle events to drive its own state. The GameObject pool sitting alongside it (in `Common/`) is a real-world example of the same pattern at the framework-helper level.
+- **`GameStatsUpdater`** (imperative `World.Events` observer) subscribes to `OnAdded` and `OnRemoved` for the `Bubble` tag and updates live, total-spawned, and total-removed counters on a global component.
+- **`BubblePeakTrackerSystem`** (declarative Burst `partial struct` system with no `Execute()`) uses `[OnRemoved]` and `[OnSubmissionCompleted]` to track the highest pop height and peak live bubble count inside Burst.
+
+This sample shows both subscription styles side by side. The GameObject pool sitting alongside it (in `Common/`) is a real-world example of the imperative style at the framework-helper level.
 
 ## The three pieces
 
@@ -50,7 +53,7 @@ public partial class GameStatsUpdater : IDisposable
 }
 ```
 
-GameObject destruction is handled separately by `RenderableGameObjectManager` (in `Common/`), which subscribes to its own `OnAdded` / `OnRemoved` for entities carrying `PrefabId` + `GameObjectId` and spawns/pools the GO behind the scenes. This sample's observer is only concerned with the stats counters.
+GameObject destruction is handled separately by `RenderableGameObjectManager` (in `Common/`), which subscribes to its own `OnAdded` / `OnRemoved` for entities carrying `PrefabId` + `GameObjectId` and spawns or pools the `GameObject` behind the scenes. This sample's observer is only concerned with the stats counters.
 
 **1. Scope** — `Events.EntitiesWithTags<T>()` picks which entities to observe. Also available: `EntitiesWithComponents<T>()`, `EntitiesWithTagsAndComponents<T>(TagSet)`, `EntitiesInGroup(group)`, and `AllEntities()`.
 
@@ -69,21 +72,50 @@ void OnBubbleRemoved(in GameObjectId id) { /* cleanup uses `id` */ }
 
 That's what makes `OnRemoved` the right place to dispose external resources keyed off entity data — the mapping from entity to GameObject, heap pointer, handle, etc. is still available at the moment of removal.
 
-## When to reach for this
+## Declarative Burst callbacks on a system
 
-- Entities owning external resources — GameObjects, audio sources, particle systems, native handles, managed pointers — that need explicit cleanup on removal.
-- Global counters, analytics, or stat tracking that should update on population changes without a system polling each frame.
+When an event handler only touches unmanaged ECS data, you can declare it directly on a `[RunInBurst] partial struct` system using `[OnAdded]`, `[OnRemoved]`, `[OnMoved]`, or a frame-event attribute such as `[OnSubmissionCompleted]`. The source generator wires up the subscriptions automatically and runs the callbacks in Burst — and because `ISystem.Execute()` is optional, a purely reactive system does not need an empty `Execute()` method:
+
+```csharp
+[RunInBurst]
+public partial struct BubblePeakTrackerSystem : ISystem
+{
+    [OnRemoved]
+    [ForEachEntity(typeof(SampleTags.Bubble))]
+    static void OnBubbleRemoved(
+        in Position position,
+        [FromGlobalEntity] ref GameStats stats
+    )
+    {
+        stats.HighestPopY = math.max(stats.HighestPopY, position.Value.y);
+    }
+
+    [OnSubmissionCompleted]
+    void OnSubmitted()
+    {
+        ref var stats = ref World.GlobalComponent<GameStats>().Write;
+        if (stats.AliveCount > stats.PeakAliveCount)
+            stats.PeakAliveCount = stats.AliveCount;
+    }
+}
+```
+
+## When to use reactive events
+
+- Entities owning external resources — GameObjects, audio sources, particle systems, native handles, managed pointers — that need explicit cleanup on removal (imperative `World.Events`).
+- Global counters, analytics, or reactive simulation bookkeeping that should update on population changes without polling every frame (declarative `[OnAdded]` / `[OnRemoved]` on a system, optionally Burst-compiled).
 - Logging or debugging: trace when specific templates appear and disappear.
 
-For intra-ECS reactions (e.g. "when an enemy is added, spawn a spawn-VFX entity"), a normal system or init hook is often enough — reserve observers for crossing the ECS/external boundary.
+For intra-ECS reactions that only need to run once per tick, a normal system or init hook is often enough — use declarative callbacks when reacting directly to structural changes, and imperative `World.Events` observers when crossing the ECS/external boundary.
 
 ## Frame events
 
-Beyond per-entity events, `Events` exposes frame-level callbacks: `OnSubmissionStarted`, `OnSubmissionCompleted`, `OnFixedUpdateStarted`, `OnFixedUpdateCompleted`, `OnVariableUpdateStarted`, `OnVariableUpdateCompleted`, `OnInputsApplied`, `OnFixedPauseChanged`. See [Entity Events — Frame Events](../entity-management/entity-events.md#frame-events) for the full list.
+Beyond per-entity events, `Events` exposes frame-level callbacks (with matching declarative attributes on systems): `OnSubmissionStarted`, `OnSubmissionCompleted`, `OnFixedUpdateStarted`, `OnFixedUpdateCompleted`, `OnVariableUpdateStarted`, `OnVariableUpdateCompleted`, `OnInputsApplied`, `OnFixedPauseChanged`, and `OnShutdown`. See [Entity Events — Frame Events](../entity-management/entity-events.md#frame-events) for the full list.
 
 ## Concepts introduced
 
-- **`Events.EntitiesWithTags<T>()`** — scope-builder for entity lifecycle subscriptions
+- **`Events.EntitiesWithTags<T>()`** — imperative scope builder for entity lifecycle subscriptions
 - **`OnAdded` / `OnRemoved` / `OnMoved`** — observers that fire during submission
+- **`[OnRemoved]` / `[OnSubmissionCompleted]` on a `[RunInBurst] partial struct` system** — declarative, Burst-compiled event handlers with no `Execute()` method required
 - **`[ForEachEntity]` on handlers** — source-generated per-entity iteration with component access in the method signature
 - **`DisposeCollection.AddTo`** — conventional lifetime management for subscription disposables (the `DisposeCollection` type is a sample helper; supply your own `IDisposable` container in a real project)

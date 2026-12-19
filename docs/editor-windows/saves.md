@@ -2,7 +2,7 @@
 
 The **Trecs Saves** window is the library view for everything saved to disk: **recordings** (scrubbable time-range buffers) and **snapshots** (single-frame world states). The [Player](player.md) owns the active recording's transport and in-flight Save/Load entries; this window handles library management — browse, search, rename, reveal in Finder, multi-select delete, save-as-new.
 
-**To open it:** `Window > Trecs > Saves`. Worlds appear in the dropdown once they call `WorldBuilder.Build()`.
+**To open it:** `Window > Trecs > Saves`. Worlds appear in the dropdown once they call `World.Initialize()` (the dropdown hides when 0 or 1 worlds exist). Loading, capturing, or saving requires an active recording session for the selected world — open the [Trecs Player](player.md) window (or acquire a `TrecsRecordingSession` from game code).
 
 <figure markdown>
   ![The Trecs Saves window with both sections populated](../images/saves-overview.png){ width="400" }
@@ -20,7 +20,7 @@ The **Trecs Saves** window is the library view for everything saved to disk: **r
 | **+ Save as new… row** | Trailing row in each section that prompts for a new name. |
 | **Status line** | Shows the result of the last action; auto-clears after a few seconds. |
 
-The recording **Size** column hides when the window gets narrow — Duration is more useful for picking a recording, and size remains in the row's tooltip.
+The recording **Size** column hides automatically when the window is narrow so the Name and Duration columns remain readable.
 
 ## Recording rows
 
@@ -33,7 +33,7 @@ The recording **Size** column hides when the window gets narrow — Duration is 
 | Load | Loads this recording into the Player for the selected world. Disabled when no world is active. |
 | ⋮ | Per-row menu (see [Per-row menu](#per-row-menu)). |
 
-The row loaded in the Player gets a **blue left accent stripe** and a bold name. Selecting that row keeps the stripe; only the fill colour changes.
+The row loaded in the Player gets a **blue left accent stripe** and a bold name. Selecting that row keeps the stripe; only the fill color changes.
 
 ## Snapshot rows
 
@@ -44,7 +44,7 @@ A snapshot is a single frame, so there's no duration:
 | Name | The snapshot name. |
 | Size | On-disk size. |
 | Saved | Relative time. |
-| Load | Stops the Player's recorder and restores world state to the snapshot's frame. If **Auto-Record** is on, a fresh recording starts at the loaded frame. |
+| Load | Stops the Player's recorder and restores world state to the snapshot's frame. If recording was active before loading, a fresh recording starts at the loaded frame. |
 | ⋮ | Per-row menu. |
 
 ## Search
@@ -82,7 +82,7 @@ The trailing **+ Save current recording as new…** row prompts for a name and w
 
 ## On-disk locations
 
-Recordings live in `Library/com.trecs/recordings/` and snapshots in `Library/com.trecs/snapshots/`. Both are gitignored by Unity's default `.gitignore` and safe to delete — Trecs regenerates caches on the next run.
+In the editor, recordings (`.trec`) live in `Library/com.trecs/recordings/` and snapshots (`.snap`) live in `Library/com.trecs/snapshots/` (in built players, under `Application.persistentDataPath/com.trecs/`). Both `Library/` folders are gitignored by Unity's default `.gitignore`; deleting them permanently deletes those saved recordings and snapshots.
 
 ## Multi-world
 

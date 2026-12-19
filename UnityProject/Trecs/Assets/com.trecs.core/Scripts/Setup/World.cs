@@ -162,8 +162,8 @@ namespace Trecs
         /// snapshot, and recording workflows on this world. Pre-populated
         /// with the built-in primitive, math, ECS, and recording-metadata
         /// serializers. Register additional <c>ISerializer&lt;T&gt;</c>
-        /// implementations for any managed type stored on the heap
-        /// (<c>SharedPtr&lt;T&gt;</c>, <c>UniquePtr&lt;T&gt;</c>, etc.);
+        /// implementations for any managed type stored on the unique heap
+        /// (<see cref="ObjectRef{T}"/>);
         /// blittable types can wrap a <see cref="Trecs.Serialization.BlitSerializer{T}"/>.
         /// Registrations made before <see cref="Initialize"/> are picked up
         /// by all editor tooling; registering later is still fine for

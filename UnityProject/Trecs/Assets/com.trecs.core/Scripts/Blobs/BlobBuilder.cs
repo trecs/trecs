@@ -12,7 +12,7 @@ namespace Trecs
     /// Builds a relocatable blob: a single contiguous allocation containing a
     /// root <typeparamref name="T"/> plus any trailing data referenced from
     /// the root via <see cref="BlobArray{T}"/> fields. The output is suitable
-    /// for <see cref="NativeSharedPtr.AllocTakingOwnership{T}"/> — the heap
+    /// for <see cref="NativeBlobRef.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/> — the heap
     /// takes ownership and frees the allocation when the refcount hits zero.
     ///
     /// <para><b>Why relocatable.</b> Every internal reference inside the blob
@@ -322,10 +322,10 @@ namespace Trecs
 
         /// <summary>
         /// Finalizes the blob into a single Allocator.Persistent allocation
-        /// owned by the heap, returning a fresh <see cref="NativeSharedPtr{T}"/>
+        /// owned by the heap, returning a fresh <see cref="NativeBlobRef{T}"/>
         /// for the seeded entry. Convenience over
         /// <see cref="BuildNativeBlobAllocation"/> +
-        /// <see cref="NativeSharedPtr.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>.
+        /// <see cref="NativeBlobRef.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>.
         /// </summary>
         public NativeBlobRef<T> Build<T>(WorldAccessor world, BlobId blobId)
             where T : unmanaged
@@ -358,8 +358,8 @@ namespace Trecs
         /// <see cref="Allocator.Persistent"/> allocation, resolves every
         /// offset-pointer patch, and returns the resulting <see cref="NativeBlobAllocation"/>.
         /// The caller is responsible for handing it to a taking-ownership API
-        /// (<see cref="NativeSharedPtr.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>
-        /// or <see cref="NativeUniquePtr.AllocTakingOwnership{T}"/>) — whichever
+        /// (<see cref="NativeBlobRef.AllocTakingOwnership{T}(WorldAccessor, BlobId, NativeBlobAllocation)"/>
+        /// or <see cref="NativeHeapPtr.AllocTakingOwnership{T}"/>) — whichever
         /// takes it on will free it via <c>AllocatorManager.Free</c> at end-of-life.
         /// </summary>
         public NativeBlobAllocation BuildNativeBlobAllocation()

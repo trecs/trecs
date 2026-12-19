@@ -1,6 +1,6 @@
 # Tags
 
-Tags are zero-cost markers that classify entities. They carry no data — they categorize entities for templates, systems, and queries.
+Tags are zero-cost marker structs that carry no data and classify entities for templates, systems, and queries.
 
 ## Defining tags
 
@@ -53,10 +53,10 @@ foreach (var player in PlayerView.Query(World).WithTags<GameTags.Player>())
 EntityHandle boss = World.Query().WithTags<GameTags.Boss>().SingleHandle();
 ```
 
-See [Queries & Iteration](../data-access/queries-and-iteration.md) for the full filter / terminator API.
+See [Queries & Iteration](../data-access/queries-and-iteration.md) for exclusion filters (`Without` / `WithoutTags`), `TagSet` (for more than four tags or runtime combinations), and query terminators. For dynamic partition tags added or removed at runtime (`SetTag<T>` / `UnsetTag<T>`), see [Templates — Partitions](templates.md#partitions).
 
 ## Storage
 
-Entities with the same tag combination are stored together in contiguous memory for cache-friendly iteration.
+Entities with the same tag combination are stored together in contiguous component buffers for cache-friendly iteration. Use `World.GroupHasTag<T>(group)` to inspect a group's tags at runtime (including in Burst).
 
 For the storage model and the low-level `TagSet` / `GroupIndex` / `Tag<T>` APIs, see [Groups, GroupIndex & TagSets](../advanced/groups-and-tagsets.md).

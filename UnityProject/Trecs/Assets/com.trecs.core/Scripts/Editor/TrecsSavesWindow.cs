@@ -729,10 +729,9 @@ namespace Trecs.Internal
 
         // Recordings show both Duration and Size columns when there's room.
         // Below this content width the Size column hides — Duration is the
-        // more useful measure for picking a recording to load, and Size
-        // remains visible in the cell tooltip. Snapshots only ever have a
-        // Size column and never hide it. Threshold sized so Name still gets
-        // ~80 px of room with both columns visible at the chosen width.
+        // more useful measure for picking a recording to load. Snapshots only
+        // ever have a Size column and never hide it. Threshold sized so Name
+        // still gets ~80 px of room with both columns visible at the chosen width.
         const float HideRecordingSizeBelowWidth = 360;
         bool _showRecordingSizeColumn = true;
 

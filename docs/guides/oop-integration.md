@@ -50,7 +50,7 @@ public partial class AimInputSystem : ISystem
 }
 ```
 
-`Input`-phase systems are the only place `AddInput` is allowed; they run just-in-time before each fixed step, so the simulation reads a stable input snapshot.
+Among system phases, `Input`-phase systems are the only place `AddInput` is allowed (standalone `AccessorRole.Unrestricted` accessors are also permitted); `Input` systems run just-in-time before each fixed step so the simulation reads a stable input snapshot.
 
 ## Layer 2: pure ECS
 
@@ -92,11 +92,11 @@ public partial class GameObjectSyncSystem : ISystem
 }
 ```
 
-Note that `RenderableGameObjectManager` and `GameObjectId` aren't part of Trecs — they're sample-side helpers under `Common/`. You can copy them into your project, or roll your own similar way of mapping ECS entities to non ECS entities.
+Note that `RenderableGameObjectManager` and `GameObjectId` are not part of Trecs core — they are sample helpers under `Common/Scripts/`. You can copy them into your project or build your own mapping between ECS entities and non-ECS objects.
 
 ### Spawning and despawning GameObjects
 
-Use [entity events](../entity-management/entity-events.md) with `[ForEachEntity]` to manage GameObject lifecycle reactively:
+Use declarative [`[OnAdded]` / `[OnRemoved]`](../entity-management/entity-events.md) system callbacks (or imperative `World.Events` observers) to manage GameObject lifecycles reactively, and handle `OnDeserializeStarted` / `OnDeserializeCompleted` so GameObjects stay synchronized across snapshot restores and timeline scrubbing:
 
 ```csharp
 public partial class EnemyGameObjectManager : IDisposable
@@ -106,7 +106,7 @@ public partial class EnemyGameObjectManager : IDisposable
 
     public EnemyGameObjectManager(World world, RenderableGameObjectManager goManager)
     {
-        World = world.CreateAccessor(AccessorRole.Fixed);
+        World = world.CreateAccessor(AccessorRole.Variable);
         _goManager = goManager;
 
         World.Events.EntitiesWithTags<GameTags.Enemy>()
@@ -127,7 +127,7 @@ public partial class EnemyGameObjectManager : IDisposable
 }
 ```
 
-The `Common/RenderableGameObjectManager.cs` in the samples is exactly this pattern, generalized over `PrefabId` so a single observer can spawn and pool GameObjects for every template that adds the `RenderableGameObject` base — no per-entity wiring required. (`DisposeCollection` and the `.AddTo` helper used above are likewise sample-side, under `Common/`.)
+`Common/Scripts/RenderableGameObjectManager.cs` in the samples implements this full pattern — including `OnDeserializeStarted` / `OnDeserializeCompleted` rebuild hooks — generalized over `PrefabId` so a single observer spawns and pools GameObjects for every template extending `RenderableGameObject`. (`DisposeCollection` and `.AddTo` are sample helpers under `Common/Scripts/`.)
 
 ## Why this separation matters
 

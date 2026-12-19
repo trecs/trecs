@@ -20,13 +20,13 @@ public partial class SpinnerSystem : ISystem
 }
 ```
 
-- Systems are `partial class` — the source generator fills in the rest. A `partial struct` with `[RunInBurst]` runs [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
-- You construct systems yourself (`new SpinnerSystem(...)`) and register them with [`WorldBuilder`](world-setup.md#worldbuilder).
-- `World` is a source-generated property that returns the system's `WorldAccessor`. It is *not* the `World` class itself. Each system gets its own, with the [permissions](../advanced/accessor-roles.md) of its phase. It has every member of `WorldAccessor`. Burst refuses, at compile time, the members that reach the `WorldAccessor` class: events, entity adds by tag set, system control and the like.
+- Systems are `partial class` or `partial struct` types — the source generator fills in the wiring. A `partial struct` system with `[RunInBurst]` runs its lifecycle methods and frame hooks directly [in Burst](../performance/jobs-and-burst.md#systems-in-burst).
+- You construct systems yourself (`new SpinnerSystem(...)`) and register them with [`WorldBuilder`](world-setup.md#worldbuilder). Apply `[AllowMultiple]` when you need more than one instance of the same system type in a world.
+- `World` is a source-generated property returning the system's `WorldAccessor` (a `readonly struct`, *not* the `World` class itself). Each system receives its own accessor carrying the [permissions](../advanced/accessor-roles.md) of its phase. In Burst-compiled methods, only Burst-compatible `WorldAccessor` members compile; C#-only members (such as `Events`, `Submit`, `WorldInfo`, `BlobCache`, and `KickJobs`) require C#.
 
 ## ForEachEntity
 
-`[ForEachEntity]` marks a method for source-generated entity iteration. The generator emits the query and loop. The most common shape is a single tag scope plus either an aspect or a few component refs:
+`[ForEachEntity]` marks a method for source-generated entity iteration. The generator emits the query and loop. The most common shape is a tag filter paired with either an aspect or component references:
 
 ```csharp
 // Using an aspect — bundled access for related components
@@ -44,15 +44,15 @@ void Execute(ref Position position, in Velocity velocity)
 }
 ```
 
-Pick one style of component access per method — refs *or* an aspect, not both.
+Pick one style of component access per method — component refs *or* an aspect, not both.
 
 ### Scope options
 
-The attribute properties below control *which* entities the method iterates over.
+The attribute properties below control which entities the method iterates over:
 
 - **`typeof(A), typeof(B)`** — entities must have all listed tags.
 - **`Without = typeof(T)`** / **`Withouts = new[] { ... }`** — exclude entities tagged with the given tag(s).
-- **`MatchByComponents = true`** — match every template that declares the component parameters, regardless of tags.  When set, providing a tag is optional.
+- **`MatchByComponents = true`** — match every template that declares the component parameters, regardless of tags. When set, providing a tag is optional.
 - **`Set = typeof(MySet)`** — restrict iteration to members of a set. See [Sets](../entity-management/sets.md).
 
 ```csharp
@@ -63,24 +63,26 @@ void Execute(in EnemyView enemy) { ... }
 
 ### Extra parameters
 
-Beyond component refs or an aspect, a method can also receive any of these:
+Beyond component refs or an aspect, a `[ForEachEntity]` method can also accept:
 
-- **`EntityHandle`** — the stable handle for the iterated entity. Carries the entity-targeted ops (`Component<T>(world)`, `Remove(world)`, `SetTag<T>(world)`, `AddInput<T>(world, v)`, …); store it on another component when you need a long-lived reference.
-- **`WorldAccessor`** — the system's accessor (main-thread only).
-- **`ConcurrentWorld`** — job-safe world access (`[WrapAsJob]` only).
-- **`[GlobalIndex] int`** — see [Cross-partition index](#cross-partition-index).
-- **`[PassThroughArgument]`** — a value the caller forwards in. See [PassThroughArgument](#passthroughargument).
+- **`EntityHandle`** — stable handle for the current entity (`Component<T>(world)`, `Remove(world)`, `SetTag<T>(world)`, `AddInput<T>(world, value)`). Store it on another component for long-lived references.
+- **`EntityIndex`** — transient direct storage index for the current entity. See [EntityIndex](../advanced/entity-index.md).
+- **`WorldAccessor`** — the system's accessor (main-thread methods and static entity callbacks).
+- **`ConcurrentWorld`** — job-safe world handle (`[WrapAsJob]` and static entity callbacks).
+- **Set views** — `SetAccessor<T>`, `SetRead<T>`, or `SetWrite<T>` on the main thread; `JobSetRead<T>` or `SetCommandBuffer<T>` in `[WrapAsJob]`.
+- **`[GlobalIndex] int`** — packed cross-group index (`[WrapAsJob]` and manual job structs only; see [Cross-group index](#cross-partition-index)).
+- **`[PassThroughArgument]`** — a value forwarded by the caller. See [PassThroughArgument](#passthroughargument).
 - **`[FromSingleEntity]`** / **`[FromGlobalEntity]`** — a singleton entity hoisted out of the loop. See [FromSingleEntity](#fromsingleentity).
 
 ### The Execute method
 
 A system has at most one method named `Execute`, which runs once per frame in the system's phase. It takes one of three forms:
 
-- **`[ForEachEntity]`** — source-generated iteration. The most common form.
-- **Plain `void Execute()`** — manual entry point where you write your own queries and loops. Required when a system has multiple `[ForEachEntity]` methods, so you can call them in order from Execute.
-- **`[WrapAsJob]` static method** — a `[ForEachEntity]` method that runs as a parallel job, in Burst with `[RunInBurst]` on it or on the system. See [Jobs & Burst](../performance/jobs-and-burst.md).
+- **`[ForEachEntity]`** — source-generated main-thread iteration.
+- **Plain `void Execute()`** — manual entry point where you run your own queries, schedule jobs, or invoke multiple `[ForEachEntity]` methods in order.
+- **`[WrapAsJob]` static method** — a `[ForEachEntity]` method compiled into a parallel job (and Burst-compiled when opted in with `[RunInBurst]` or `BurstByDefault`). See [Jobs & Burst](../performance/jobs-and-burst.md).
 
-A system without `Execute` only orders other systems through `[ExecuteAfter]`/`[ExecuteBefore]`, or handles entity events and `OnReady`/`OnShutdown`. It is left out of the per-frame run, and enabling or pausing it does nothing.
+`Execute` is optional. A system without `Execute` can order other systems via `[ExecuteAfter]` / `[ExecuteBefore]`, run `OnReady` / `OnShutdown`, or host declarative entity callbacks and frame event hooks. It is skipped during per-frame updates, and enabling or pausing it has no effect.
 
 ```csharp
 // Manual Execute
@@ -101,7 +103,7 @@ public partial class DamageSystem : ISystem
 
 ### Multiple ForEachEntity methods
 
-A system can iterate several entity groups. Provide an explicit `Execute()` that calls each in order:
+A system can iterate several entity groups by calling each helper method from an explicit `Execute()`:
 
 ```csharp
 [ExecuteIn(SystemPhase.Presentation)]
@@ -110,7 +112,7 @@ public partial class BallRendererSystem : ISystem
     [ForEachEntity(typeof(BallTags.Ball), typeof(BallTags.Active))]
     void RenderActive(in ActiveBallView ball) { /* ... */ }
 
-    [ForEachEntity(typeof(BallTags.Ball), typeof(BallTags.Resting))]
+    [ForEachEntity(typeof(BallTags.Ball), Without = typeof(BallTags.Active))]
     void RenderResting(in RestingBallView ball) { /* ... */ }
 
     public void Execute()
@@ -124,9 +126,40 @@ public partial class BallRendererSystem : ISystem
 }
 ```
 
+## Declarative callbacks and frame hooks
+
+Systems can react to entity additions, removals, and frame lifecycle events directly with attributes instead of wiring manual `World.Events` subscriptions:
+
+- **`[OnAdded]` / `[OnRemoved]`** on a `[ForEachEntity]` method run for each matching entity added or removed during submission. `static` methods compile with Burst when opted in via `[RunInBurst]`; instance methods run in C#.
+- **Frame event hooks** (`[OnSubmissionStarted]`, `[OnSubmissionCompleted]`, `[OnDeserializeStarted]`, `[OnDeserializeCompleted]`, `[OnFixedUpdateStarted]`, `[OnFixedUpdateCompleted]`, `[OnVariableUpdateStarted]`, `[OnVariableUpdateCompleted]`, `[OnInputsApplied]`) on parameterless instance methods run automatically at those points in the loop — and run in Burst on `[RunInBurst]` struct systems.
+
+```csharp
+// From Sample 15 — Reactive Events (no Execute method required)
+[RunInBurst]
+public partial struct BubblePeakTrackerSystem : ISystem
+{
+    [OnRemoved]
+    [ForEachEntity(typeof(SampleTags.Bubble))]
+    static void OnBubbleRemoved(in Position position, [FromGlobalEntity] ref GameStats stats)
+    {
+        stats.HighestPopY = math.max(stats.HighestPopY, position.Value.y);
+    }
+
+    [OnSubmissionCompleted]
+    void OnSubmitted()
+    {
+        ref var stats = ref World.GlobalComponent<GameStats>().Write;
+        if (stats.AliveCount > stats.PeakAliveCount)
+            stats.PeakAliveCount = stats.AliveCount;
+    }
+}
+```
+
+See [Entity Events](../entity-management/entity-events.md) for priorities, manual registration (`AutoRegister = false`), and `World.Events` subscriptions.
+
 ## Update phases
 
-Systems run in one of five phases, controlled by `[ExecuteIn(...)]`. Each rendered frame, they execute in this order:
+Systems run in one of five phases, controlled by `[ExecuteIn(...)]`:
 
 | Phase | Attribute | Typical use |
 |-------|-----------|-------------|
@@ -136,7 +169,7 @@ Systems run in one of five phases, controlled by `[ExecuteIn(...)]`. Each render
 | `Presentation` | `[ExecuteIn(SystemPhase.Presentation)]` | Rendering, transform sync, interpolation reads |
 | `LatePresentation` | `[ExecuteIn(SystemPhase.LatePresentation)]` | Post-animation corrections — driven by `World.LateTick` |
 
-The fixed phase runs at a fixed timestep (default 1/60s) and may run multiple times per rendered frame to catch up — or zero times if rendering is faster than the fixed rate. Each fixed step is preceded by the input phase. Presentation and LatePresentation run once per rendered frame.
+The fixed phase runs at a fixed timestep (default 1/60 s) and may execute multiple times per rendered frame to catch up — or zero times if rendering is faster than the fixed rate. Each fixed step is preceded by the `Input` phase and input application. `Presentation` and `LatePresentation` run once per rendered frame.
 
 ### Per-frame execution order { #phase-diagram }
 
@@ -152,6 +185,10 @@ Unity Update()  ──▶  World.Tick()
       │                                   │   based on accumulated
       │       ┌─────────────────┐         │   variable time
       │       │      Input      │         │
+      │       └────────┬────────┘         │
+      │                ▼                  │
+      │       ┌─────────────────┐         │
+      │       │   ApplyInputs   │         │
       │       └────────┬────────┘         │
       │                ▼                  │
       │       ┌─────────────────┐         │
@@ -180,7 +217,7 @@ Unity LateUpdate()  ──▶  World.LateTick()
           └───────────────┘
 ```
 
-Trecs doesn't hook into Unity's update loop automatically. Drive it from a `MonoBehaviour`:
+Trecs does not hook into Unity's update loop automatically. Drive it from a `MonoBehaviour`:
 
 ```csharp
 public class GameLoop : MonoBehaviour
@@ -201,7 +238,7 @@ public class GameLoop : MonoBehaviour
 }
 ```
 
-Outstanding jobs complete at every phase boundary. See [Dependency Tracking](../performance/dependency-tracking.md#phase-boundaries).
+See [Dependency Tracking](../performance/dependency-tracking.md#phase-boundaries) for how job fences behave at phase boundaries.
 
 ## System ordering
 
@@ -215,7 +252,7 @@ public partial class LifetimeSystem : ISystem { }
 public partial class PhysicsSystem : ISystem { }
 ```
 
-Or declare the constraint at the builder level:
+Or declare the constraint on `WorldBuilder`:
 
 ```csharp
 new WorldBuilder()
@@ -223,7 +260,7 @@ new WorldBuilder()
     // ...
 ```
 
-As an alternative to per-pair constraints, `[ExecutePriority(int)]` positions a system broadly within its phase (default `0`; higher = later). Useful when you want a system to run before *everything* (or after everything) without naming each peer:
+As an alternative to per-pair constraints, `[ExecutePriority(int)]` positions a system broadly within its phase (default `0`; higher runs later). Use it when a system should run before or after peers without naming each one:
 
 ```csharp
 [ExecutePriority(-10)]  // Runs before systems with default priority
@@ -233,31 +270,13 @@ public partial class EarlySystem : ISystem { }
 public partial class LateSystem : ISystem { }
 ```
 
-Explicit constraints (`[ExecuteAfter]` / `[ExecuteBefore]`) always win over priority. Priority only orders systems with no constraint between them.
+Explicit constraints (`[ExecuteAfter]` / `[ExecuteBefore]`) always take precedence over priority. Priority only orders systems with no explicit constraint between them.
 
 ## OnReady hook
 
-Declare `public void OnReady()` on a system to run one-time setup once the world is fully built but before the first tick. Two common uses:
-
-- **Subscribing to entity lifecycle events** — registering at `OnReady` time means no spawns are missed from frame zero onward. See [Entity Events](../entity-management/entity-events.md).
-- **Initializing global components** — the global entity exists by `OnReady`, so `World.GlobalComponent<T>().Write` is available.
+Declare `public void OnReady()` on a system to run one-time setup after the world is initialized and before the first tick. Because the global entity is already submitted before `OnReady` runs, `World.GlobalComponent<T>().Write` is ready immediately (and `OnAdded` handlers subscribed in `OnReady` do not fire for global-entity creation).
 
 ```csharp
-public partial class EnemyTracker : ISystem
-{
-    IDisposable _enemyAddedSub;
-
-    public void OnReady()
-    {
-        _enemyAddedSub = World.Events.EntitiesWithTags<GameTags.Enemy>().OnAdded(OnEnemyAdded);
-    }
-
-    public void OnShutdown() => _enemyAddedSub?.Dispose();
-
-    [ForEachEntity]
-    void OnEnemyAdded(in Health hp) { /* ... */ }
-}
-
 public partial class ScoreSystem : ISystem
 {
     readonly int _startingLives;
@@ -271,11 +290,11 @@ public partial class ScoreSystem : ISystem
 }
 ```
 
-`OnReady` runs in execution order: by phase, then by `[ExecuteAfter]` / `[ExecuteBefore]`, then `[ExecutePriority]`, then registration order as the tie-breaker. To make one system's `OnReady` run after another's, use `[ExecuteAfter]` — the same constraint controls runtime order.
+`OnReady` runs in execution order: by phase, then `[ExecuteAfter]` / `[ExecuteBefore]`, then `[ExecutePriority]`, then registration order as the tie-breaker.
 
 ## OnShutdown hook
 
-Declare `public void OnShutdown()` on a system to run one-time teardown when the world is disposed — releasing native resources, unsubscribing from external events, flushing final state.
+Declare `public void OnShutdown()` on a system to run one-time teardown when the world is disposed — releasing native buffers, unsubscribing from external events, or flushing final state:
 
 ```csharp
 public partial class RendererSystem : ISystem
@@ -287,21 +306,21 @@ public partial class RendererSystem : ISystem
 }
 ```
 
-`OnShutdown` runs in **reverse** `OnReady` order, so a system can rely on its `[ExecuteAfter]` dependencies still being alive when it tears down.
+`OnShutdown` runs in **reverse** `OnReady` order, so a system can rely on its `[ExecuteAfter]` dependencies still being alive during teardown.
 
-Both hooks are members of `ISystem` with empty defaults. Declare them as `public void` when you need them; the generated code calls only the ones the system declares.
+Both `OnReady` and `OnShutdown` are optional members of `ISystem`; generated code calls only the hooks a system declares.
 
 ### What the world looks like inside OnShutdown
 
-Just before the first `OnShutdown` hook runs, the world removes every non-global entity (firing `OnRemoved` observers one last time). So inside `OnShutdown`:
+Just before the first `OnShutdown` hook runs, the world removes every non-global entity (firing `OnRemoved` callbacks one last time). Inside `OnShutdown`:
 
-- **Non-global queries are empty** — `Count()`, `[ForEachEntity]`, etc. see zero entities.
+- **Non-global queries are empty** — `Count()` and `[ForEachEntity]` see zero entities.
 - **The global entity is still alive** — `World.GlobalComponent<T>()` still works.
-- **`OnRemoved` observers already fired** for everything else, so cleanup keyed off entity removal has happened. Release any resources you allocated in `OnReady` here.
+- **`OnRemoved` callbacks have already run** for all non-global entities. Release any system-owned resources allocated in `OnReady` here.
 
 ## Registering systems
 
-Register systems with the world builder, or on the `World` after `Build()` when constructors need a live `World`. See [World Setup](world-setup.md#adding-systems).
+Register systems on `WorldBuilder`, or on `World` after `Build()` (before `Initialize()`) when constructors need a live `World`. See [World Setup](world-setup.md#adding-systems).
 
 ```csharp
 new WorldBuilder()
@@ -315,13 +334,15 @@ new WorldBuilder()
 
 ## PassThroughArgument
 
-`[PassThroughArgument]` lets the caller pass values into a `[ForEachEntity]` method. The generated method takes one parameter per attributed argument:
+`[PassThroughArgument]` forwards caller-supplied values into a `[ForEachEntity]` method. The generated call site takes one parameter per attributed argument:
 
 ```csharp
 [RunInBurst]
 public partial class ParticleBoundSystem : ISystem
 {
     readonly float _halfSize;
+
+    public ParticleBoundSystem(float areaSize) => _halfSize = areaSize / 2f;
 
     [ForEachEntity(typeof(SampleTags.Particle))]
     [WrapAsJob]
@@ -338,13 +359,13 @@ public partial class ParticleBoundSystem : ISystem
 }
 ```
 
-Useful for configuration values or precomputed data that aren't components on the iterated entities. Works with both main-thread and `[WrapAsJob]` methods. Values must be unmanaged when used with jobs.
+This works for main-thread `[ForEachEntity]` methods, `[WrapAsJob]` methods, and manual `[OnAdded]` / `[OnRemoved]` registrations. Pass-through values must be unmanaged when used in Burst jobs or static Burst callbacks.
 
 ## FromSingleEntity
 
-`[FromSingleEntity]` resolves a parameter to the unique entity with a given tag. The framework runs the equivalent of `World.Query().WithTags<...>().SingleHandle()` once before the body, asserts exactly one match, and binds the result.
+`[FromSingleEntity]` resolves a parameter to the unique entity matching a tag set. Trecs resolves the singleton once before the method body, asserts exactly one match, and binds the component or aspect.
 
-`[FromGlobalEntity]` is shorthand for `[FromSingleEntity(typeof(TrecsTags.Globals))]` — use it when targeting the global entity.
+`[FromGlobalEntity]` is shorthand for `[FromSingleEntity(typeof(TrecsTags.Globals))]` for reading or writing components on the global entity:
 
 ```csharp
 void Execute([FromGlobalEntity] ref Score score)
@@ -353,45 +374,59 @@ void Execute([FromGlobalEntity] ref Score score)
 }
 ```
 
-Tags must be hardcoded in the attribute (e.g. `[FromSingleEntity(typeof(MyTag))]`). This is similar to calling `World.Query().WithTags(...).SingleHandle()`.
+Tags are specified directly in the attribute (for example, `[FromSingleEntity(typeof(MyTag))]`). `[FromSingleEntity]` works in four contexts:
 
-`[FromSingleEntity]` works in four contexts:
+- **Plain `Execute`** — resolves every singleton once before the body.
+- **Mixed with `[ForEachEntity]`** — resolves the singleton once before the loop and reuses it for every entity.
+- **`[WrapAsJob]` static methods** — wires the singleton as a job field at schedule time.
+- **Manual job-struct fields** — place `[FromSingleEntity]` or `[FromGlobalEntity]` on a `ComponentRead<T>` or `ComponentWrite<T>` field of a Trecs job struct so the generator populates it automatically.
 
-- **Plain `Execute`** — runs once per call; every singleton is hoisted before the body.
-- **Mixed with `[ForEachEntity]`** — the singleton is resolved once before the loop and reused for every iteration.
-- **`[WrapAsJob]` static methods** — singletons become job-struct fields wired up at schedule time.
-- **Hand-written job-struct fields** — `[FromSingleEntity]` directly on a field of an `IJobFor` makes the generator populate it (same as `[FromWorld]` for other field kinds).
+For a complete `[FromSingleEntity]` example, see [Sample 11 — Snake](../samples/11-snake.md).
 
-For a complete `[FromSingleEntity]` example tracking a single head entity, see [Sample 11 — Snake](../samples/11-snake.md).
+## Cross-group index { #cross-partition-index }
 
-## Cross-partition index
-
-Mark an `int` parameter with `[GlobalIndex]` to receive a unique index spanning every partition iterated by the call. The first entity gets `0`, the next `1`, and so on through `total − 1`, even across multiple partitions.
+Inside a `[WrapAsJob]` method or a manual component-mode job struct, mark an `int` parameter with `[GlobalIndex]` to receive a packed `0..total - 1` index spanning every group matched by the job (unlike the per-group loop index, which resets at each group boundary):
 
 ```csharp
-[ForEachEntity]
-public void Execute(in Position position, [GlobalIndex] int globalIndex)
+[RunInBurst]
+public partial struct CopyPositionsSystem : ISystem
 {
-    Instances[globalIndex] = new InstanceData { Position = position.Value };
+    NativeArray<float3> _outputs;
+
+    public CopyPositionsSystem(NativeArray<float3> outputs) : this() => _outputs = outputs;
+
+    [ForEachEntity(typeof(DocTags.Unit))]
+    [WrapAsJob]
+    static void CopyPositions(
+        in Position pos,
+        [GlobalIndex] int globalIndex,
+        [PassThroughArgument] NativeArray<float3> outputs)
+    {
+        outputs[globalIndex] = pos.Value;
+    }
+
+    public void Execute() => CopyPositions(_outputs);
 }
 ```
 
-Useful when filling a contiguous output buffer that spans multiple partitions — e.g. packed data for instanced rendering. The per-partition iteration index resets at each partition boundary; `[GlobalIndex]` doesn't.
+`[GlobalIndex]` is only supported in jobs (not on main-thread `[ForEachEntity]` methods). It is useful when writing into a single contiguous output array for instanced rendering.
 
 ## Entity operations from inside a system
 
-Systems can mutate world state through the source-generated `World` property:
+Systems mutate world state through the source-generated `World` property:
 
 ```csharp
-World.AddEntity<SampleTags.Sphere>()
+var handle = World.AddEntity<SampleTags.Sphere>()
     .Set(new Position(float3.zero))
-    .Set(new Lifetime(5f));
+    .Set(new Lifetime(5f))
+    .Handle;
 
 handle.Remove(World);
-ball.UnsetTag<BallTags.Active>(World);   // partition transition
+handle.UnsetTag<BallTags.Active>(World);  // partition transition
 
 float dt = World.DeltaTime;
-float random = World.Rng.Next();
+ref var rng = ref World.Rng;              // Rng is a struct — take by ref!
+float random = rng.Next();
 ```
 
-See [Structural Changes](../entity-management/structural-changes.md) for the deferred-submission semantics.
+See [Structural Changes](../entity-management/structural-changes.md) for deferred submission semantics and [Time & RNG](../advanced/time-and-rng.md) for `Rng` value semantics.

@@ -1,4 +1,3 @@
-using Unity.Burst;
 using Unity.Mathematics;
 
 namespace Trecs.Samples.Interpolation
@@ -8,7 +7,6 @@ namespace Trecs.Samples.Interpolation
         const string GroupName = "InterpolationSampleInterpolators";
 
         [GenerateInterpolatorSystem("PositionInterpolatedUpdater", GroupName)]
-        [BurstCompile]
         public static void InterpolatePosition(
             in Position a,
             in Position b,
@@ -20,7 +18,6 @@ namespace Trecs.Samples.Interpolation
         }
 
         [GenerateInterpolatorSystem("RotationInterpolatedUpdater", GroupName)]
-        [BurstCompile]
         public static void InterpolateRotation(
             in Rotation a,
             in Rotation b,

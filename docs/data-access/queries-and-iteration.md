@@ -46,7 +46,7 @@ World.Query().WithComponents<Position, Velocity>()
 World.Query().WithoutComponents<Frozen>()
 ```
 
-`WithTags` / `WithoutTags` and `WithComponents` / `WithoutComponents` come in 1–4-arg generic overloads. Combine them when a tag is shared across templates with different component layouts:
+`WithTags` / `WithoutTags` and `WithComponents` / `WithoutComponents` accept 1–4 generic type arguments (or a `TagSet` / `ComponentTypeIdSet` for larger or runtime sets). Component queries read cached static sets and cost the same as tag queries. Combine filters when a tag is shared across templates with different component layouts (up to 15 filter terms per query):
 
 ```csharp
 // Renderable entities that also have a Velocity component (skips static obstacles).
@@ -55,11 +55,11 @@ foreach (EntityHandle entity in World.Query()
     .WithComponents<Velocity>()
     .Handles())
 {
-  // ...
+    // ...
 }
 ```
 
-A query must have at least one filter — terminators assert otherwise.
+A query must have at least one filter — terminators throw `InvalidOperationException` otherwise when safety checks are enabled. `QueryBuilder` and `SparseQueryBuilder` (`InSet`) work in Burst on the main thread as well as in C#.
 
 ### Terminators
 
@@ -85,7 +85,7 @@ if (World.Query().WithTags<GameTags.Player>().TrySingleHandle(out var p))
 }
 ```
 
-Other counting helpers on `WorldAccessor`: `CountAllEntities()`, `CountEntitiesWithTags<T>()`, `CountEntitiesInGroup(GroupIndex)`.
+Other terminators and helpers: `Indices()` / `SingleIndex()` / `TrySingleIndex(out var idx)` for transient [`EntityIndex`](../advanced/entity-index.md) iteration, `Groups()` and `Matches(GroupIndex)` for Burst-compatible group inspection, and `WorldAccessor` counters `CountAllEntities()`, `CountEntitiesWithTags<T>()`, and `CountEntitiesInGroup(GroupIndex)`.
 
 ### Sets
 
@@ -115,8 +115,7 @@ foreach (var player in PlayerView.Query(World).WithTags<GameTags.Player>())
 }
 ```
 
-Aspect queries do **not** auto-filter by the aspect's declared components — always scope with `WithTags<…>()`, `MatchByComponents()`, or `InSet<…>()`.
-
+Aspect queries do **not** auto-filter by the aspect's declared components — always scope with `WithTags<…>()`, `WithoutTags<…>()`, `MatchByComponents()`, or `InSet<…>()`.
 
 ```csharp
 // Match by the aspect's component shape, regardless of tags.
@@ -127,13 +126,17 @@ foreach (var boid in Boid.Query(World).MatchByComponents()) { ... }
 
 ## GlobalIndex
 
-When iteration spans multiple groups, `[GlobalIndex] int` gives each entity a unique packed index from `0` to `total − 1`. Useful for filling a contiguous output array shared across groups:
+Inside a `[WrapAsJob]` static method or a manual component-mode job struct, `[GlobalIndex] int` provides a packed index from `0` to `total − 1` spanning every matched group — useful for filling a contiguous output array across groups (`[GlobalIndex]` is not supported on main-thread `[ForEachEntity]` methods):
 
 ```csharp
-[ForEachEntity(typeof(GameTags.Boid))]
-void Execute(in Position pos, [GlobalIndex] int globalIndex)
+[ForEachEntity(typeof(DocTags.Unit))]
+[WrapAsJob]
+static void CopyPositions(
+    in Position pos,
+    [GlobalIndex] int globalIndex,
+    [PassThroughArgument] NativeArray<float3> outputs)
 {
-    _outputs[globalIndex] = pos.Value;
+    outputs[globalIndex] = pos.Value;
 }
 ```
 
@@ -143,5 +146,5 @@ For performance-critical loops needing direct buffer access, iterate per group v
 
 ## Where queries are allowed
 
-The accessor's [role](../advanced/accessor-roles.md) determines which groups a query can resolve — Fixed-role accessors can't iterate `[VariableUpdateOnly]`-only groups, for example. The query asserts at the terminator if it would otherwise return groups the accessor isn't permitted to read.
+The accessor's [role](../advanced/accessor-roles.md) determines which groups a query can resolve — Fixed-role accessors cannot iterate `[VariableUpdateOnly]` groups, for example. The terminator throws `InvalidOperationException` (when safety checks are enabled) if a query matches groups the accessor is not permitted to read.
 

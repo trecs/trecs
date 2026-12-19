@@ -4,10 +4,10 @@ Components must be unmanaged structs, so a component field can't hold a `List<T>
 
 | Type | Shape | Use when |
 |---|---|---|
-| [`FixedArray<N>`](#fixedarrayn) | Fixed length, every slot always live | The count is the capacity — no runtime "how many?" |
-| [`FixedList<N>`](#fixedlistn) | Fixed capacity, variable `Count` | The count varies per entity up to a known bound |
+| [`FixedArray2<T>`–`FixedArray256<T>`](#fixedarrayn) | Fixed length, every slot always live | Count equals capacity (no runtime length) |
+| [`FixedList2<T>`–`FixedList256<T>`](#fixedlistn) | Fixed capacity, variable `Count` | Count varies per entity up to a known upper bound |
 
-Both require `T : unmanaged`. Available sizes: `2`, `4`, `8`, `16`, `32`, `64`, `128`, `256`.
+Both require `T : unmanaged`. Available power-of-two sizes are `2`, `4`, `8`, `16`, `32`, `64`, `128`, and `256` (bounds and capacity checks compile in when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled).
 
 All fixed collections are marked `[NonCopyable]` because their data is stored inline — copying the struct duplicates the internal storage, and mutations on the copy silently leave the original unchanged. Pass them by `ref` or `in`, not by value. Any struct that contains a fixed-collection field is itself non-copyable (the rule propagates transitively). See [Copy semantics](../core/components.md#copy-semantics) for details.
 
@@ -22,7 +22,7 @@ ref var r = ref arr.Mut(i);        // mutable ref for in-place updates
 r += 1;
 ```
 
-This makes `in FixedArray<N>` / `in FixedList<N>` parameters safe: readers can index freely (no defensive copy, no hidden mutation), and writes fail to compile because `Mut` is a `this ref` extension that can't be called through a readonly reference.
+This makes `in FixedArrayN<T>` and `in FixedListN<T>` parameters safe: readers can index freely (no defensive copy, no hidden mutation), and writes fail to compile because `Mut` is a `this ref` extension that cannot be called through a readonly reference.
 
 ```csharp
 void Foo(in FixedArray16<int> arr)
@@ -32,7 +32,7 @@ void Foo(in FixedArray16<int> arr)
 }
 ```
 
-## `FixedArray<N>`
+## `FixedArray2<T>`–`FixedArray256<T>` { #fixedarrayn }
 
 A fixed-length array stored inline. `default(FixedArray8<float3>)` gives 8 zeroed slots; nothing to initialize.
 
@@ -54,9 +54,9 @@ m.x += 1.0f;
 **Members:** `Length`, readonly indexer, `==` / `!=`.
 **Extension:** `Mut(i)` → `ref T`.
 
-## `FixedList<N>`
+## `FixedList2<T>`–`FixedList256<T>` { #fixedlistn }
 
-A `FixedList<N><T>` is a `FixedArray<N><T>` plus a `Count` of live slots. `Capacity` is fixed at `N`; `Count` starts at `0` and grows with `Add` up to `Capacity`.
+Each `FixedListN<T>` wraps a `FixedArrayN<T>` (`Buffer`) plus a `Count` of live elements. `Capacity` is fixed at `N`; `Count` starts at `0` and grows with `Add` up to `Capacity` (and has a bounds-checked setter).
 
 ```csharp
 public partial struct ContactPoints : IEntityComponent
@@ -86,25 +86,25 @@ for (int i = cp.Contacts.Count - 1; i >= 0; i--)
 | `RemoveAtSwapBack(i)` | O(1) (overwrites slot `i` with the last element) | No |
 | `Mut(i) = x` | O(1) | — |
 
-`==` compares `Count` and live slots only — bytes past `Count` (leftover from prior `Clear` / `RemoveAt` calls, or uninitialized) are ignored.
+`==` and `GetHashCode()` inspect `Count` and live slots only — bytes past `Count` (left over from prior `Clear` / `RemoveAt` calls, or uninitialized) are ignored.
 
 ## Choosing a size
 
-The type name picks the footprint. A `FixedArray256<float4x4>` is **16 KB** per entity, used or not. Pick the smallest variant that covers your worst case, rounding up to the next power of two — for a `FixedList<100>`, use `FixedList128` and accept the slack. Memory is usually cheap.
+The type name determines the footprint. A `FixedArray256<float4x4>` is **16 KB** per entity regardless of usage. Pick the smallest power-of-two variant that covers your worst case — for up to 100 elements, use `FixedList128<T>`.
 
-## When to reach for something else
+## When to use dynamic collections instead
 
-- **The upper bound varies widely across entities, or usually sits far below the cap.** A `FixedArray256<T>` that's typically empty wastes storage on every entity in the template. Use a [dynamic collection](../experimental/dynamic-collections.md) (`TrecsList<T>` / `TrecsArray<T>` / `TrecsDictionary<TKey, TValue>`) instead — the component holds a small inline handle and the elements grow on the world's heap, snapshot-safe.
+- **The upper bound varies widely across entities, or most entities hold far fewer elements than the cap.** A mostly empty `FixedArray256<T>` wastes storage on every entity in the template. Use a [dynamic collection](../experimental/dynamic-collections.md) (`TrecsList<T>`, `TrecsArray<T>`, or `TrecsDictionary<TKey, TValue>`) so the component holds a 4-byte handle while elements live on the world's heap.
 
 ## Relation to Unity's `FixedList*Bytes`
 
-Unity's `Unity.Collections` ships `FixedList32Bytes<T>` through `FixedList4096Bytes<T>` — same idea, different axis. Differences:
+Unity's `Unity.Collections` provides `FixedList32Bytes<T>` through `FixedList4096Bytes<T>`. Key differences:
 
 | | Trecs | Unity `FixedList*Bytes` |
 |---|---|---|
 | Sizing axis | Element count (`FixedList16<T>` = 16 slots, always) | Total bytes (`FixedList64Bytes<T>` = `~62 / sizeof(T)` slots) |
-| Element read | `ref readonly T` — zero-copy, including through `in` parameters | `T` by value — copies the element on every read. `.ElementAt(i)` returns `ref T` but isn't callable through `in` |
-| Element write | `.Mut(i)` returns `ref T`; not callable through `in` (compile-error) | `list[i] = x` setter; not callable through `in` (compile-error) |
+| Element read | `ref readonly T` — zero-copy, including through `in` parameters | `T` by value — copies the element on every read; `.ElementAt(i)` returns `ref T` and cannot be called through `in` |
+| Element write | `.Mut(i)` returns `ref T`; rejected through `in` (compile error) | `list[i] = x` setter; rejected through `in` (compile error) |
 | API surface | Minimal: `Add`, `Clear`, `RemoveAt`, `RemoveAtSwapBack`, `Mut` | Extensive: `IndexOf`, `Contains`, `Sort`, `IEnumerable<T>`, cross-size equality |
-| Count-less variant | `FixedArray<N>` | none |
+| Count-less variant | `FixedArray2<T>`–`FixedArray256<T>` | None |
 

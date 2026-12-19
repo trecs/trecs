@@ -33,7 +33,7 @@
   "samples": [
     {
       "displayName": "Tutorials",
-      "description": "Tutorials covering various ECS features (entities, components, jobs, partitions, sets, interpolation, pointers).",
+      "description": "17 progressive tutorials and game samples covering components, aspects, Burst jobs, partitions, sets, interpolation, dynamic collections, shared blobs, reactive events, multiple worlds, and recording/playback.",
       "path": "Samples~/Tutorials"
     }
   ]

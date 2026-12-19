@@ -1,251 +1,242 @@
 # Pointers
 
 !!! warning "Experimental"
-    The pointer types on this page are experimental — including `SharedPtr`, `UniquePtr`, their `Native*` and `Input*` siblings, and the surrounding heap allocation API. Shapes and names may change in future 0.x releases.
+    The pointer types on this page (`ObjectRef<T>`, `BlobRef<T>`, `NativeHeapPtr<T>`, `NativeBlobRef<T>`) and the surrounding heap allocation API are experimental. Shapes and names may change in future 0.x releases.
 
 ## What pointers are for
 
-A Trecs component is an unmanaged struct, so it can hold numbers, `float3`s, and other fixed-size value data — but **not** a `class`, an array, a `string`, or a Unity object like a `Mesh`. So how does an entity "own" a mesh, an AI blackboard object, or a growable buffer?
+A Trecs component is an unmanaged struct, so it can hold numbers, `float3` values, and other fixed-size value data, but **not** a `class`, a managed array, a `string`, or a Unity object.
 
-Through the **heap** — a separate store Trecs manages for data that lives outside the component buffer. You allocate the object on the heap once and get back a **pointer**: a tiny handle struct (a few bytes) that *is* unmanaged, so it fits in a component. The component carries the lightweight handle; the handle resolves to the real object whenever you ask.
+To attach heap data to an entity, allocate it on the **heap** — a separate store Trecs manages alongside component buffers. Allocation returns a 4-byte unmanaged handle struct (`PtrHandle` wrapper) that fits directly in a component and resolves back to the object on demand:
 
 ```csharp
-UniquePtr<AiBrain> brain = UniquePtr.Alloc(World, new AiBrain());  // 1. put the object on the heap
-enemy.Component<CEnemy>(World).Write.Brain = brain;                // 2. store the handle on a component
-AiBrain b = brain.Get(World);                                      // 3. resolve it back when needed
-brain.Dispose(World);                                              // 4. free it yourself — Trecs never auto-frees
+var trail = ObjectRef.Alloc(World, new Queue<float3>());  // 1. allocate on the heap
+enemy.Component<TrailQueue>(World).Write.Value = trail;   // 2. store the 4-byte handle in a component
+Queue<float3> q = trail.Get(World);                       // 3. resolve when needed
+trail.Dispose(World);                                     // 4. free manually when done
 ```
 
-The rest of this page is the detail behind those four steps. For cross-entity sharing and stable IDs, see [Shared Heap Data](shared-heap-data.md).
+The rest of this page covers the four pointer types, their scopes, and their lifecycles. For cross-entity sharing and stable IDs, see [Shared Heap Data](shared-heap-data.md).
 
-## Persistent pointer types
+## The four pointer types
 
-Two questions pick the type you need:
+Two axes pick the type you need:
 
-1. **Managed or unmanaged data?** A `class` (or anything holding managed references) is *managed*. A pure `struct` of blittable fields is *unmanaged* — only unmanaged data can be touched inside Burst jobs, and those types carry the `Native` prefix.
-2. **One owner, or shared?** A **`Unique`** pointer has a single owner and is freely mutable. A **`Shared`** pointer is reference-counted — many handles to one allocation — and immutable, ideal for read-only data reused across many entities (meshes, lookup tables, blobs).
+1. **Managed or unmanaged data?** A `class` (or interface) is *managed* and can only be resolved in C# on the main thread. An `unmanaged` struct is *native* and works in Burst and parallel jobs.
+2. **Exclusive owner or shared?** Exclusive handles (`ObjectRef<T>`, `NativeHeapPtr<T>`) have one owner and are mutable. Shared handles (`BlobRef<T>`, `NativeBlobRef<T>`) are reference-counted, keyed by a `BlobId`, and immutable — ideal for read-only data reused across many entities (palettes, heightmaps, navmeshes).
 
-The two axes give four types:
+| Type | Ownership | Mutability | Payload (`T`) | Burst-safe |
+|------|-----------|------------|---------------|------------|
+| `ObjectRef<T>` | Exclusive | Mutable | Managed (`class`) | No |
+| `BlobRef<T>` | Reference-counted | Immutable (`[Immutable]`) | Managed (`class`) | No |
+| `NativeHeapPtr<T>` | Exclusive | Mutable | Unmanaged (`struct`) | Yes |
+| `NativeBlobRef<T>` | Reference-counted | Immutable (`readonly` / `TRECS124`) | Unmanaged (`struct`) | Yes |
 
-| Type | Ownership | Mutability | Data type | Burst-safe |
-|------|-----------|------------|-----------|------------|
-| `UniquePtr<T>` | Single owner | Mutable | Managed (`class`) | No |
-| `SharedPtr<T>` | Reference counted | Immutable | Managed (`class`) | No |
-| `NativeUniquePtr<T>` | Single owner | Mutable | Unmanaged (`struct`) | Yes |
-| `NativeSharedPtr<T>` | Reference counted | Immutable | Unmanaged (`struct`) | Yes |
+Each handle encodes its **scope** in the top 2 bits of `PtrHandle`:
 
-### Allocating
+- **World scope** (persistent, snapshotted with the world, must be disposed manually).
+- **Input scope** (frame-scoped for `[Input]` components, read-only, freed automatically when the input frame retires).
+- **`BlobCache` scope** (on `BlobRef<T>` and `NativeBlobRef<T>` only — pins a shared blob outside any `World`).
+
+### Allocating (World scope)
+
+All heap `Alloc`, `Acquire`, `TryGet`, `GetOrAlloc`, `Clone`, and `Dispose` operations require a main-thread `WorldAccessor` (not `ConcurrentWorld`):
 
 ```csharp
-// Managed payloads
-UniquePtr<MyData> unique = UniquePtr.Alloc(World, new MyData());
-SharedPtr<MyData> shared = SharedPtr.Alloc(World, MyBlobs.Foo, new MyData());
+// Managed payloads (C# main thread)
+ObjectRef<Queue<float3>> queueRef = ObjectRef.Alloc(World, new Queue<float3>());
+BlobRef<ColorPalette> paletteRef  = BlobRef.Alloc(World, PaletteIds.Warm, BuildWarm());
 
 // Unmanaged payloads (Burst-safe)
-NativeUniquePtr<NativeData> nativeUnique = NativeUniquePtr.Alloc(World, new NativeData());
-NativeUniquePtr<NativeData> nativeUnique2 = NativeUniquePtr.Alloc<NativeData>(World); // uninitialized
-NativeSharedPtr<NativeData> nativeShared = NativeSharedPtr.Alloc(World, MyBlobs.Bar, new NativeData());
+NativeHeapPtr<int> counterPtr = NativeHeapPtr.Alloc(World, 1);
+NativeHeapPtr<NativeData> defaultPtr = NativeHeapPtr.Alloc<NativeData>(World); // zero-initialized (default)
+NativeBlobRef<NativeHeightmapData> mapRef = NativeBlobRef.Alloc(World, mapId, in heightmap);
 ```
 
-`SharedPtr` / `NativeSharedPtr` require a caller-supplied `BlobId` so multiple call sites can resolve to the same allocation and snapshots can round-trip the reference. See [Shared Heap Data](shared-heap-data.md) for seeder and lookup patterns.
+`BlobRef<T>` and `NativeBlobRef<T>` require a caller-supplied `BlobId` so independent systems can resolve the same blob and snapshots can round-trip the reference. `ObjectRef<T>` and `NativeHeapPtr<T>` are single-owner and take no ID.
 
-`UniquePtr` / `NativeUniquePtr` are single-owner — no ID needed.
-
-For shared pointers, `GetOrAlloc` is a convenience that allocates on the first call and returns the existing blob on subsequent calls:
+For shared blobs, `GetOrAlloc` allocates on the first call and returns a new handle to the existing blob on subsequent calls:
 
 ```csharp
-SharedPtr<MyData> ptr = SharedPtr.GetOrAlloc(World, MyBlobs.Foo, () => new MyData());
-NativeSharedPtr<NativeData> nPtr = NativeSharedPtr.GetOrAlloc(World, MyBlobs.Bar, () => new NativeData());
+BlobRef<ColorPalette> palette = BlobRef.GetOrAlloc(World, PaletteIds.Warm, BuildWarm);
+NativeBlobRef<NativeHeightmapData> map = NativeBlobRef.GetOrAlloc(World, mapId, BuildHeightmap);
 ```
 
 ### Reading and writing
 
-Managed pointers use `Get`; native pointers use `Read` / `Write` wrappers that integrate with Unity's job-safety system:
+Managed handles use `Get`, `TryGet`, and `CanGet`. Native handles use `Read` and `Write` wrappers that integrate with Unity's job-safety checks and accept `in ConcurrentWorld` (which `WorldAccessor` converts to implicitly):
 
 ```csharp
 // Managed — Get returns the object reference
-MyData data = unique.Get(World);
-MyData shared_data = shared.Get(World);
+Queue<float3> queue = queueRef.Get(World);
+ColorPalette palette = paletteRef.Get(World);
 
-if (shared.TryGet(World, out MyData maybe)) { /* … */ }
-bool alive = shared.CanGet(World); // check without resolving
+if (paletteRef.TryGet(World, out ColorPalette maybe)) { /* ... */ }
+bool alive = paletteRef.CanGet(World);
 
-// Native — Read / Write hand back a safety-checked wrapper exposing .Value
-ref readonly NativeData rd = ref nativeUnique.Read(World).Value;
-ref NativeData wd = ref nativeUnique.Write(World).Value;
-wd.HitCount++;
+// Native — Read / Write return safety-checked wrappers exposing .Value
+ref readonly int current = ref counterPtr.Read(World).Value;
+ref int writable = ref counterPtr.Write(World).Value;
+writable++;
 
-// NativeSharedPtr is read-only (immutable shared data) — no Write wrapper.
-ref readonly NativeData sd = ref nativeShared.Read(World).Value;
+// NativeBlobRef is immutable — read-only, no Write wrapper
+ref readonly var heightmap = ref mapRef.Read(World).Value;
 ```
 
-`NativeSharedRead<T>.Value` returns `ref readonly T`:
+To replace the object stored behind an `ObjectRef<T>`, call `Set`. Because `Set` is a `this ref` extension method, the caller needs writable access to the owning component:
 
 ```csharp
-ref readonly var collider = ref colliderPtr.Read(World).Value;
-DoSomething(collider.MassProperties);
-
-// When used once, fold inline:
-DoSomething(colliderPtr.Read(World).Value.MassProperties);
-```
-
-To replace the referenced object of a managed `UniquePtr`, call `Set`. This is an extension method taking `this ref`, so the caller must have a writable reference to the pointer struct:
-
-```csharp
-ref var comp = ref entity.Component<CMyComp>(World).Write;
-comp.Ptr.Set(World, newValue);
+ref var comp = ref entity.Component<TrailQueue>(World).Write;
+comp.Value.Set(World, new Queue<float3>());
 ```
 
 ### Storing pointers in components
 
-Pointer structs are unmanaged, so they live directly in component fields:
+Pointer handles are 4-byte unmanaged structs, so they live directly in component fields:
 
 ```csharp
-public partial struct CMeshReference : IEntityComponent
+[Immutable]
+public sealed class ColorPalette
 {
-    public SharedPtr<Mesh> Mesh;
+    readonly Color[] _colors;
+    public ColorPalette(Color[] colors) => _colors = colors;
+    public IReadOnlyList<Color> Colors => _colors;
+}
+
+public partial struct PaletteRef : IEntityComponent
+{
+    public BlobRef<ColorPalette> Value;
 }
 
 // At entity creation
-World.AddEntity<MyTag>()
-    .Set(new CMeshReference { Mesh = SharedPtr.Alloc(World, MeshIds.Bullet, mesh) });
+World.AddEntity<SampleTags.Swatch>()
+    .Set(new PaletteRef { Value = BlobRef.Acquire<ColorPalette>(World, PaletteIds.Warm) });
 
-// At a system call site
-ref readonly CMeshReference meshRef = ref entity.Component<CMeshReference>(World).Read;
-Mesh mesh = meshRef.Mesh.Get(World);
+// Reading in a system
+ref readonly var paletteRef = ref entity.Component<PaletteRef>(World).Read;
+ColorPalette palette = paletteRef.Value.Get(World);
 ```
 
 ### Storing native collections
 
-Native collection types (`NativeList<T>`, `NativeHashMap<K,V>`, etc.) can't sit directly in a component — see [Dynamic Collections](dynamic-collections.md) for the preferred alternatives (`FixedList<N>`, `TrecsList<T>`).
-
-When you specifically need a Unity `NativeList<T>`, wrap it in a `NativeUniquePtr<NativeList<T>>`.
+Unity native containers (`NativeList<T>`, `NativeHashMap<K, V>`, etc.) cannot sit directly in a component. Prefer [`FixedList32<T>` / `FixedArray32<T>`](../advanced/fixed-collections.md) for bounded inline data or [`TrecsList<T>` / `TrecsArray<T>` / `TrecsDictionary<TKey, TValue>`](dynamic-collections.md) for heap-backed dynamic collections. When you specifically need a Unity `NativeList<T>`, store it behind a `NativeHeapPtr<NativeList<T>>`.
 
 ### Shared pointers and reference counting
 
-`SharedPtr<T>` and `NativeSharedPtr<T>` use reference counting. `Clone` bumps the refcount and returns a handle to the same blob. Each clone must be independently disposed:
+`BlobRef<T>` and `NativeBlobRef<T>` are reference-counted. `Clone` increments the reference count and returns another handle to the same blob; each handle must be disposed independently:
 
 ```csharp
-SharedPtr<MyData> first  = SharedPtr.Alloc(World, MyBlobs.Foo, new MyData());
-SharedPtr<MyData> second = first.Clone(World);  // same blob; refcount = 2
+BlobRef<ColorPalette> first  = BlobRef.Alloc(World, PaletteIds.Warm, BuildWarm());
+BlobRef<ColorPalette> second = first.Clone(World); // same blob; refcount = 2
 second.Dispose(World); // refcount = 1
-first.Dispose(World);  // refcount = 0, blob freed
+first.Dispose(World);  // refcount = 0, blob released from world heap
 ```
 
-`SharedPtr.Acquire(World, blobId)` is `Clone` addressed by ID instead of by reference — it finds the existing blob, bumps the refcount, and returns a handle. See [Shared Heap Data — Pattern B](shared-heap-data.md#pattern-b-look-up-by-stable-blobid).
+`BlobRef.Acquire(World, blobId)` looks up an existing blob by ID, increments its reference count, and returns a handle. See [Shared Heap Data — Pattern B](shared-heap-data.md#pattern-b-look-up-by-stable-blobid).
 
 ### Disposing { #cleanup-is-manual-for-entity-owned-pointers }
 
-Pointers must be manually disposed — Trecs does **not** auto-dispose:
+Persistent (World-scoped) pointers must be disposed manually — Trecs never auto-frees them when an entity is removed:
 
 ```csharp
-unique.Dispose(World);
-shared.Dispose(World);   // decrements ref count; frees when it hits zero
+queueRef.Dispose(World);
+paletteRef.Dispose(World); // decrements refcount; releases when it hits zero
 ```
 
-For pointers stored on components, use an `OnRemoved` observer to dispose when the entity is removed:
+For entity-owned handles, dispose them in an `[OnRemoved]` callback:
 
 ```csharp
-public partial class TrailCleanup : IDisposable
+[RunInBurst]
+public partial class TrailCleanupSystem : ISystem
 {
-    readonly DisposeCollection _disposables = new();
-
-    public TrailCleanup(World world)
+    [OnRemoved]
+    [ForEachEntity(typeof(DynamicCollectionsTags.TrecsListTrail))]
+    static void OnTrailRemoved(in TrailTrecsList trail, WorldAccessor world)
     {
-        World = world.CreateAccessor(AccessorRole.Fixed);
-
-        World.Events
-            .EntitiesWithTags<PatrolTags.Follower>()
-            .OnRemoved(OnFollowerRemoved)
-            .AddTo(_disposables);
+        trail.Value.Dispose(world);
     }
-
-    WorldAccessor World { get; }
-
-    [ForEachEntity]
-    void OnFollowerRemoved(in Trail trail)
-    {
-        trail.Value.Dispose(World);
-    }
-
-    public void Dispose() => _disposables.Dispose();
 }
 ```
 
-See [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) for a runnable example and [Entity Events](../entity-management/entity-events.md) for the full observer API.
+For managed handles (`ObjectRef<T>`, `BlobRef<T>`), use an instance `[OnRemoved]` method or a `World.Events` observer (see [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) and [Entity Events](../entity-management/entity-events.md)).
 
 !!! warning
-    Forgetting to dispose pointers causes memory leaks. Trecs reports leaks at world shutdown in debug builds.
+    Forgetting to dispose persistent pointers leaks heap slots for the lifetime of the world. `NativeHeap` reports leaks at world shutdown in the Unity Editor (`ENABLE_UNITY_COLLECTIONS_CHECKS`); managed and shared heaps log warnings whenever `WorldSettings.MinLogLevel` permits warnings. Exhausting the native heap's side-table index space throws in every build.
 
 ### Pointers in jobs
 
-Only the **native** variants (`NativeUniquePtr<T>` / `NativeSharedPtr<T>`) work inside Burst jobs. Resolve through the `ConcurrentWorld`:
+Only native handles (`NativeHeapPtr<T>` and `NativeBlobRef<T>`) work inside Burst jobs. Pass `in ConcurrentWorld` directly to `Read` or `Write`:
 
 ```csharp
-[ForEachEntity(typeof(MyTag))]
+[ForEachEntity(typeof(SampleTags.Character), typeof(SampleTags.NativeFollower))]
 [WrapAsJob]
-static void Execute(ref Trail trail, in ConcurrentWorld world)
+static void Execute(in NativeHeightmapRef heightmap, ref Position position, in ConcurrentWorld world)
 {
-    ref var trailData = ref trail.Value.Write(world.ChunkStoreResolver).Value;
-    // ... mutate trailData ...
+    ref readonly var data = ref heightmap.Value.Read(world).Value;
+    position.Value.y = HeightmapBuilder.SampleNative(in data, position.Value.x, position.Value.z);
 }
 ```
 
-`Write` on a `ref` component requires a writable reference to the pointer struct itself — see the [Gotchas entry](../guides/gotchas.md#mutating-a-nativeuniqueptrt-needs-write-access-to-the-owning-component).
+Mutating a `NativeHeapPtr<T>` requires writable access to the owning component (`ref`), because `Write` is a `this ref` extension — see the [Gotchas entry](../guides/gotchas.md#mutating-a-nativeheapptrt-needs-write-access-to-the-owning-component).
 
-## Input pointer types
+## Input-scoped pointers and arrays { #input-pointer-types }
 
-When an `[Input]` component needs variable-sized or large data — a network packet, a serialized command list, a managed object — use an **input pointer** instead of a persistent pointer. Input pointers share the same `Read` / `Write` shape but their storage is **bulk-released when the input frame retires**, matching the per-frame nature of [`[Input]` fields](../core/input-system.md).
+When an `[Input]` component needs variable-length or heap-allocated data — a command list, a network packet, or a shared asset — allocate it in **Input scope** using the `AllocInput` / `AcquireInput` factories on the same pointer types or on `TrecsArray<T>`.
 
-| Type | Backing storage | When to use |
-|------|-----------------|-------------|
-| `InputNativeUniquePtr<T>` (where `T : unmanaged`) | Per-allocation native buffer (Burst-readable) | Owned, unmanaged payloads — small variable-sized buffers, one writer per allocation. |
-| `InputNativeArrayPtr<T>` (where `T : unmanaged`) | Per-allocation native buffer of any length (Burst-readable) | A variable number of unmanaged items, such as a command list. Saves only the items, where a fixed list saves its whole capacity. Null for no items. |
-| `InputNativeSharedPtr<T>` (where `T : unmanaged`) | Refcounted blob handle | Shared unmanaged data that can be referenced from multiple input components at once. |
-| `InputSharedPtr<T>` (where `T : class`) | Refcounted blob handle (managed) | Shared managed objects (read-only views, big readonly data). |
-| `InputUniquePtr<T>` (where `T : class`) | Pool-managed instance | Owned managed objects pulled from an `ITrecsPoolManager`. |
+Input-scoped allocations are **read-only** after allocation, have **no `Dispose`**, and are **freed automatically** when the input frame retires.
 
-### Allocating
+| Handle type | Input factory | Use case |
+|-------------|---------------|----------|
+| `NativeHeapPtr<T>` (`T : unmanaged`) | `NativeHeapPtr.AllocInput(World, in value)` | Owned unmanaged payload (Burst-readable). |
+| `TrecsArray<T>` (`T : unmanaged`) | `TrecsArray.AllocInput(World, span / list / length)` | Variable-length array of unmanaged items (Burst-readable). Serializes only the live elements. |
+| `NativeBlobRef<T>` (`T : unmanaged`) | `NativeBlobRef.AllocInput` / `AcquireInput` / `TryGetInput` | Shared immutable unmanaged blob for the frame (Burst-readable). |
+| `BlobRef<T>` (`T : class`, `[Immutable]`) | `BlobRef.AllocInput` / `AcquireInput` / `TryGetInput` | Shared immutable managed object for the frame. |
+| `ObjectRef<T>` (`T : class`) | `ObjectRef.AllocInput(World, value)` | Pool-managed object backed by an `ITrecsPoolManager`. |
+
+### Allocating and reading input payloads
 
 ```csharp
-public partial struct NetworkPacket : IEntityComponent
+partial struct TestInputArray : IEntityComponent
 {
-    public InputNativeUniquePtr<NetworkPacketBody> Body;
+    public TrecsArray<int> Items;
 }
 
 [ExecuteIn(SystemPhase.Input)]
-public partial class IngestPacketsSystem : ISystem
+partial class PushInputSystem : ISystem
 {
-    public void Execute(EntityHandle handle)
+    public void Execute()
     {
-        var body = new NetworkPacketBody { /* ... */ };
-        var ptr = InputNativeUniquePtr.Alloc(World, body);
-        handle.AddInput(World, new NetworkPacket { Body = ptr });
+        var items = TrecsArray.AllocInput<int>(World, new List<int> { 1, 2, 3 });
+        World.AddInput(World.GlobalEntityHandle, new TestInputArray { Items = items });
+    }
+}
+
+[RunInBurst]
+partial struct ReadInputSystem : ISystem
+{
+    public void Execute()
+    {
+        var items = World.GlobalComponent<TestInputArray>().Read.Items.Read(World);
+        int sum = 0;
+        foreach (var item in items)
+            sum += item;
     }
 }
 ```
 
-An `InputNativeArrayPtr<T>` takes its items at allocation, from a span or a list, or gives a span to fill:
+Input-scoped native handles (`NativeHeapPtr<T>`, `NativeBlobRef<T>`, `TrecsArray<T>`) are read via `.Read(world)` on the main thread (C# or Burst) or `.Read(concurrentWorld)` in Burst jobs. Calling `Write`, `Set`, or `Dispose` on an input-scoped handle throws `InvalidOperationException` when safety checks are enabled.
 
-```csharp
-var ptr = InputNativeArrayPtr.Alloc<Command>(World, pendingCommands);
-// In a Fixed system, in Burst or C#; empty for null:
-foreach (var command in input.Commands.Read(World)) { /* ... */ }
-```
+### Validation rules for `[Input]` components
 
-Input pointers have **no `Dispose`** — storage is bulk-released when the input frame retires. Reading works the same as persistent siblings: `ptr.Read(world)` on the main thread, with a `WorldAccessor` in Burst too, or `ptr.Read(in resolver)` from a job.
-
-### Source-generator rules
-
-The source generator enforces these rules at compile time on `[Input]` components:
-
-- **No persistent pointer types** inside `[Input]` components — TRECS121. Use the `Input*Ptr` variant instead; persistent allocations leak when the frame retires.
-- **No `TrecsList<T>`** inside `[Input]` components — TRECS122. Use a fixed-size buffer instead.
-- **`MissingInputBehavior.Retain` is incompatible with `Input*Ptr` fields** — TRECS123. Retain keeps the previous frame's handle, which points at freed storage. Use `MissingInputBehavior.Reset` instead.
+- **Input scope required (runtime check):** Passing a persistent (World-scoped) or `BlobCache`-scoped handle into `AddInput` is caught by `InputHandleValidator<T>` when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled.
+- **No `TrecsList<T>` inside `[Input]` components (`TRECS122`):** Use `TrecsArray<T>` with `TrecsArray.AllocInput` (or a fixed collection) instead.
+- **`MissingInputBehavior.Retain` is incompatible with pointer and `TrecsArray<T>` fields (`TRECS123`):** Retaining the previous frame's handle would reference storage freed when that frame retired. Use `MissingInputBehavior.Reset` instead.
 
 ## See also
 
-- [Shared Heap Data](shared-heap-data.md) — seeder patterns and `BlobId` strategies for shared blobs.
-- [Input System](../core/input-system.md) — the surrounding model for `[Input]` components, `AddInput`, and recording / replay.
-- [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) — managed `UniquePtr` per entity.
-- [Sample 14 — Blob Seed Pattern](../samples/14-blob-seed-pattern.md) — the seeder pattern with stable `BlobId` for shared assets.
+- [Shared Heap Data](shared-heap-data.md) — seeder patterns, `[Immutable]`, and `BlobId` strategies.
+- [Dynamic Collections](dynamic-collections.md) — `TrecsList<T>`, `TrecsArray<T>`, and `TrecsDictionary<TKey, TValue>`.
+- [Input System](../core/input-system.md) — `[Input]` components, `AddInput`, and recording / replay.
+- [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) — per-entity `ObjectRef<T>`, `TrecsList<T>`, and `TrecsArray<T>`.
+- [Sample 14 — Blob Seed Pattern](../samples/14-blob-seed-pattern.md) — `BlobRef<T>` seeding with stable `BlobId`s.
+- [Sample 17 — Heightmap Blobs](../samples/17-heightmap-blobs.md) — managed and Burst-job `NativeBlobRef<T>` flavors.

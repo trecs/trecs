@@ -8,12 +8,12 @@ using Unity.Collections.LowLevel.Unsafe;
 namespace Trecs.Internal
 {
     /// <summary>
-    /// Burst-compatible resolver for <see cref="InputNativeUniquePtr{T}"/> reads
-    /// inside jobs. Wraps the <see cref="InputNativeUniqueHeap"/>'s allocation
+    /// Burst-compatible resolver for input-scoped <see cref="NativeHeapPtr{T}"/> and
+    /// <see cref="TrecsArray{T}"/> reads inside jobs. Wraps the <see cref="InputNativeUniqueHeap"/>'s allocation
     /// table; copy by value into job structs.
     ///
     /// <para>Resolution is a single hash-table lookup. The backing
-    /// <see cref="NativeHashMap{InputPtrHandle,InputAllocation}"/> is
+    /// <see cref="NativeHashMap{PtrHandle,InputAllocation}"/> is
     /// owned by the heap and remains valid for the heap's lifetime — entries
     /// come and go as input frames are allocated and trimmed, but the storage
     /// handle held by this resolver does not need to be refreshed.</para>

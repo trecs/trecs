@@ -10,10 +10,8 @@ namespace Trecs.Samples.BlobSeedPattern
 
     /// <summary>
     /// Stable, hand-authored <see cref="BlobId"/>s for the seeded palettes.
-    /// Using explicit IDs (rather than letting the heap auto-mint them) means
-    /// these assets keep the same identity regardless of init-time call order
-    /// — the content-pipeline pattern described in
-    /// docs/advanced/heap-allocation-rules.md.
+    /// Using explicit IDs ensures these assets keep the same identity regardless
+    /// of init-time call order — see docs/experimental/shared-heap-data.md.
     /// </summary>
     public static class PaletteIds
     {
@@ -56,7 +54,7 @@ namespace Trecs.Samples.BlobSeedPattern
 
     /// <summary>
     /// References a shared palette in the world's shared heap. The
-    /// <see cref="BlobRef{T}"/> handle is a 12-byte value type stored inline
+    /// <see cref="BlobRef{T}"/> handle is a 4-byte value type stored inline
     /// in the component.
     /// </summary>
     public partial struct PaletteRef : IEntityComponent

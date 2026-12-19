@@ -20,7 +20,10 @@ A template is a `partial class` that:
 
 Fields with default values supply fallback initialization. Fields without defaults must be set explicitly via `EntityInitializer.Set()` at creation.
 
-> **No access modifier on fields.** Write `Rotation Rotation;`, not `public Rotation Rotation;`. Template fields configure the source generator at compile time; they aren't a runtime API surface. Diagnostic `TRECS034` flags violations.
+!!! note "No access modifier on fields"
+    Write `Rotation Rotation;`, not `public Rotation Rotation;`. Template fields configure the source generator at compile time; they are not a runtime API surface (`TRECS034`). Declaring the same component twice in a template throws during `WorldBuilder.Build()`.
+
+You can also apply `[VariableUpdateOnly]` to the template class itself to mark every component on the template as variable-update-only (allowing `Variable` and `Input` accessors to add, remove, and move entities of that template).
 
 ## Tags
 
@@ -50,7 +53,7 @@ A tag can play two roles:
 - **1:1 with a template** — e.g. `GameTags.Spinner` is carried only by `SpinnerEntity`, so querying by it picks out that template's entities.
 - **An abstract role across templates** — a `CommonTags.Renderable` tag declared on a base template is inherited by every template that does `IExtends<Renderable>`. Querying the role tag iterates every entity that fulfills it. This is Trecs's closest analogue to "interface" or "base class" polymorphism. (You can also add the role tag directly to each template instead of inheriting — same result.)
 
-See [Tags](tags.md) and [Groups & TagSets](../advanced/groups-and-tagsets.md) for the storage details.
+See [Tags](tags.md) and [Groups, GroupIndex & TagSets](../advanced/groups-and-tagsets.md) for the storage details.
 
 ## Template inheritance
 
@@ -94,7 +97,7 @@ builder.AddTemplate(FishEntity.Template);     // OK
 builder.AddTemplate(Renderable.Template);     // TRECS039: abstract template
 ```
 
-Note that you can still extend non-abstract templates.  This keyword is just used to communicate to reader that it is abstract and also to prevent use inside `WorldBuilder.AddTemplate`.
+You can still extend non-abstract templates. The `abstract` keyword communicates that a template is a mixin and prevents passing it to `WorldBuilder.AddTemplate`.
 
 ### Multiple bases
 
@@ -110,7 +113,7 @@ public partial class ComplexEntity : ITemplate,
 When the same component appears in multiple bases:
 
 - **Attributes must agree** — `[Interpolated]` on one base and `[VariableUpdateOnly]` on another is an error.
-- **Defaults must match** — different defaults for the same component is an error.
+- **Defaults must match** — different defaults for the same component are an error.
 - **One default is enough** — if only one base supplies a default, that default wins. The component becomes optional at the `AddEntity` call site.
 
 ```csharp
@@ -182,7 +185,7 @@ The source generator emits one partition per variant.
 
 ### Multiple dimensions (cross product)
 
-Each `IPartitionedBy<...>` is one independent dimension. Stack them and the generator emits one partition per combination — three binary dims, for example, gives **2 × 2 × 2 = 8** partitions.
+Each `IPartitionedBy<...>` is one independent dimension. Stack them and the generator emits one partition per combination — three binary dimensions, for example, give **2 × 2 × 2 = 8** partitions (partitions must be declared on leaf templates, not base templates, and more than 16 partitions trigger warning `TRECS038`).
 
 ```csharp
 public partial class Enemy : ITemplate,
@@ -207,7 +210,7 @@ public partial class Enemy : ITemplate,
     | 6 × binary  | 64         |
     | 4-way + 3 × binary | 32  |
 
-    **Rule of thumb: Before reaching for partitions, consider using the more lightweight [sets](../entity-management/sets.md).** Sets are presence/absence too but don't multiply — five "poisoned / stunned / burning / selected / targeted" sets are five sparse data structures, not 32 groups.
+    **Rule of thumb: consider lighter [sets](../entity-management/sets.md) before adding partitions.** Sets are presence/absence too but don't multiply — five "poisoned / stunned / burning / selected / targeted" sets are five sparse data structures, not 32 groups.
 
     Partitions are a cache-locality optimization: use them when a hot system iterates one variant every frame and benefits from those entities being packed contiguously — e.g. physics over `Active` balls. For most cases prefer sets.
 
@@ -216,12 +219,12 @@ public partial class Enemy : ITemplate,
 Tag-change verbs handle moves between partitions; the runtime resolves the destination from the entity's current group plus the tag delta.
 
 ```csharp
-// Presence/absence dim:
+// Presence/absence dimension:
 ball.SetTag<BallTags.Active>(World);    // start simulating
-ball.UnsetTag<BallTags.Active>(World); // ground → idle
+ball.UnsetTag<BallTags.Active>(World);  // stop simulating
 
-// Multi-variant dim:
-enemy.SetTag<MoveState.Running>(World); // switch the active variant in MoveState's dim
+// Multi-variant dimension:
+enemy.SetTag<MoveState.Running>(World); // switch the active variant in MoveState
 ```
 
 `SetTag<T>` works on both partition kinds:
@@ -229,7 +232,7 @@ enemy.SetTag<MoveState.Running>(World); // switch the active variant in MoveStat
 - **Binary (presence/absence)** — turns the tag on. `UnsetTag<T>` turns it off.
 - **Multi-variant** — switches the entity to that variant of the dimension, leaving other dimensions unchanged. `UnsetTag<T>` doesn't apply (there's no "off" state) — switch variants with another `SetTag<T>` call.
 
-Multiple `SetTag` / `UnsetTag` calls on the same entity in one frame **coalesce**: changes on different dims merge into a single move at submission. Two ops on the *same* dim are a conflict — in debug builds this throws; in release builds the op with the highest `Tag.Value` wins deterministically and an error is logged. To move an entity across several dims at once, just call `SetTag` for each:
+Multiple `SetTag` / `UnsetTag` calls on the same entity in one frame **coalesce**: changes on different dimensions merge into a single move at submission. Two operations on the *same* dimension are a conflict — when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled this throws; otherwise the operation with the highest `Tag.Value` wins deterministically and an error is logged. To move an entity across several dimensions at once, call `SetTag` for each:
 
 ```csharp
 // Set Active on, switch MoveState to Running — one structural change at submit.

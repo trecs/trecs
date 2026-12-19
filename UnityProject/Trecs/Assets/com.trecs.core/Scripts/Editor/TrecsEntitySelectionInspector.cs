@@ -321,7 +321,7 @@ namespace Trecs
                 TrecsComponentBoxBase box = null;
                 // Skip components that contain types Unity's serializer can't
                 // navigate into — generic structs (Interpolated<T>,
-                // NativeSharedPtr<T>, FixedArray<T>, BlobAssetReference<T>,
+                // NativeBlobRef<T>, FixedArray16<T>, BlobAssetReference<T>,
                 // etc.), whether at the top level or nested inside any field.
                 // These leave incomplete managed-ref entries that corrupt
                 // PropertyHandlerCache hashing for the trailing array index
@@ -549,7 +549,7 @@ namespace Trecs
         )
         {
             // Generic struct components (Interpolated<T>, InterpolatedPrevious<T>,
-            // NativeSharedPtr<T>, FixedArray<T>, ...) can't go through Unity's
+            // NativeBlobRef<T>, FixedArray16<T>, ...) can't go through Unity's
             // SerializeReference/PropertyField path — its PropertyHandlerCache
             // mishashes nested generic-struct fields and floods the console with
             // "out of bounds offset" log spam. We can still pull the value with
@@ -803,7 +803,7 @@ namespace Trecs
 
         /// <summary>
         /// Returns true if the given type, or any field type reachable from
-        /// it, is a generic struct (NativeSharedPtr&lt;T&gt;, FixedArray&lt;T&gt;,
+        /// it, is a generic struct (NativeBlobRef&lt;T&gt;, FixedArray16&lt;T&gt;,
         /// BlobAssetReference&lt;T&gt;, Interpolated&lt;T&gt; etc.). Unity's
         /// serializer can't navigate generic struct fields, and our
         /// experience is that having even one such field anywhere in a
@@ -837,7 +837,7 @@ namespace Trecs
                     return false;
                 }
                 // Closed-generic value types — Nullable<T>, Interpolated<T>,
-                // NativeSharedPtr<T>, FixedArray<T>, BlobAssetReference<T>,
+                // NativeBlobRef<T>, FixedArray16<T>, BlobAssetReference<T>,
                 // etc. Unity's [SerializeField] serializer and PropertyField
                 // can't navigate generic struct fields: it leaves an
                 // incomplete managed-reference entry that corrupts

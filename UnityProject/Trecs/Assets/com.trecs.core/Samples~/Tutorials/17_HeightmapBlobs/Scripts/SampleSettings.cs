@@ -7,7 +7,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // Managed heightmap data behind a BlobRef<HeightmapData>. The
         // class holds a float[] and is sampled from a regular main-thread
         // system via BlobRef.Get(World).
-        ManagedSharedPtr,
+        ManagedBlobRef,
 
         // Unmanaged heightmap data behind a NativeBlobRef<NativeHeightmapData>.
         // The struct holds a FixedArray256<float> inline, and the sampling
@@ -15,7 +15,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // ConcurrentWorld.SharedPtrResolver. Simple seed path
         // (NativeBlobRef.Alloc copies the value into the heap), but capped
         // at 256 cells by the inline storage.
-        NativeSharedPtrInline,
+        NativeBlobRefInline,
 
         // Unmanaged heightmap behind a NativeBlobRef<NativeHeightmapDataLarge>,
         // seeded via NativeBlobRef.AllocTakingOwnership of a single
@@ -24,14 +24,14 @@ namespace Trecs.Samples.HeightmapBlobs
         // after the header and are reached via pointer arithmetic. Lifts
         // the 256-cell cap and eliminates the intermediate stack copy — at
         // the cost of unsafe code at the seed site.
-        NativeSharedPtrTakingOwnership,
+        NativeBlobRefTakingOwnership,
 
         // Managed heightmap behind BlobRef<IReadOnlyHeightmapData>. The
         // pointer type-parameter is the read-only interface; the concrete
         // (MutableHeightmapData) stays mutable so it can be populated with
         // an object initializer rather than a constructor. Demonstrates the
         // interface adoption path for BlobRef<T>.
-        ManagedSharedPtrInterface,
+        ManagedBlobRefInterface,
     }
 
     [Serializable]
@@ -40,7 +40,7 @@ namespace Trecs.Samples.HeightmapBlobs
         // Which flavor to demonstrate this run. The composition root spawns
         // one Character template variant and registers one follower system
         // based on this.
-        public HeightmapFlavor Flavor = HeightmapFlavor.ManagedSharedPtr;
+        public HeightmapFlavor Flavor = HeightmapFlavor.ManagedBlobRef;
 
         // How many character entities to spawn at scene start.
         public int CharacterCount = 12;
@@ -52,10 +52,10 @@ namespace Trecs.Samples.HeightmapBlobs
         // UniqueHashGenerator → BlobId, so two callers with the same values
         // resolve to the same blob.
         //
-        // Resolution × Resolution must be ≤ 256 for the NativeSharedPtrInline
+        // Resolution × Resolution must be ≤ 256 for the NativeBlobRefInline
         // flavor (the inline FixedArray256 sets the cap). 16×16 = 256 — at
         // the cap; shrink Resolution for sparser surfaces. The
-        // NativeSharedPtrTakingOwnership flavor uses a single
+        // NativeBlobRefTakingOwnership flavor uses a single
         // header+trailing-data allocation and has no inline cap.
         public int HeightmapResolution = 16;
         public float HeightmapWorldSize = 20f;

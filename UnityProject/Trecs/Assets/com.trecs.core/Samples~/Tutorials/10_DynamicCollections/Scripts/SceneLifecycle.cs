@@ -27,7 +27,7 @@ namespace Trecs.Samples.DynamicCollections
             // the entity is removed.
             switch (_settings.CollectionType)
             {
-                case TrailCollectionType.UniquePtrQueue:
+                case TrailCollectionType.ObjectRefQueue:
                     _world
                         .Events.EntitiesWithTags<DynamicCollectionsTags.QueueTrail>()
                         .OnRemoved(OnQueueRemoved)
@@ -84,7 +84,7 @@ namespace Trecs.Samples.DynamicCollections
 
                 switch (_settings.CollectionType)
                 {
-                    case TrailCollectionType.UniquePtrQueue:
+                    case TrailCollectionType.ObjectRefQueue:
                         SpawnQueue(offset, initialPosition);
                         break;
                     case TrailCollectionType.FixedArrayRingBuffer:
@@ -138,7 +138,7 @@ namespace Trecs.Samples.DynamicCollections
         void SpawnFixedList(float offset, float3 initialPosition)
         {
             // Default-zeroed Trail is an empty ring buffer
-            // (Head = 0, Positions.Count = 0); the FixedList256 storage is
+            // (Head = 0, Positions.Count = 0); the FixedList32 storage is
             // inline so no heap allocation needed.
             _world
                 .AddEntity<

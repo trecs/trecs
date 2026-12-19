@@ -7,7 +7,7 @@ using Trecs.Internal;
 namespace Trecs
 {
     /// <summary>
-    /// Manages reference-counted managed (class) allocations backing <see cref="SharedPtr{T}"/>.
+    /// Manages reference-counted managed (class) allocations backing <see cref="BlobRef{T}"/>.
     /// Accessed internally through <see cref="WorldAccessor"/>; not typically used directly.
     /// </summary>
     public sealed class SharedHeap

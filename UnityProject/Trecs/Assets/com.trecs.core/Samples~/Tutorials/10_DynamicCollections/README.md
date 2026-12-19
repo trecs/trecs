@@ -1,5 +1,5 @@
-# 10 — Pointers
+# 10 — Dynamic Collections
 
-`SharedPtr` and `UniquePtr` for parking large or reference-shared data outside of components (managed variants, main-thread only).
+Five per-entity trail-storage strategies compared side by side: `ObjectRef<Queue<float3>>`, `FixedArray32<float3>`, `FixedList32<float3>`, `TrecsList<float3>`, and `TrecsArray<float3>`.
 
 Documentation: https://trecs.github.io/trecs/samples/10-dynamic-collections/

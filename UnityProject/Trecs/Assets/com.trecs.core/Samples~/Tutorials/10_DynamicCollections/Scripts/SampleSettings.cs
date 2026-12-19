@@ -4,16 +4,16 @@ namespace Trecs.Samples.DynamicCollections
 {
     public enum TrailCollectionType
     {
-        // Managed Queue<float3> behind a ObjectRef — heap, ring buffer
+        // Managed Queue<float3> behind an ObjectRef — heap, ring buffer
         // trimmed to TrailLength every frame.
-        UniquePtrQueue,
+        ObjectRefQueue,
 
         // Inline FixedArray32 ring buffer trimmed in-place. Blittable,
         // Burst-friendly, no heap pointer.
         FixedArrayRingBuffer,
 
-        // Inline FixedList256 with no trimming — grows until full, then
-        // stops appending. Blittable.
+        // Inline FixedList32 ring buffer — appends until full, then
+        // overwrites from Head. Blittable.
         FixedListAppend,
 
         // TrecsList on the world's shared native chunk store — truly growable.
@@ -35,7 +35,7 @@ namespace Trecs.Samples.DynamicCollections
         // Which trail backing to demonstrate this run. The composition
         // root spawns one Character template variant and registers one
         // pair of (trail-updater, presenter) systems based on this.
-        public TrailCollectionType CollectionType = TrailCollectionType.UniquePtrQueue;
+        public TrailCollectionType CollectionType = TrailCollectionType.ObjectRefQueue;
 
         // How many character entities to spawn at scene start.
         public int CharacterCount = 5;
@@ -50,7 +50,7 @@ namespace Trecs.Samples.DynamicCollections
         public float WanderTimeScale = 0.4f;
 
         // How many recent positions each character's trail retains —
-        // honored by the UniquePtrQueue, FixedArrayRingBuffer, and
+        // honored by the ObjectRefQueue, FixedArrayRingBuffer, and
         // TrecsArrayRingBuffer variants. FixedListAppend and
         // TrecsListAppend grow without trimming. TrecsArrayRingBuffer
         // additionally uses this as the array's fixed allocation length.

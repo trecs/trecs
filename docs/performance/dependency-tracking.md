@@ -1,10 +1,10 @@
 # Dependency Tracking
 
-Trecs tracks which jobs read and write which data and inserts the right `JobHandle` dependency chain for you. Normally you should not need to call `JobHandle.CombineDependencies` or make use of `JobHandle` values — the framework automatically schedules your job based on the `Read` / `Write` access you use.
+Trecs tracks which jobs read and write each component and inserts the required `JobHandle` dependency chain for you. Normally you do not need to call `JobHandle.CombineDependencies` or pass `JobHandle` values manually — Trecs schedules each job based on the `Read` and `Write` access it declares.
 
 ## Why this exists
 
-Unity's job system makes dependency wiring your problem: every job needs the right input handle. Get it wrong and you get race conditions, or jobs running in sequence when they could have run in parallel. Trecs reads your access pattern (parameter `in`/`ref` modifiers, the native field types listed in the [thread-safety cheat sheet](../advanced/advanced-jobs.md#thread-safety-cheat-sheet)) and emits the wiring at schedule time.
+Unity's job system makes dependency wiring your responsibility: every job needs the right input handle. Get it wrong and you get race conditions, or jobs running in sequence when they could run in parallel. Trecs inspects your access pattern (`in`/`ref` modifiers and the job access field types listed in the [thread-safety cheat sheet](../advanced/advanced-jobs.md#thread-safety-cheat-sheet)) and wires dependencies automatically at schedule time.
 
 ## The reader/writer model
 
@@ -29,18 +29,18 @@ Same rule for [sets](../entity-management/sets.md): `JobSetRead` / `SetCommandBu
 The source generator inspects each job:
 
 - Iteration parameters: `in T` reads `T`, `ref T` writes `T`.
-- Native fields / parameters: the type itself encodes intent (`ComponentBufferRead<T>` vs `ComponentBufferWrite<T>`, etc.).
+- Job fields and parameters: the type encodes intent (`ComponentBufferRead<T>` vs `ComponentBufferWrite<T>`, `ComponentLookupRead<T>` vs `ComponentLookupWrite<T>`, etc.).
 
-The generated `ScheduleParallel`:
+The generated `Schedule` and `ScheduleParallel` methods:
 
-1. Combines the `JobHandle`s of every outstanding conflicting job and passes the result as the new job's input dependency — the new job waits, but the main thread doesn't block.
-2. Registers the new job so subsequent schedules see it as outstanding.
+1. Combine the `JobHandle`s of every outstanding conflicting job and pass the result as the new job's input dependency — the new job waits, while the main thread continues without blocking.
+2. Register the new job so subsequent schedules depend on it.
 
-You call only the generated `ScheduleParallel` method.
+For `[ForEachEntity]` schedules with `[FromWorld]` lookups, lookup dependencies are combined once before the per-group dispatch loop and tracked once afterward under all group jobs, so group jobs run concurrently rather than serializing on lookups (see [Parallel group execution with lookups](../advanced/advanced-jobs.md#parallel-group-execution-with-lookups)). For external Unity jobs scheduled manually, register them with [`WorldAccessor.TrackExternalJob`](../advanced/advanced-jobs.md#external-job-tracking).
 
 ## Main-thread sync
 
-Main-thread access through `WorldAccessor` lazily completes only the conflicting jobs:
+Main-thread access through `WorldAccessor` (`handle.Component<T>(world)`, `ComponentBuffer<T>(group)`, `Set<T>()`, and `Run(...)` on planned jobs) lazily completes only the conflicting jobs:
 
 - **`.Read`** — completes outstanding writers (readers keep running).
 - **`.Write`** — completes outstanding writers **and** readers.
@@ -54,23 +54,25 @@ ref readonly var pos = ref handle.Component<Position>(world).Read;
 ref var posMut = ref handle.Component<Position>(world).Write;
 ```
 
-That lazy sync is why you never call `JobHandle.Complete()` yourself — touching the data is the sync point.
+That lazy sync is why you rarely call `JobHandle.Complete()` yourself — touching the data is the sync point.
 
 !!! tip
-    Main-thread access mid-phase forces conflicting in-flight jobs to complete, blocking the main thread until they finish. Minimize these sync points by pushing main-thread reads/writes into a job, or by running them later in the frame so the job has more time to finish.
+    Main-thread access mid-phase forces conflicting in-flight jobs to complete, blocking the main thread until they finish. Enable `WorldSettings.WarnOnJobSyncPoints = true` to log warnings whenever a main-thread access (in C# or Burst) stalls on an in-flight job, and push hot work into jobs or later in the frame.
 
 ## Phase boundaries
 
-Each of the five [update phases](../core/systems.md#phase-diagram) — `EarlyPresentation`, `Input`, `Fixed`, `Presentation`, `LatePresentation` — ends with a full job fence: every outstanding job completes before the next phase begins. So:
+Jobs synchronize across [update phases](../core/systems.md#phase-diagram):
 
-- Fixed-phase jobs finish before any presentation system runs.
-- Within a phase, mix job and main-thread systems freely — the tracker orders them.
+- Every fixed-update step (`Input` and `Fixed`), `Presentation` (end of `Tick()`), and `LatePresentation` (end of `LateTick()`) ends with a full job fence, so fixed-phase jobs always complete before presentation runs.
+- `EarlyPresentation` synchronizes before the first fixed step when one or more fixed steps execute that frame; when zero fixed steps run (or fixed update is paused), `EarlyPresentation` flows straight into `Presentation` under the dependency tracker until the end-of-`Tick()` fence.
+- Within a phase, mix job and main-thread systems freely — the tracker orders them automatically. For manual worker-thread flushes, see [Job kicks](../advanced/advanced-jobs.md#controlling-when-scheduled-jobs-start-job-kicks).
 
 ## Summary
 
 | Mechanism | When | What it does |
 |---|---|---|
-| Generated `ScheduleParallel` | Job scheduling | Chains the new job's `JobHandle` behind conflicting jobs (no main-thread wait); registers new access |
-| `.Read` | Main-thread component access | Completes outstanding writers |
-| `.Write` | Main-thread component access | Completes outstanding writers + readers |
-| Phase boundary | Between update phases | Completes everything |
+| Generated `Schedule` / `ScheduleParallel` | Job scheduling | Chains the new job's `JobHandle` behind conflicting jobs (no main-thread wait) and registers its access |
+| Generated `Run` | Synchronous job execution | Completes conflicting jobs and executes immediately on the main thread |
+| `.Read` | Main-thread component, buffer, or set access | Completes outstanding writers |
+| `.Write` | Main-thread component, buffer, or set access | Completes outstanding writers and readers |
+| Phase fence | End of `Input`/`Fixed` step, `Tick()`, and `LateTick()` | Completes all outstanding jobs |

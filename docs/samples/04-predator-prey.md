@@ -1,6 +1,6 @@
 # 04 — Predator Prey
 
-Cross-entity references via `EntityHandle`, with cleanup handlers to prevent dangling references.
+Cross-entity references via `EntityHandle`, bidirectional linking, and template inheritance.
 
 **Source:** `com.trecs.core/Samples~/Tutorials/04_PredatorPrey/`
 
@@ -128,5 +128,4 @@ When prey are removed, the shared `RenderableGameObjectManager` (from `Common/`)
 - **`EntityHandle`** — stable cross-entity references that survive structural changes. See [Entities](../core/entities.md).
 - **Template inheritance** via `IExtends<T>` to share common components. See [Templates](../core/templates.md).
 - **Nested aspect queries** — iterate one template while querying another. See [Queries & Iteration](../data-access/queries-and-iteration.md).
-- **Entity events** (`OnRemoved`) for cross-reference cleanup. See [Entity Events](../entity-management/entity-events.md).
-- **Bidirectional linking** — predator points to prey and prey points back.
+- **Bidirectional linking** — predator points to prey and prey points back; `PredatorChaseSystem` clears `ChosenPrey` inline on capture while `RenderableGameObjectManager` cleans up GameObjects reactively. See [Sample 07](07-feeding-frenzy.md) and [Sample 15](15-reactive-events.md) for explicit `OnRemoved` handlers in user code.

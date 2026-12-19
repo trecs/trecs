@@ -16,7 +16,8 @@ namespace Trecs.Internal
 {
     /// <summary>
     /// Paged-slab allocator with bucketed size classes, used as the shared backing for
-    /// persistent <see cref="NativeUniquePtr{T}"/> and <see cref="TrecsList{T}"/>.
+    /// persistent <see cref="NativeHeapPtr{T}"/>, <see cref="TrecsList{T}"/>,
+    /// <see cref="TrecsArray{T}"/>, and <see cref="TrecsDictionary{TKey, TValue}"/>.
     /// Per-frame input-allocated unmanaged data lives in
     /// <see cref="InputNativeUniqueHeap"/>, not in this chunk store.
     ///
@@ -965,7 +966,7 @@ namespace Trecs.Internal
             AdoptDetached();
             // No "live count must be 0" pre-assert: ResetForDeserialize below wipes
             // everything (pages, side-table generations, bucket bookkeeping, live count).
-            // Persistent NativeUniquePtr / TrecsList allocations live entirely here, so
+            // Persistent NativeHeapPtr / TrecsList allocations live entirely here, so
             // there's no upstream bookkeeping to ClearAll first; any leftover live slots
             // from before deserialize get reclaimed by the reset along with their safety
             // handles.

@@ -32,7 +32,7 @@ namespace Trecs.Internal
     }
 
     /// <summary>
-    /// Burst-compatible resolver for <see cref="NativeSharedPtr{T}"/> lookups inside jobs.
+    /// Burst-compatible resolver for <see cref="NativeBlobRef{T}"/> lookups inside jobs.
     /// Uses a chunked side-table directory identical in structure to <see cref="NativeHeapResolver"/>,
     /// enabling main-thread allocations concurrent with job reads.
     /// </summary>

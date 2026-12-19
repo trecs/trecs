@@ -32,7 +32,7 @@ namespace Trecs.Internal
     }
 
     /// <summary>
-    /// Burst-compatible resolver for <see cref="InputNativeSharedPtr{T}"/> lookups inside jobs.
+    /// Burst-compatible resolver for input-scoped <see cref="NativeBlobRef{T}"/> lookups inside jobs.
     /// Wraps a <see cref="NativeHashMap{BlobId,InputNativeSharedHeapEntry}"/> populated during
     /// the input phase. Safe without a pending queue because input allocations and job reads
     /// occur in non-overlapping phases.

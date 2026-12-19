@@ -5,15 +5,15 @@
 
 Components are unmanaged structs, so they round-trip to bytes automatically — the framework treats them as plain memory. The two cases where you write serialization code yourself are:
 
-1. A component points at a **managed** type (a `class`, or a struct with managed fields) via the [heap](pointers.md) — e.g. `SharedPtr<MyClass>`, `UniquePtr<MyClass>`, anything whose payload contains a `string`, `List<T>`, or another reference type. Register an `ISerializer<T>` against [`world.SerializerRegistry`](#registering-the-registry).
+1. A component points at a **managed class** on the unique heap via [`ObjectRef<T>`](pointers.md) (such as a `Queue<float3>`, `List<T>`, or custom class containing reference types). Register an `ISerializer<T>` against [`world.SerializerRegistry`](#registering-the-registry). (Shared blobs behind `BlobRef<T>` serialize only their `BlobId` in world snapshots — they do not need an `ISerializer<T>` for world snapshots.)
 
 2. A component holds an **unmanaged native container** like `UnsafeHashMap<TKey,TValue>` or `UnsafeList<T>`, or you want to **skip** serializing the component entirely (transient single-frame state, runtime handles to reset on load). Register an `IComponentArraySerializer<T>` against [`world.ComponentArraySerializerRegistry`](#custom-component-array-serialization).
 
 For everything else there is nothing to do — the [Trecs Player window](../editor-windows/player.md) records, scrubs, and replays world state without any setup beyond the world itself.
 
-## Registering the registry
+## Registering serializers { #registering-the-registry }
 
-Every `World` owns a `SerializerRegistry`, pre-populated with all built-in primitive, math, ECS, and recording-metadata serializers. Add your own via `world.SerializerRegistry` after `WorldBuilder.Build()` and before `world.Initialize()`:
+Every `World` owns a `SerializerRegistry`, pre-populated with built-in primitive, math, ECS, `Rng`, and recording-metadata serializers. Add custom serializers via `world.SerializerRegistry` (or `WorldBuilder.RegisterSerializer<TSerializer>()` / `RegisterSerializer(ISerializer)`) before `world.Initialize()`:
 
 ```csharp
 var world = new WorldBuilder()
@@ -37,15 +37,15 @@ var world = new WorldBuilder()
     .BuildAndInitialize();
 ```
 
-If the type happens to be blittable (no managed fields), you can skip the custom serializer entirely — register the built-in `BlitSerializer<T>` against the registry directly (`world.SerializerRegistry.RegisterSerializer(new BlitSerializer<T>())`). For enums, register `EnumSerializer<T>` the same way. The common primitives (`int`, `float`, `string`, `Vector3`, `quaternion`, …) are pre-registered.
+If a type is blittable (no managed fields), register `Trecs.Serialization.BlitSerializer<T>` directly; for enums, register `Trecs.Serialization.EnumSerializer<T>`. Common primitives (`int`, `float`, `string`, `Vector3`, `quaternion`, and `Rng`) are pre-registered.
 
-For common managed collections, Trecs ships generic closed-type serializers in `Trecs.Serialization` — `ListSerializer<T>`, `QueueSerializer<T>`, `IterableHashSetSerializer<T>`, `IterableDictionarySerializer<TKey, TValue>`, `ListBlitSerializer<T>` (for blittable element types). Register the closed type once and the registry handles it (e.g. `new ListSerializer<int>()`, `new QueueSerializer<Vector3>()`). Only author your own `ISerializer<T>` when the payload isn't covered by one of these.
+For common collections, `Trecs.Serialization` ships generic closed-type serializers — including `ListSerializer<T>`, `ListBlitSerializer<T>`, `QueueSerializer<T>`, `ArraySerializer<T>`, `BlitArraySerializer<T>`, `IterableHashSetSerializer<T>`, `IterableDictionarySerializer<TKey, TValue>`, `IterableDictionaryUnmanagedSerializer<TKey, TValue>`, `NativeArraySerializer<T>`, `NativeListSerializer<T>`, and `UnsafeListSerializer<T>`. Register the closed type once (for example, `new QueueSerializer<float3>()`) and write a custom `ISerializer<T>` only for types not covered by the built-in ones.
 
 ## Authoring a custom serializer
 
-Implement `ISerializer<T>` with paired `Serialize` and `Deserialize` methods. The binary format is purely positional — `Deserialize` must call the same readers in the same order as `Serialize` calls writers.
+Implement `ISerializer<T>` with paired `Serialize` and `Deserialize` methods. The binary format is purely positional — `Deserialize` must call readers in the exact same order as `Serialize` calls writers.
 
-As a concrete example, take a managed class holding a list of waypoints, allocated via `SharedPtr.Alloc(world, blobId, value)` and stored on a component as `SharedPtr<PatrolRoute>`:
+As an example, take a mutable managed class holding a list of waypoints, allocated via `ObjectRef.Alloc(world, value)` and stored on a component as `ObjectRef<PatrolRoute>`:
 
 ```csharp
 public class PatrolRoute
@@ -83,7 +83,7 @@ public sealed class PatrolRouteSerializer : ISerializer<PatrolRoute>
 !!! note "Field names are debug-only"
     The `name` arguments to `writer.Write` / `reader.Read` are **not** persisted — they only surface in debug memory tracking and desync diagnostics. Reads must match writes by position, not by name.
 
-If `value` is a struct with managed fields rather than a class, the `??=` line is unnecessary — `Deserialize` just populates the fields directly.
+When implementing `ISerializer<T>` for a value type (for example, a struct nested inside another serializer or wrapped in `PerEntityComponentArraySerializer<T>`), omit the `??=` line and populate fields directly. Note that `ObjectRef<T>` and `BlobRef<T>` constrain `where T : class`.
 
 ## Versioning
 
@@ -137,11 +137,11 @@ public interface IComponentArraySerializer<T> where T : unmanaged, IEntityCompon
 
 On `Serialize`, `values.Length` equals the current entity count. On `Deserialize`, `values.Length` is the **live world's** current count and `requiredCount` is the count the array must have on return — you decide how to reconcile (preserve in place when counts match, resize-and-default-init, dispose-and-rebuild, etc.). The dispatcher asserts `values.Length == requiredCount` after you return.
 
-`PrepareSerialize` is optional. A write calls it for every array first, in the order it then serializes them, and only then starts to write. Schedule a job there and complete it in `Serialize`: the job runs on a worker while the main thread writes the rest. `values` does not change between the two calls, and `flags` are the writer's `Flags`.
+`PrepareSerialize` is optional. Before writing begins, Trecs invokes `PrepareSerialize` on every array serializer in serialization order so you can schedule background copy or compression jobs and complete them when `Serialize` runs. The `values` buffer does not change between the two calls, and `flags` carries the writer's `Flags`.
 
 ### Skipping a component entirely
 
-The skip case is common enough to ship as a one-liner. `SkipComponentSerializer<T>` skips writing/reading the component's values and leaves the live array's contents untouched on load:
+The skip case ships as a one-liner. `SkipComponentSerializer<T>` skips writing and reading element values and leaves the live array untouched on load:
 
 ```csharp
 using Trecs.Serialization;
@@ -150,7 +150,7 @@ world.ComponentArraySerializerRegistry.Register(new SkipComponentSerializer<CBro
 world.ComponentArraySerializerRegistry.Register(new SkipComponentSerializer<CDebugOverlay>());
 ```
 
-Because no value bytes are written, the component contributes nothing of substance to the stream — and therefore nothing to the checksum hash — so determinism checks won't desync on values that vary between runs. This is the simplest way to keep transient per-frame state out of recordings.
+Because zero element bytes are written (only the entry count and a header bit), the component's values do not affect the determinism checksum, keeping transient per-frame state out of recordings.
 
 The framework still writes the entry **count** (a single `int`) for every component array, and `SkipComponentSerializer<T>` asserts on load that `requiredCount` matches the live array's length. A snapshot taken when a partition had _N_ entities must be restored into a live world where that partition also has _N_ entities. If the counts diverge — e.g. the user added more entities of that template between save and load — the deserialize throws. Without this check the skipped component array would silently desync from the rest of the partition, corrupting entity-component lookups downstream.
 
@@ -312,9 +312,11 @@ world.AddStateSection(new PendingSpawnsSection(spawnQueue));
 world.Initialize();
 ```
 
-A section has the same optional `PrepareSerialize(long flags)` as a component array serializer: called before the write starts, for a job that `Serialize` completes.
+A state section supports the same optional `PrepareSerialize(long flags)` hook as `IComponentArraySerializer<T>`, invoked before writing starts so background jobs can run and be completed in `Serialize`.
 
-Sections are written after the heaps, in registration order, and read back in that order before `OnDeserializeCompleted` fires. Every snapshot, recording, checksum and desync dump includes them, the same as component arrays — so state in a section also takes part in desync detection.
+Sections are written after the heaps and system-enable state in registration order, and read back in that same order before `OnDeserializeCompleted` fires. Snapshots, recordings, checksums, and desync dumps all include registered sections.
+
+Snapshot copies and checksums run in background jobs when captured via `SnapshotSerializer.BeginSaveSnapshot` (`PendingSnapshot`). All external data validation (format version, section layout, and heap snapshot bounds) runs in every build — including Release — and throws `TrecsException` on corrupt or incompatible data (`ISerializationReader.FormatVersion` exposes the wire format version, currently `3`, and `PayloadHeader.Peek` inspects headers without loading).
 
 `Name` identifies the section: a hash of it is written ahead of the section's data and checked on load, and it scopes the section in flat-path dumps. Names must be unique per world, and must not change while saved snapshots still need to load.
 
@@ -330,7 +332,7 @@ By default, Trecs derives type identifiers from `BurstRuntime.GetHashCode32(type
 
 For projects that need guaranteed save-file compatibility across refactors, define `TRECS_REQUIRE_EXPLICIT_TYPE_IDS` in your project's scripting define symbols. With this define:
 
-- Every serialized type must carry a `[TypeId(int)]` attribute with a stable integer ID.
+- Every serialized type must carry a `[TypeId(int)]` attribute with a stable integer ID (for types in external assemblies where you cannot add attributes, call `TypeId.RegisterExplicit<T>(int)` at startup).
 - Common primitives, Unity math types, and Trecs internals are pre-registered.
 - Generic types compose their ID from the definition's ID and each type argument's ID.
 - Types without a `[TypeId]` throw at runtime instead of silently using a name-derived hash.
@@ -346,5 +348,5 @@ This makes type identity independent of namespaces and class names — refactors
 
 - [Pointers](pointers.md) — pointer types and which kinds of data need to live on the heap.
 - [Trecs Player Window](../editor-windows/player.md) — uses the registered serializers to record, scrub, and replay world state.
-- [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) — `UniquePtr<Queue<Vector3>>` plus the built-in `QueueSerializer<Vector3>` registered against the world so the trail round-trips through snapshots / recording.
-- [Sample 14 — Blob Seed Pattern](../samples/14-blob-seed-pattern.md) — `SharedPtr<ColorPalette>` with stable `BlobId`s (the sample itself doesn't take snapshots, but the same `ISerializer<T>` pattern from Sample 10 would apply).
+- [Sample 10 — Dynamic Collections](../samples/10-dynamic-collections.md) — `ObjectRef<Queue<float3>>` paired with `QueueSerializer<float3>` so the managed trail round-trips through snapshots and recordings.
+- [Sample 14 — Blob Seed Pattern](../samples/14-blob-seed-pattern.md) — `BlobRef<ColorPalette>` with stable `BlobId`s (shared blobs serialize only their `BlobId`, not their payload).

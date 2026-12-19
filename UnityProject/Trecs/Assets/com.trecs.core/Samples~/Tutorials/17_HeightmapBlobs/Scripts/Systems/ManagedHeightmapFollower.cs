@@ -7,7 +7,7 @@ namespace Trecs.Samples.HeightmapBlobs
     ///
     /// All entities sampling the same shared blob see identical heights —
     /// the data lives once on the world's shared heap, and every entity
-    /// holds just a 12-byte handle into it. Compare with
+    /// holds just a 4-byte handle into it. Compare with
     /// <see cref="NativeHeightmapFollower"/> for the Burst-job variant.
     /// </summary>
     [ExecuteAfter(typeof(CharacterMover))]

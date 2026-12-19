@@ -5,7 +5,7 @@ Trecs ships three editor windows under `Window > Trecs`.
 | Window | Use it when… |
 |---|---|
 | [**Hierarchy**](hierarchy.md) | Inspect or edit live state — entities, components, tags, sets, accessors. |
-| [**Player**](player.md) | Record a session, scrub back, replay, fork the timeline, or pin a labelled snapshot. |
+| [**Player**](player.md) | Record a session, scrub back, replay, fork the timeline, or pin a labeled snapshot. |
 | [**Saves**](saves.md) | Manage saved recordings and snapshots: rename, delete, load into the Player. |
 
 ## See also

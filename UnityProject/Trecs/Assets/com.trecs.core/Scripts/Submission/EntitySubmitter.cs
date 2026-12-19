@@ -1538,7 +1538,7 @@ namespace Trecs.Internal
                 InputSharedPtrResolver = _inputNativeSharedHeap.Resolver,
                 InputUniqueResolver = _jobScheduler.Data.InputResolver,
                 // Stamped with the role, so the Write paths of Burst jobs (TrecsList.Write,
-                // NativeUniquePtr.Write) reject Variable-role callers at Open time.
+                // NativeHeapPtr.Write) reject Variable-role callers at Open time.
                 ChunkStoreResolver = new NativeHeapResolver(
                     in _nativeUniqueChunkStore.Resolver,
                     canMutateHeap: canMutateSimulation

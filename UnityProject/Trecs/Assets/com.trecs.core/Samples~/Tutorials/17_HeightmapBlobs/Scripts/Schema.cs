@@ -77,7 +77,7 @@ namespace Trecs.Samples.HeightmapBlobs
 
     /// <summary>
     /// References the shared managed heightmap. The <see cref="BlobRef{T}"/>
-    /// handle is a 12-byte value type stored inline in the component.
+    /// handle is a 4-byte value type stored inline in the component.
     /// </summary>
     [Unwrap]
     public partial struct ManagedHeightmapRef : IEntityComponent
@@ -141,7 +141,7 @@ namespace Trecs.Samples.HeightmapBlobs
 
     /// <summary>
     /// References the shared heightmap through its
-    /// <see cref="IReadOnlyHeightmapData"/> face. Same 12-byte handle shape
+    /// <see cref="IReadOnlyHeightmapData"/> face. Same 4-byte handle shape
     /// as <see cref="ManagedHeightmapRef"/>; differs only in the resolved
     /// type — the read-only interface rather than the sealed immutable
     /// class.
@@ -204,7 +204,7 @@ namespace Trecs.Samples.HeightmapBlobs
 
     /// <summary>
     /// References the shared native heightmap. <see cref="NativeBlobRef{T}"/>
-    /// is a 12-byte value type and the blob it points at is unmanaged, so
+    /// is a 4-byte value type and the blob it points at is unmanaged, so
     /// the system that reads it can run as a Burst-compiled job that
     /// resolves the handle via <c>NativeSharedPtrResolver</c>.
     /// </summary>
@@ -250,7 +250,7 @@ namespace Trecs.Samples.HeightmapBlobs
 
     /// <summary>
     /// References the shared header+trailing-data native heightmap. Same
-    /// 12-byte handle shape as <see cref="NativeHeightmapRef"/>; differs
+    /// 4-byte handle shape as <see cref="NativeHeightmapRef"/>; differs
     /// only in the resolved blob type.
     /// </summary>
     [Unwrap]

@@ -57,11 +57,11 @@ Fish have two partitions: **NotEating** (idle, bobbing) and **Eating** (moving t
 
 Pairs idle fish with available meals via nested aspect queries. Sets velocity toward the target and moves both fish and meal into the Eating partition.
 
-### ConsumingMealSystem (`[WrapAsJob]`)
+### ConsumingMealSystem (`[RunInBurst]` + `[WrapAsJob]`)
 
-Checks whether eating fish have reached their meal. On contact: removes the meal, grows the fish, moves the fish back to NotEating.
+Checks whether eating fish have reached their meal. On contact: removes the meal, grows the fish, and moves the fish back to `NotEating`.
 
-Shows accessing a *different* entity type inside a `[WrapAsJob]` method — `[FromWorld]` on `mealFactory` lets the job look up meal data by `EntityHandle`:
+Shows accessing a *different* entity type inside a `[WrapAsJob]` method — `[FromWorld]` on `mealFactory` lets the job look up meal data by `EntityHandle` (`[RunInBurst]` on the system opts the generated job into Burst):
 
 ```csharp
 [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.Eating))]
@@ -90,24 +90,32 @@ static void Execute(
 
 Moves eating fish toward their destination position.
 
-### IdleBobSystem (`[WrapAsJob]`)
+### IdleBobSystem (`[RunInBurst]` `partial struct` system + `[WrapAsJob]`)
 
-Applies sinusoidal bobbing to idle fish. The per-iteration `EntityHandle` gives each fish a stable phase offset so they bob out of sync — `Id` survives recycling, unlike a buffer index:
+Applies sinusoidal bobbing to idle fish as a Burst-compiled `partial struct` system. The per-iteration `EntityHandle` gives each fish a stable phase offset so they bob out of sync — `Id` survives recycling, unlike a buffer index:
 
 ```csharp
-[ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
-[WrapAsJob]
-static void Execute(in Fish fish, EntityHandle handle, in ConcurrentWorld world)
+[RunInBurst]
+public partial struct IdleBobSystem : ISystem
 {
-    float phaseOffset = handle.Id * GoldenRatio;
-    float y = 0.3f * fish.UniformScale * math.sin(3f * world.ElapsedTime + phaseOffset);
-    var pos = fish.SimPosition;
-    pos.y = y;
-    fish.SimPosition = pos;
+    const float GoldenRatio = 1.61803f;
+
+    [ForEachEntity(typeof(FrenzyTags.Fish), typeof(FrenzyTags.NotEating))]
+    [WrapAsJob]
+    static void Execute(in Fish fish, EntityHandle handle, in ConcurrentWorld world)
+    {
+        float phaseOffset = handle.Id * GoldenRatio;
+        float y = 0.3f * fish.UniformScale * math.sin(3f * world.ElapsedTime + phaseOffset);
+        var pos = fish.SimPosition;
+        pos.y = y;
+        fish.SimPosition = pos;
+    }
+
+    partial struct Fish : IAspect, IRead<UniformScale>, IWrite<SimPosition> { }
 }
 ```
 
-### StarvationSystem (`[WrapAsJob]`)
+### StarvationSystem (`[RunInBurst]` + `[WrapAsJob]`)
 
 Shrinks all fish over time, removes those too small, and colors them by current size.
 
@@ -217,6 +225,7 @@ An alternative to the formal [interpolation](09-interpolation.md) system. The lo
 
 ## Concepts introduced
 
+- **Burst `partial struct` systems (`[RunInBurst]`)** — `IdleBobSystem` schedules its job directly from Burst. See [Jobs & Burst](../performance/jobs-and-burst.md#systems-in-burst).
 - **Native aspect factories** — `MealNutritionView.NativeFactory` lets a job look up another entity's components by handle inside Burst. See [Advanced Job Features](../advanced/advanced-jobs.md) and [Aspects](../data-access/aspects.md).
 - **Multi-system simulation** with many interacting systems.
 - **Entity population management** — dynamically adjusting fish/meal counts via `[WrapAsJob]` and `MaxFishChangePerFrame` throttling.

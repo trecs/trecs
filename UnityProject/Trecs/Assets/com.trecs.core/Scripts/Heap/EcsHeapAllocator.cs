@@ -101,8 +101,8 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Shared paged-slab store backing persistent <see cref="NativeUniquePtr{T}"/>
-        /// and <see cref="TrecsList{T}"/> allocations. Input-allocated unmanaged
+        /// Shared paged-slab store backing persistent <see cref="NativeHeapPtr{T}"/>,
+        /// <see cref="TrecsList{T}"/>, <see cref="TrecsArray{T}"/>, and <see cref="TrecsDictionary{TKey, TValue}"/> allocations. Input-allocated unmanaged
         /// data lives in <see cref="InputNativeUniqueHeap"/>'s own per-frame
         /// arenas (not this store).
         /// </summary>

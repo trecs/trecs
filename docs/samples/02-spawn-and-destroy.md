@@ -6,7 +6,7 @@ Spheres spawn at random positions, live for a set duration, then are removed. Ga
 
 ## What it does
 
-Coloured spheres appear at random positions around the origin. Each has a countdown timer — when it expires, the entity is removed. The companion GameObject is destroyed automatically via the shared `RenderableGameObjectManager` (in `Common/`) that watches for entities with `PrefabId` + `GameObjectId`.
+Colored spheres appear at random positions around the origin. Each has a countdown timer — when it expires, the entity is removed. The companion GameObject is destroyed automatically via the shared `RenderableGameObjectManager` (in `Common/Scripts/`) that watches for entities with `PrefabId` + `GameObjectId`.
 
 ## Schema
 
@@ -37,7 +37,7 @@ public partial class SphereEntity
 
 ### SpawnSystem
 
-Spawns a new sphere every 0.5 seconds with a random position and colour:
+Spawns a new sphere every 0.5 seconds with a random position and color:
 
 ```csharp
 World.AddEntity<SampleTags.Sphere>()
@@ -66,7 +66,7 @@ public partial class LifetimeSystem : ISystem
 }
 ```
 
-GameObject destruction is decoupled — the manager's `OnRemoved` observer (registered in `Common/RenderableGameObjectManager.cs`) tears the GO down at submission time.
+GameObject destruction is decoupled — the manager's `OnRemoved` observer (registered in `Common/Scripts/RenderableGameObjectManager.cs`) destroys the GameObject at submission time.
 
 ### SpherePresenter (variable update)
 
@@ -75,7 +75,7 @@ Syncs `Position` and `ColorComponent` onto the GameObject each visual frame.
 ## Concepts introduced
 
 - **Dynamic entity creation** with `AddEntity` and component initialization
-- **Entity removal** with `entity.Remove()` (deferred until submission)
-- **`World.Rng`** for deterministic random numbers — see [Time & RNG](../advanced/time-and-rng.md)
-- **`PrefabId` + `GameObjectId` template pattern** — sample-side `RenderableGameObjectManager` handles GameObject lifecycle reactively via [Entity Events](../entity-management/entity-events.md). For an explicit `OnRemoved`-handler example doing the same thing in user code, see [Predator Prey](04-predator-prey.md).
+- **Entity removal** with `entity.Remove(World)` (deferred until submission)
+- **`World.Rng`** for deterministic random numbers (`ref var rng = ref World.Rng` when making multiple draws) — see [Time & RNG](../advanced/time-and-rng.md)
+- **`PrefabId` + `GameObjectId` template pattern** — sample-side `RenderableGameObjectManager` handles GameObject lifecycle reactively via [Entity Events](../entity-management/entity-events.md). For explicit `OnRemoved` handlers in user code, see [Feeding Frenzy](07-feeding-frenzy.md) and [Reactive Events](15-reactive-events.md).
 - **Individual component parameters** — `[ForEachEntity]` receives components directly. See [Queries & Iteration](../data-access/queries-and-iteration.md).

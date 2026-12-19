@@ -1,19 +1,22 @@
 # Advanced Job Features
 
-This page covers advanced job APIs for manual job scheduling and low-level component access. For basics of `[WrapAsJob]` and manual job structs, see [Jobs & Burst](../performance/jobs-and-burst.md).
+This page covers manual job structs, `[FromWorld]` auto-wiring, cross-group lookups, deferred iteration counts, external job tracking, and job kicks. For `[WrapAsJob]`, `[RunInBurst]`, and struct systems, see [Jobs & Burst](../performance/jobs-and-burst.md).
 
-## FromWorld — Auto-Wiring Job Fields
+## Auto-wiring job fields with `[FromWorld]` { #fromworld-auto-wiring-job-fields }
 
-`[FromWorld]` marks fields on a job struct to be auto-populated from the world before scheduling:
+Declare a `partial struct` with `public void Execute()` (single-run) or `public void Execute(int index)` (parallel) and mark fields with `[FromWorld]` so the source generator populates them and wires dependency tracking automatically. Do not add `: IJob` or `: IJobFor` — source generation implements `IWorldJob` or `IWorldJobFor` for you.
+
+In parallel jobs (`Execute(int)` or `[ForEachEntity]`), writable `[FromWorld]` buffers and lookups must also carry `[NativeDisableParallelForRestriction]` (`TRECS079`):
 
 ```csharp
 [BurstCompile]
-partial struct MyJob : IJobFor
+public partial struct ApplyGravityJob
 {
     [FromWorld(typeof(GameTags.Player))]
     public ComponentBufferRead<Position> Positions;
 
     [FromWorld(typeof(GameTags.Player))]
+    [NativeDisableParallelForRestriction]
     public ComponentBufferWrite<Velocity> Velocities;
 
     [FromWorld]
@@ -26,167 +29,178 @@ partial struct MyJob : IJobFor
 }
 ```
 
-### Supported field types
+### Supported `[FromWorld]` field types
 
-| Field Type | Purpose | Requires Tag? |
-|-----------|---------|---------------|
-| `ComponentBufferRead<T>` | Read-only component buffer for a group | Yes |
-| `ComponentBufferWrite<T>` | Writable component buffer for a group | Yes |
-| `ComponentLookupRead<T>` | Read-only lookup across multiple groups | Yes |
-| `ComponentLookupWrite<T>` | Writable lookup across multiple groups | Yes |
-| `JobSetRead<TSet>` | Read-only set access | No |
-| `SetCommandBuffer<TSet>` | Writable set access (deferred until job completion) | No |
-| `JobSetIndices<TSet>` | Per-group entity indices of a set | Yes |
-| `ConcurrentWorld` | Job-safe world operations | No |
-| `GroupIndex` | Runtime handle for the resolved group | Yes |
+| Field type | Purpose | Tag / scope source |
+|-----------|---------|--------------------|
+| `ComponentBufferRead<T>` | Read-only component buffer for one group | Tag (inline or schedule-time) |
+| `ComponentBufferWrite<T>` | Writable component buffer for one group (`[NativeDisableParallelForRestriction]` in parallel jobs) | Tag (inline or schedule-time) |
+| `ComponentLookupRead<T>` | Read-only lookup across multiple groups | Tag or `MatchByComponents = true` |
+| `ComponentLookupWrite<T>` | Writable lookup across multiple groups (`[NativeDisableParallelForRestriction]` in parallel jobs) | Tag or `MatchByComponents = true` |
+| `ComponentRead<T>` / `ComponentWrite<T>` | Single-entity component access | `EntityIndex` schedule parameter |
+| `<Aspect>.NativeFactory` | Multi-component aspect lookup factory across groups | Tag (inline or schedule-time) |
+| `EntityHandleBuffer` | Group's `EntityHandle` buffer | Tag (inline or schedule-time) |
+| `JobSetRead<TSet>` | Read-only set membership | None |
+| `SetCommandBuffer<TSet>` | Deferred set mutations (flushed after job completion) | None |
+| `JobSetIndices<TSet>` | Per-group entity indices of a set | Tag (inline or schedule-time) |
+| `ConcurrentWorld` | Thread-safe world handle | None |
+| `GroupIndex` | Runtime handle for the resolved group | Tag (inline or schedule-time) |
+
+`[FromSingleEntity]` and `[FromGlobalEntity]` are also supported directly on `ComponentRead<T>` / `ComponentWrite<T>` fields of job structs.
 
 ### Tag resolution
 
-Fields that require a tag scope (buffers, lookups, `GroupIndex`, `JobSetIndices`) can get their tags two ways:
+Tag-scoped `[FromWorld]` fields can specify their scope in three ways:
 
-- **Inline** — pass tag types to the attribute constructor: `[FromWorld(typeof(GameTags.Player))]`, or use the named properties `Tag`/`Tags` for the same effect. The tags are baked into the generated code. When an inline tag is present, the generated schedule method still accepts an optional `TagSet?` parameter for that field, allowing the caller to combine extra tags (e.g., a partition tag) at schedule time.
-- **At schedule time** — omit the tag entirely, and the generated `ScheduleParallel` includes a mandatory `TagSet` parameter the caller must provide:
+- **Inline** — pass tags directly in the attribute (`[FromWorld(typeof(GameTags.Player))]`, generic `[FromWorld<GameTags.Player>]`, or named `Tag`/`Tags`). The generated schedule method also accepts an optional `TagSet?` parameter to append extra partition tags at schedule time.
+- **At schedule time** — omit tags on `[FromWorld]`, and the generated `ScheduleParallel` adds a required `TagSet` parameter for that field:
 
 ```csharp
 [BurstCompile]
-partial struct FlexibleJob : IJobFor
+public partial struct LiftPositionsJob
 {
     [FromWorld]  // No inline tag — becomes a schedule parameter
+    [NativeDisableParallelForRestriction]
     public ComponentBufferWrite<Position> Positions;
 
-    public void Execute(int index) { ... }
+    public void Execute(int index)
+    {
+        Positions[index].Value.y += 1f;
+    }
 }
 
-// Caller provides the tag at schedule time
-new FlexibleJob().ScheduleParallel(accessor, TagSet<GameTags.Player>.Value);
+// Caller supplies count and tag set at schedule time
+new LiftPositionsJob().ScheduleParallel(
+    accessor,
+    count,
+    TagSet<GameTags.Player>.Value);
 ```
 
-Useful when the tag set is not known until runtime, or when reusing the same job struct for multiple tag scopes. `ScheduleParallel` gets one `TagSet` parameter per `[FromWorld]` field that lacks an inline tag.
-
-- **By component** — lookups only: `[FromWorld(MatchByComponents = true)]` scopes a `ComponentLookupRead/Write` to every group that holds its component. It has no tags and no schedule parameter. Use it when no tag would narrow the lookup:
+- **By component (lookups only)** — set `[FromWorld(MatchByComponents = true)]` on `ComponentLookupRead<T>` or `ComponentLookupWrite<T>` to cover every group that holds `T` with no tags and no schedule-time `TagSet` (`TRECS085` rejects it on other field kinds or combined with tags):
 
 ```csharp
 [FromWorld(MatchByComponents = true)]
 public ComponentLookupRead<Health> Healths;
 ```
 
-A lookup adds a job dependency for each group with entities. Keep a tag when the component is on more groups than the job reads.
+Because each matched group with live entities contributes a dependency edge, prefer an explicit tag when `T` appears on more groups than the job actually accesses.
 
-Fields that do not require tags (`JobSetRead`, `SetCommandBuffer`, `ConcurrentWorld`) are populated automatically and never generate schedule parameters.
+Fields that do not require tags (`JobSetRead`, `SetCommandBuffer`, `ConcurrentWorld`) are wired automatically with no schedule parameter.
 
-## Native component access
+## Component buffers and lookups
 
-### Buffers — Single Group
+### Buffers (single group)
 
-For iterating all entities in one group:
+Use `ComponentBufferRead<T>` and `ComponentBufferWrite<T>` when iterating a single group sequentially:
 
 ```csharp
-ComponentBufferRead<Position> positions;   // Read-only
-ComponentBufferWrite<Velocity> velocities;  // Read-write
+ComponentBufferRead<Position> positions;
+ComponentBufferWrite<Velocity> velocities;
 
-// Access by index
 ref readonly Position pos = ref positions[i];
 ref Velocity vel = ref velocities[i];
 ```
 
-### Lookups — Cross-Group
+### Lookups (cross-group)
 
-For accessing components on arbitrary entities across groups. Lookups are wired into the job struct via `[FromWorld]` and resolve across all groups matching the tag set. Prefer the higher-level `<Aspect>.NativeFactory` pattern (see [Aspects](../data-access/aspects.md)) when working with multiple components, but direct lookups are useful for single-component access:
+Use `ComponentLookupRead<T>` and `ComponentLookupWrite<T>` when accessing arbitrary entities across groups by `EntityIndex`. Lookups read directly from the world's live component table — they are not `IDisposable`, require no per-schedule gather, and throw `IndexOutOfRangeException` on out-of-bounds indices. For multi-component access, prefer `<Aspect>.NativeFactory` (see [Aspects](../data-access/aspects.md)).
 
 ```csharp
-[FromWorld(typeof(GameTags.Fish))]
-ComponentLookupRead<Position> posLookup;
+[FromWorld(MatchByComponents = true)]
+public ComponentLookupRead<Position> Positions;
 
-[FromWorld(typeof(GameTags.Fish))]
-ComponentLookupWrite<Velocity> velLookup;
+[FromWorld(MatchByComponents = true)]
+[NativeDisableParallelForRestriction]
+public ComponentLookupWrite<Velocity> Velocities;
 
-// Read by EntityIndex (throws if the entity's group is not in the lookup)
-ref readonly Position pos = ref posLookup[entityIndex];
+// Direct read (throws if the entity's group is not in the lookup)
+ref readonly Position pos = ref Positions[entityIndex];
 
-// Safe access — returns false if the entity's group is not in the lookup
-if (posLookup.TryGet(entityIndex, out Position p)) { /* use p */ }
-
-// Check existence without reading
-if (posLookup.Exists(entityIndex)) { /* ... */ }
-
-// Write by EntityIndex
-velLookup[entityIndex] = new Velocity { Value = float3.zero };
+// Safe membership check before indexing (zero-copy)
+if (Positions.Exists(entityIndex))
+{
+    ref readonly Position targetPos = ref Positions[entityIndex];
+    Velocities[entityIndex] = new Velocity(float3.zero);
+}
 ```
 
-A `[ForEachEntity]` job runs one Unity job per group, and lookups do not order these jobs. The rules span the whole schedule: two entities must not write the same target through a lookup, and an entity must not read through a lookup a component that another entity of the same schedule writes, by lookup or by iteration. Trecs and Unity's safety checks do not detect a violation.
+#### Parallel group execution with lookups
 
-## Native set operations
+A `[ForEachEntity]` schedule dispatches one Unity job per matched group. `[FromWorld]` lookup dependencies are combined once before the group loop and tracked once afterward under all group jobs, so group jobs run **concurrently** rather than serializing against each other on lookups.
 
-Sets can be read and modified from jobs:
+As a result, non-aliasing rules span the entire schedule across all matched groups:
+
+- Two entities in the same schedule (even in different groups) must not write the same target through a lookup.
+- An entity must not read through a lookup a component written by another entity in the same schedule (either via lookup or via iteration).
+- Non-Trecs Unity containers written by such a multi-group job require `[NativeDisableContainerSafetyRestriction]`, because group jobs execute concurrently.
+
+Neither Trecs nor Unity's safety system detects cross-entity aliasing through lookups.
+
+## Set operations in jobs
+
+Jobs can read set membership with `JobSetRead<TSet>` and queue mutations with `SetCommandBuffer<TSet>`:
 
 ```csharp
 [FromWorld]
-JobSetRead<HighlightedParticle> highlightedRead;
+public JobSetRead<HighlightedParticle> HighlightedRead;
 
 [FromWorld]
-SetCommandBuffer<HighlightedParticle> highlightedWrite;
+public SetCommandBuffer<HighlightedParticle> HighlightedWrite;
 
-// Modify (queued, applied after the writer's SetFlushJob — same frame, before any
-// reader job that depends on the set)
-highlightedWrite.Add(handle, world);
-highlightedWrite.Remove(handle, world);
-highlightedWrite.Clear();   // Order-insensitive: wins over any Add/Remove in this writer cycle.
+// Queued mutations — flushed by a SetFlushJob after this writer completes
+HighlightedWrite.Add(handle, world);      // or Add(entityIndex)
+HighlightedWrite.Remove(handle, world);   // or Remove(entityIndex)
+HighlightedWrite.Clear();                 // order-insensitive; clears prior adds/removes in this cycle
 
-// Membership check and per-group iteration
-bool isHighlighted = highlightedRead.Contains(entityIndex);
-// Read-side iteration is via TryGetGroupEntry on a per-group basis.
+// Read-side membership test
+bool isHighlighted = HighlightedRead.Contains(entityIndex);
 ```
 
 ## Deferred iteration counts
 
-When only a job scheduled earlier in the same frame knows the number of iterations, as with a container sized from a count that a preceding job produced, pass the count indirectly. Every custom parallel job has these overloads:
+When the iteration count is computed by an earlier job in the same frame, every custom parallel job (`public void Execute(int index)`) automatically provides deferred-count `ScheduleParallel` overloads taking either a `NativeList<T>` (iterating its runtime length) or an `int*` (in assemblies allowing unsafe code):
 
 ```csharp
-// bodies: filled by an earlier job, so its length is not known yet.
 var job = new BroadphaseJob { Bodies = bodies };
 
-// NativeList form — count is the list's length when the job starts
+// NativeList form — uses bodies.Length when the job starts
 var listHandle = job.ScheduleParallel(world, bodies, batchSize, deps);
 
-// Raw pointer form — count is read when the job starts. Here an earlier job writes it into a
-// NativeReference<int>; GetUnsafePtr is in Unity.Collections.LowLevel.Unsafe and needs an unsafe context.
+// Pointer form — reads *countPtr when the job starts (requires unsafe context)
 var pointerHandle = job.ScheduleParallel(world, (int*)bodyCount.GetUnsafePtr(), batchSize, deps);
 ```
 
-Two differences from the non-deferred path:
+Two rules apply to deferred-count overloads:
 
-- **The batch size is required, not optional.** Elsewhere it defaults to `JobsUtil.ChooseBatchSize(count)`, which needs a count nobody has yet.
-- **The `int*` overload is only emitted when the consuming assembly allows unsafe code.** The `NativeList` overload is always emitted.
-
-A `[ForEachEntity]` job has none: its count comes from the query.
+- **`innerloopBatchCount` is required** because the count is not known at schedule time for automatic batch sizing.
+- **Only custom parallel jobs get deferred-count overloads** — `[ForEachEntity]` jobs derive their count from the query. (Unity's `IJobParallelForDefer` interface is not needed and has no effect on Trecs jobs.)
 
 ## External job tracking
 
-When a job is scheduled manually without the Trecs source generator (e.g., a third-party job or custom scheduling pattern), register it with the world so the [dependency tracker](../performance/dependency-tracking.md) knows about it, via `TrackExternalJob` on the system's `WorldAccessor`:
+When you schedule a standard Unity job manually (outside Trecs source generation), register its `JobHandle` with `WorldAccessor.TrackExternalJob` so the [dependency tracker](../performance/dependency-tracking.md) coordinates it with Trecs systems and jobs:
 
 ```csharp
 JobHandle handle = myJob.Schedule(count, batchSize);
 
 accessor.TrackExternalJob(handle)
     .Writes<Position>(TagSet<GameTags.Player>.Value)
-    .Reads<Velocity>(TagSet<GameTags.Player>.Value);
+    .Reads<Velocity>(TagSet<GameTags.Player>.Value)
+    .WritesGlobal<NavMesh>();
 ```
 
-A struct system's `WorldAccessor` declares global components only: `World.TrackExternalJob(handle).WritesGlobal<NavMesh>()`.
+`TrackExternalJob` works in both C# and Burst struct systems, supporting `Reads`/`Writes` by `TagSet` or `GroupIndex` as well as `ReadsGlobal<T>` and `WritesGlobal<T>`.
 
-To force-complete tracked jobs before main-thread access:
+To force-complete tracked jobs for a component before raw main-thread access (rarely needed in normal code):
 
 ```csharp
 accessor.SyncMainThread<Position>(group);
 ```
 
-Note that this is a very low-level operation that shouldn't be necessary in most cases.
+## Controlling when scheduled jobs start (job kicks)
 
-## When scheduled jobs start
+Unity batches scheduled jobs until `JobHandle.ScheduleBatchedJobs()` (a "kick") is called or the main thread waits on a job. Trecs automatically kicks at the end of each [update phase](../core/systems.md#phase-diagram) and whenever a system finishes at least 0.5 ms after the previous kick, avoiding the overhead of kicking after every tiny system.
 
-Unity batches scheduled jobs. The workers start them at a kick (`JobHandle.ScheduleBatchedJobs`), or when the main thread waits on a job. Trecs kicks at the end of each system group, and after the first system that ends 0.5 ms or more after the last kick. A kick after every system is slower: most systems schedule one short job, and each kick costs main-thread time.
-
-A system that schedules heavy jobs can start them at once:
+If a system schedules heavy parallel work before long main-thread systems run, flush workers immediately via `WorldAccessor.KickJobs()` (C# only):
 
 ```csharp
 public void Execute()
@@ -196,21 +210,19 @@ public void Execute()
 }
 ```
 
-Place a kick from a measurement, not by default. It pays when the workers would otherwise sit idle while later systems use the main thread.
-
-`World.SetJobKickInterval(seconds)` changes the interval. Zero kicks after every system. A negative value turns the interval kick off, and jobs then start only at `KickJobs` calls, main-thread waits and group ends.
+Use `KickJobs()` only when profiling shows worker threads sitting idle. To change the automatic interval globally, call `world.SetJobKickInterval(seconds)` on the `World` instance (not `WorldAccessor`): `0` kicks after every system, and a negative value disables interval kicks so jobs flush only on `KickJobs()`, main-thread waits, and phase ends.
 
 ## Thread-safety cheat sheet
 
-| Operation | Main thread | Jobs |
-|-----------|-------------|------|
-| Read a single component | `handle.Component<T>(world).Read` | `ComponentRead<T>` (single entity), `ComponentBufferRead<T>` (one group), `ComponentLookupRead<T>` (across groups) |
+| Operation | Main thread (`WorldAccessor`) | Jobs (`ConcurrentWorld` / `[FromWorld]`) |
+|-----------|-------------------------------|------------------------------------------|
+| Read a single component | `handle.Component<T>(world).Read` | `ComponentRead<T>` (single entity), `ComponentBufferRead<T>` (group), `ComponentLookupRead<T>` (cross-group) |
 | Write a single component | `handle.Component<T>(world).Write` | `ComponentWrite<T>`, `ComponentBufferWrite<T>`, `ComponentLookupWrite<T>` |
-| Add / remove / partition-transition entity | `world.AddEntity<T>()` / `handle.Remove(world)` / `handle.SetTag<T>(world)` / `handle.UnsetTag<T>(world)` | `ConcurrentWorld` (queued until next submission; `AddEntity` takes a `sortKey` for deterministic ordering) |
+| Add, remove, or move entity | `world.AddEntity<T>()` / `handle.Remove(world)` / `handle.SetTag<T>(world)` / `handle.UnsetTag<T>(world)` | `ConcurrentWorld.AddEntity<T>(sortKey)` and `handle.Remove(world)` / `SetTag` / `UnsetTag` (queued until submission) |
 | Read a set | `world.Set<T>().Read` | `JobSetRead<T>` |
-| Mutate a set | `world.Set<T>().Write` | `SetCommandBuffer<T>` (deferred; flushed by a `SetFlushJob` after the writer job completes) |
+| Mutate a set | `world.Set<T>().Write` (or `DeferredAdd`/`Remove`/`Clear`) | `SetCommandBuffer<T>` (or `world.Set<T>().DeferredAdd`/`Remove`/`Clear`) |
 
 ## See also
 
-- [Sample 05 — Job System](../samples/05-job-system.md): the basic `[WrapAsJob]` pattern with structural changes.
-- [Sample 07 — Feeding Frenzy](../samples/07-feeding-frenzy.md): multiple iteration styles compared side by side, all using jobs.
+- [Sample 05 — Job System](../samples/05-job-system.md): `[WrapAsJob]` and manual `SpawnParticleJob` compared side by side.
+- [Sample 07 — Feeding Frenzy](../samples/07-feeding-frenzy.md): `[RunInBurst]` struct and class systems with `[WrapAsJob]` jobs.

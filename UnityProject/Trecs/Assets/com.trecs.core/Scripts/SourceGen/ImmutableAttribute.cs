@@ -5,11 +5,11 @@ namespace Trecs
     /// <summary>
     /// Marks a class or interface as the immutable face of a managed shared
     /// blob. One of these must appear on the type argument <c>T</c> of
-    /// <see cref="SharedPtr{T}"/>: managed shared blobs live in the
+    /// <see cref="BlobRef{T}"/>: managed shared blobs live in the
     /// <see cref="BlobCache"/>, which is not snapshotted alongside game-state,
     /// so any post-Alloc mutation silently desyncs determinism. The marker is
     /// opt-in: a class or interface without it cannot be stored behind a
-    /// <c>SharedPtr</c>.
+    /// <c>BlobRef</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -22,7 +22,7 @@ namespace Trecs
     ///   content descriptor).</item>
     ///   <item><b>Interface.</b> Declare an <c>IReadOnlyFoo</c> interface
     ///   marked <c>[Immutable]</c> and have the (mutable) concrete class
-    ///   implement it. <c>SharedPtr&lt;IReadOnlyFoo&gt;</c> hands callers only
+    ///   implement it. <c>BlobRef&lt;IReadOnlyFoo&gt;</c> hands callers only
     ///   the read-only face; the concrete keeps whatever construction model
     ///   it already has (pool-allocated, deserialized in place, etc.). Best
     ///   for fat retrofit-heavy types whose Pool+Serializer lifecycle is
@@ -95,14 +95,14 @@ namespace Trecs
     /// </para>
     /// <para>
     /// The native counterpart is the <c>readonly struct</c> rule on
-    /// <see cref="NativeSharedPtr{T}"/> (enforced by <c>TRECS124</c>) — the
+    /// <see cref="NativeBlobRef{T}"/> (enforced by <c>TRECS124</c>) — the
     /// C# language provides the constraint directly for value types, so no
     /// attribute is needed there.
     /// </para>
     /// </remarks>
     // Inherited=false intentionally: derived classes / sub-interfaces may add new mutable
     // state, so each type must opt in for the analyzer to validate its own contents.
-    // SharedPtr<B> over a B that doesn't declare [Immutable] directly is rejected even
+    // BlobRef<B> over a B that doesn't declare [Immutable] directly is rejected even
     // when B's base does.
     [AttributeUsage(
         AttributeTargets.Class | AttributeTargets.Interface,

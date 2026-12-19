@@ -1,10 +1,10 @@
 # Entity Events
 
-Entity events let a service react to structural changes — entities added, removed, or moved between partitions. Observer callbacks fire during [submission](structural-changes.md#when-submission-happens), after the queued change has been applied.
+Entity events let systems and external code react to structural changes — entities added, removed, or moved between partitions. Callbacks fire during [submission](structural-changes.md#when-submission-happens), immediately after the queued changes are applied.
 
-## Callbacks in a system
+## Declarative callbacks in a system
 
-Put `[OnAdded]` or `[OnRemoved]` on a `[ForEachEntity]` method of a system. The method then runs once for each entity of the event that matches its criteria:
+Apply `[OnAdded]` or `[OnRemoved]` to a `[ForEachEntity]` method to run it for each matching entity added or removed during submission:
 
 ```csharp
 [RunInBurst]
@@ -22,49 +22,45 @@ public partial class FishSystem : ISystem
         if (targetMeal.Value.Exists(world))
             targetMeal.Value.Remove(world);
     }
-
-    public void Execute() { }
 }
 ```
 
-A **static** method runs in Burst with `[RunInBurst]` on it or on the system, else in C#. It takes what it needs of the world as parameters, as a [`[WrapAsJob]`](../performance/jobs-and-burst.md) method does: components, `EntityIndex`, `EntityHandle`, `ConcurrentWorld`, `[FromWorld]` lookups and buffers, `[FromSingleEntity]` and `[FromGlobalEntity]` components. All entities that one submission adds to a group are one call into Burst.
+- **Static callbacks** compile with Burst when `[RunInBurst]` is applied to the method or enclosing system (or `BurstByDefault = true` is set); otherwise they run in C#. All entities added to or removed from a group in one submission pass are processed in a single Burst call. Static callbacks can accept components, aspects (`in MyAspect`), `EntityIndex`, `EntityHandle`, `WorldAccessor`, `ConcurrentWorld`, `[PassThroughArgument]`, `[FromSingleEntity]` / `[FromGlobalEntity]` components, and `[FromWorld]` lookups, buffers, `EntityHandleBuffer`, or `GroupIndex`. They do not support `[GlobalIndex]`, set types, `NativeFactory`, or `[FromSingleEntity]` aspects (`TRECS132`).
+- **Instance callbacks** always run in C# and have access to the system's managed fields.
+- A single method can carry both `[OnAdded]` and `[OnRemoved]`, and `Priority` controls firing order (see [Priorities](#priorities)).
 
-An **instance** method runs in C#, with access to the fields of the system.
-
-A method can have both attributes. `Priority` sets the order, as [below](#priorities).
-
-The system registers its callbacks after `OnReady`, for as long as the world lives. To register one yourself, set `AutoRegister = false` and call the generated `Register[Method]`. It takes the `World` and the `[PassThroughArgument]` parameters of the method. It returns an `EntityCallbackSubscription`: `Dispose(World)` unregisters it, and without that it lasts as long as the world. Burst code can register and dispose a callback that runs in Burst:
+By default, a system registers its callbacks automatically right after `OnReady`, and they stay active for the lifetime of the world. To control registration lifetime manually — or to use `[OnAdded]` / `[OnRemoved]` outside a system — set `AutoRegister = false` and call the source-generated `Register[Method](WorldAccessor, ...)` method (passing any `[PassThroughArgument]` values). It returns an `EntityCallbackSubscription` that can be registered and disposed (`subscription.Dispose(World)`) from Burst as well as C#:
 
 ```csharp
 [OnRemoved(AutoRegister = false)]
 [ForEachEntity(typeof(FrenzyTags.Fish))]
-static void OnFishRemoved(in Position position, [PassThroughArgument] in NativeList<float3> deaths) =>
+static void OnFishRemoved(
+    in Position position,
+    [PassThroughArgument] NativeList<float3> deaths) =>
     deaths.Add(position.Value);
 
-public void OnReady() => RegisterOnFishRemoved(World, _deaths);
+public void OnReady() => _sub = RegisterOnFishRemoved(World, _deaths);
 ```
 
-Outside a system, and for `OnMoved`, subscribe by hand, as follows.
+For `OnMoved` events or scopes constructed dynamically at runtime, subscribe imperatively through `World.Events` as shown below.
 
-## Anatomy of a subscription
+## Imperative subscriptions (`World.Events`)
 
-Build a subscription in three parts: pick the **scope** (which entities to watch), the **event** (add / remove / move), and a **handler**:
+Build an imperative subscription in three parts: choose a **scope** (which entities to watch), an **event** (add, remove, or move), and a **handler**:
 
 ```csharp
 World.Events
     .EntitiesWithTags<MyTag>()    // 1. scope
-    .OnRemoved(OnEntityRemoved);  // 2. event   (3. handler)
+    .OnRemoved(OnEntityRemoved);  // 2. event + 3. handler
 ```
 
 ### Scopes
 
-A scope picks which entities the subscription watches:
-
 | Method | Matches |
 |---|---|
-| `EntitiesWithTags<...>()` | Entities whose tag set includes all of the given tags |
-| `EntitiesWithComponents<T...>()` | Entities whose template declares all of the given components (up to 4 type parameters) |
-| `EntitiesWithTagsAndComponents<T...>(TagSet)` | Entities matching both the given tags and the given components |
+| `EntitiesWithTags<...>()` | Entities whose tag set includes all listed tags |
+| `EntitiesWithComponents<T...>()` | Entities whose template declares all listed components (up to 4) |
+| `EntitiesWithTagsAndComponents<T...>(TagSet)` | Entities matching both the tags and components |
 | `EntitiesInGroup(GroupIndex)` | Entities in one specific [group](../advanced/groups-and-tagsets.md) |
 | `AllEntities()` | Every entity |
 
@@ -72,13 +68,13 @@ A scope picks which entities the subscription watches:
 
 | Event | Trigger |
 |-------|---------|
-| `OnAdded` | Entities that match the scope after a structural change |
-| `OnRemoved` | Entities removed from matching scope |
-| `OnMoved` | Entities that changed partition (tag combination) |
+| `OnAdded` | Entities added to a matching group |
+| `OnRemoved` | Entities removed from a matching group |
+| `OnMoved` | Entities moved to a different partition (tag combination) |
 
 ### Handlers
 
-A `[ForEachEntity]` method can be the handler. Any class that has access to a `WorldAccessor` can subscribe. Use a `DisposeCollection` when managing multiple subscriptions:
+Any class with a `WorldAccessor` can pass a `[ForEachEntity]` method as an event handler. Collect multiple subscriptions in a `DisposeCollection` (or `List<IDisposable>`) so they are disposed cleanly:
 
 ```csharp
 public partial class RemoveCleanupHandler : IDisposable
@@ -108,7 +104,7 @@ public partial class RemoveCleanupHandler : IDisposable
 }
 ```
 
-All `[ForEachEntity]` features are supported on event handlers, including aspects:
+Aspects work in event handlers as well:
 
 ```csharp
 public partial class CleanupHandlers : IDisposable
@@ -118,7 +114,7 @@ public partial class CleanupHandlers : IDisposable
 
     public CleanupHandlers(World world, RenderableGameObjectManager goManager)
     {
-        World = world.CreateAccessor(AccessorRole.Fixed);
+        World = world.CreateAccessor(AccessorRole.Variable);
         _goManager = goManager;
 
         World.Events
@@ -142,9 +138,9 @@ public partial class CleanupHandlers : IDisposable
 }
 ```
 
-Components read inside `OnRemoved` are still valid even though the callback fires *after* removal — removed entities are parked at the end of the backing array (past the active count), so the buffers haven't been cleared. Removed components are contiguous in memory, which is cache-friendly for cleanup.
+Component values remain readable inside `OnRemoved` callbacks even though the entity is already logically removed — Trecs parks removed entities contiguously at the tail of each backing buffer (past the live count) until all removal callbacks finish.
 
-Beyond `[ForEachEntity]` parameters, you can also read removed entity data dynamically via `EntityIndex.Component<T>()`. This is useful when the set of components you need isn't known at compile time:
+When the components you need are not known at compile time, subscribe with a range callback `(group, indices)` and read via `EntityIndex.Component<T>()`:
 
 ```csharp
 World.Events
@@ -154,17 +150,17 @@ World.Events
         for (int i = indices.Start; i < indices.End; i++)
         {
             var entityIndex = new EntityIndex(i, group);
-            var health = entityIndex.Component<Health>(World).Read;
+            ref readonly var health = ref entityIndex.Component<Health>(World).Read;
             // ...
         }
     });
 ```
 
-Note that `EntityHandle.Exists()` returns `false` for removed entities during the callback — it reflects liveness, not data accessibility. Guard cross-entity cleanup with `Exists()` as usual to avoid operating on already-removed entities.
+Inside `OnRemoved`, `EntityHandle.Exists(World)` returns `false` (reflecting liveness), while `entityIndex.ToHandle(World)` still resolves the removed entity's handle. Always guard cross-entity cleanup with `Exists(World)`. Note also that you cannot schedule jobs while submission is running (doing so from an entity callback throws `InvalidOperationException`), though `TrecsList` and `TrecsDictionary` allocations and disposals are allowed via `WorldAccessor`.
 
 ## Priorities
 
-Call `WithPriority(int)` before `OnAdded` / `OnRemoved` / `OnMoved` to control firing order across observers on the same scope (higher = later; default `0`):
+Call `WithPriority(int)` before `OnAdded`, `OnRemoved`, or `OnMoved` (or pass `Priority = ...` on `[OnAdded]` / `[OnRemoved]`) to control firing order on the same scope. Higher values run later; the default is `0`:
 
 ```csharp
 World.Events
@@ -173,11 +169,11 @@ World.Events
     .OnRemoved(OnBulletRemoved);
 ```
 
-`[OnAdded]` and `[OnRemoved]` callbacks and `World.Events` observers share one order for each group: by priority, then by registration. `OnMoved` observers have their own.
+Declarative `[OnAdded]` / `[OnRemoved]` callbacks and imperative `World.Events` observers share a single per-group priority-ordered registry (ordered by priority, then registration order). `OnMoved` observers maintain their own priority order.
 
 ## Disposing subscriptions
 
-Subscription objects implement `IDisposable`. Dispose to unregister the handler.
+Imperative `World.Events` subscriptions implement `IDisposable`. Dispose them before the world is disposed to avoid undisposed-subscription warnings:
 
 ```csharp
 var sub = World.Events
@@ -187,31 +183,31 @@ var sub = World.Events
 sub.Dispose();
 ```
 
-The `DisposeCollection` used in the examples above is a small helper defined in the samples — Trecs core doesn't ship it. A `List<IDisposable>` walked in `Dispose()` works just as well.
+`DisposeCollection` in the examples above is a small helper in the samples, not part of Trecs core; a `List<IDisposable>` works just as well. Auto-registered system callbacks and `EntityCallbackSubscription` handles are cleaned up automatically when the world is disposed.
 
 ## Cascading structural changes from callbacks
 
-A callback can itself queue structural changes — e.g. an `OnRemoved` handler that removes a follower, or an `OnAdded` handler that spawns a child. Trecs keeps processing the queue until empty or until `WorldSettings.MaxSubmissionIterations` (default 10) is reached. Hitting the cap throws `"possible circular submission detected"` in debug/editor builds.
+Callbacks may queue further structural changes (for example, an `OnRemoved` handler removing a dependent entity or an `OnAdded` handler spawning a child). Submission loops until the queue is empty or reaches `WorldSettings.MaxSubmissionIterations` (default `10`). Exceeding that limit throws a `TrecsException` (`"possible circular submission detected"`) when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled.
 
 ## Frame events
 
-Separate from the per-entity events, `World.Events` exposes lifecycle hooks for the simulation loop and for snapshot / recording loads. The trigger times below align with the [per-frame phase diagram](../core/systems.md#phase-diagram):
+Beyond per-entity events, `World.Events` exposes lifecycle hooks aligned with the [per-frame phase diagram](../core/systems.md#phase-diagram):
 
 | Event | Fires when |
 |---|---|
-| `OnVariableUpdateStarted` | At the start of every `World.Tick()`, after `VariableDeltaTime` has been updated. |
-| `OnFixedUpdateStarted` | At the start of each fixed-update step (zero or more times per `Tick()`, depending on catch-up). |
-| `OnInputsApplied` | Inside each fixed step, after queued `AddInput<T>` values have been written onto their target entities (typically the global entity, but any entity is valid). |
-| `OnSubmissionStarted` | Submission is about to run. Fires at the start of every `Submit()` call — at the end of each fixed step, at the end of `World.LateTick()`, and on any manual `World.Submit()`. |
-| `OnSubmissionCompleted` | Submission finished — all queued structural changes applied. Only fires when at least one structural change was processed. |
+| `OnVariableUpdateStarted` | At the start of every `World.Tick()`, after `VariableDeltaTime` updates. |
+| `OnFixedUpdateStarted` | At the start of each fixed-update step (zero or more times per `Tick()`). |
+| `OnInputsApplied` | Inside each fixed step, after queued `AddInput<T>` values are written onto their target entities. |
+| `OnSubmissionStarted` | At the start of every `Submit()` call (end of each fixed step, end of `LateTick()`, or manual `Submit()`). |
+| `OnSubmissionCompleted` | After submission finishes applying at least one queued structural change. |
 | `OnFixedUpdateCompleted` | At the end of each fixed-update step. |
-| `OnVariableUpdateCompleted` | At the end of every `World.LateTick()`, after the final submission for the frame. |
-| `OnDeserializeStarted` | A snapshot or recording is about to load into the world. |
-| `OnDeserializeCompleted` | A snapshot or recording has finished loading. |
-| `OnFixedPauseChanged` | `WorldAccessor.FixedIsPaused` just toggled. Callback receives the new value (`Action<bool>`). |
-| `OnShutdown` | During `World.Dispose()`, after `RemoveAllEntities` and system `OnShutdown` hooks have run but before infrastructure teardown. Use this to dispose event subscriptions from non-system code. |
+| `OnVariableUpdateCompleted` | At the end of every `World.LateTick()`, after the final submission of the frame. |
+| `OnDeserializeStarted` | Immediately before a snapshot or recording loads into the world. |
+| `OnDeserializeCompleted` | Immediately after a snapshot or recording finishes loading. |
+| `OnFixedPauseChanged` | When `WorldAccessor.FixedIsPaused` toggles (passes `bool`). |
+| `OnShutdown` | During `World.Dispose()`, after `RemoveAllEntities` and system `OnShutdown` hooks run, before infrastructure teardown. |
 
-Each takes an `Action` (or `Action, int priority` for ordering) and returns `IDisposable`. Dispose to unsubscribe.
+Each imperative frame event takes an `Action` (with optional `int priority`) and returns `IDisposable`:
 
 ```csharp
 var sub = World.Events.OnSubmissionCompleted(() => Debug.Log("Submission complete"));
@@ -219,20 +215,29 @@ var sub = World.Events.OnSubmissionCompleted(() => Debug.Log("Submission complet
 sub.Dispose();
 ```
 
-A handler can subscribe to another event while it runs. Subscribing to the event that is running asserts.
+A handler may subscribe to a different event while executing; subscribing to the event currently being dispatched throws `InvalidOperationException` when safety checks are enabled.
 
-### Hooks in a system
+### Declarative frame hooks in a system
 
-A system takes a frame event with an attribute of the same name on an instance method without parameters: `[OnSubmissionStarted]`, `[OnSubmissionCompleted]`, `[OnDeserializeStarted]`, `[OnDeserializeCompleted]`, `[OnFixedUpdateStarted]`, `[OnFixedUpdateCompleted]`, `[OnVariableUpdateStarted]`, `[OnVariableUpdateCompleted]` and `[OnInputsApplied]`. `OnFixedPauseChanged` has no attribute, because it passes a value. `OnShutdown` has `ISystem.OnShutdown`.
+Systems can subscribe to frame events directly by placing the matching attribute on a parameterless instance method (`[OnSubmissionStarted]`, `[OnSubmissionCompleted]`, `[OnDeserializeStarted]`, `[OnDeserializeCompleted]`, `[OnFixedUpdateStarted]`, `[OnFixedUpdateCompleted]`, `[OnVariableUpdateStarted]`, `[OnVariableUpdateCompleted]`, or `[OnInputsApplied]`):
 
 ```csharp
-partial class HealthBarSystem : ISystem
+// From Sample 15 — Reactive Events
+[RunInBurst]
+public partial struct BubblePeakTrackerSystem : ISystem
 {
-    [OnDeserializeCompleted]
-    void SnapAll() => _stamp++;
+    [OnSubmissionCompleted]
+    void OnSubmitted()
+    {
+        ref var stats = ref World.GlobalComponent<GameStats>().Write;
+        if (stats.AliveCount > stats.PeakAliveCount)
+            stats.PeakAliveCount = stats.AliveCount;
+    }
 }
 ```
 
-The method runs on the system, so a struct system keeps its state. In a struct system it runs in Burst where `Execute` does. A method can have several of these attributes. `Priority` orders the hook among the `World.Events` observers of the same event, as for entity events.
-
-The system registers its hooks after `OnReady`, for as long as the world lives. With `AutoRegister = false`, call the generated `Register[Method]()`, also from Burst. It registers the events of the method that have `AutoRegister = false`, and returns an `EntityCallbackSubscription`: `Dispose(World)` unregisters it.
+- `OnFixedPauseChanged` has no attribute because it takes a `bool` argument, and `OnShutdown` is handled by `ISystem.OnShutdown()`.
+- Invalid hook signatures (static, generic, non-void, or parameterized methods) are rejected at compile time with `TRECS135`.
+- Because hook methods are instance methods, struct systems preserve changes to their fields across invocations, and hooks compile with Burst under the same `[RunInBurst]` / `BurstByDefault` rules as `Execute`.
+- A method may carry multiple hook attributes, and `Priority` orders it alongside imperative `World.Events` subscribers for the same event.
+- Hooks auto-register after `OnReady`. With `AutoRegister = false`, call the generated `Register[Method]()` (usable from Burst as well as C#) to register all `AutoRegister = false` attributes on that method; it returns an `EntityCallbackSubscription` that can be unregistered via `Dispose(World)`.

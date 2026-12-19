@@ -93,14 +93,14 @@ public partial class HitFlashPresenter : ISystem
         in ColorComponent baseColor
     )
     {
-        // Tint white during the flash window, otherwise base colour × HP ratio
+        // Tint white during the flash window, otherwise base color × HP ratio
     }
 }
 ```
 
-Enemies and the boss share this component set, so one renderer drives both. Aspect interfaces and `MatchByComponents` are two halves of the same idea — behaviour hangs off *capabilities*, not *identities*.
+Enemies and the boss share this component set, so one renderer drives both. Aspect interfaces and `MatchByComponents` are two halves of the same idea — behavior hangs off *capabilities*, not *identities*.
 
-## When to reach for this
+## When to use aspect interfaces
 
 - Multiple templates participate in the same mechanic (damage, pickups, AI targeting, selection, saving) but differ in their extras.
 - You want one helper method or system to handle all of them without copy-paste or tag-dispatch branches.

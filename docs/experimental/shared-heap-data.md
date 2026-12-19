@@ -1,22 +1,22 @@
 # Shared Heap Data
 
 !!! warning "Experimental"
-    The `SharedPtr` / `BlobPtr` / `BlobId` surface this page describes is experimental and may change in future 0.x releases.
+    The `BlobRef<T>`, `NativeBlobRef<T>`, `BlobCache`, and `BlobId` APIs on this page are experimental and may change in future 0.x releases.
 
-Sometimes many entities need the same data — a color palette, a baked navmesh, a shared lookup table. Storing a copy on each entity wastes memory. Instead, allocate the data once on the **heap** and give each entity a lightweight `SharedPtr` handle that points to it. Reference counting frees the data when the last handle is disposed.
+When many entities share the same read-only data — a color palette, a heightmap, a baked navmesh, or a lookup table — storing a copy on every entity wastes memory. Instead, allocate the data once on the **shared heap** and store a 4-byte `BlobRef<T>` (managed) or `NativeBlobRef<T>` (unmanaged, Burst-safe) handle on each entity. Reference counting frees the allocation when the last handle is disposed.
 
-The lifecycle looks like this:
+The lifecycle has four steps:
 
-1. **Assign a stable ID** (`BlobId`) so the data can be found by name across sessions.
-2. **Seed the data** — allocate it once at startup and hold a pinning handle so it isn't evicted.
-3. **Hand out handles** — each entity gets a `SharedPtr` (or `NativeSharedPtr`) that points to the shared data.
-4. **Dispose handles** when entities are removed. When the last handle is gone, the data is freed.
+1. **Assign a stable `BlobId`** so independent code and snapshots resolve the same blob.
+2. **Seed the blob** — allocate it once at startup and hold a pinning handle so the cache does not evict it.
+3. **Acquire handles for entities** — each entity receives its own `BlobRef<T>` or `NativeBlobRef<T>`.
+4. **Dispose handles** when entities are removed. When the reference count drops to zero, the blob is released.
 
-For the underlying pointer mechanics (`SharedPtr<T>`, `Clone`, `Dispose`), see [Pointers](pointers.md).
+For the underlying pointer mechanics (`Clone`, `Dispose`, and input-scoped shared blobs), see [Pointers](pointers.md).
 
 ## BlobId — naming shared data
 
-Every shared allocation needs a caller-supplied `BlobId` — a stable 64-bit identifier. This is what lets independent code find the same blob, and what gets serialized into snapshots so pointers survive save/load.
+Every shared allocation takes a caller-supplied `BlobId`, a stable 64-bit identifier. Snapshots serialize the `BlobId` rather than the blob's contents, so pointers resolve across save/load as long as the same IDs are seeded.
 
 ```csharp
 public static class PaletteIds
@@ -26,32 +26,32 @@ public static class PaletteIds
 }
 ```
 
-See [Choosing `BlobId` values](#choosing-blobid-values) for how to pick the numeric value.
+See [Choosing `BlobId` values](#choosing-blobid-values) below for ID generation strategies.
 
 ## Seeding — allocating shared data { #the-seeder }
 
-A *seeder* allocates each blob once at startup and holds a pinning handle to keep it alive. Without that anchor, the cache evicts the blob before any entity references it.
+A *seeder* allocates each shared blob once at startup and retains an anchor handle so `BlobCache` does not evict the blob before entities reference it.
 
-The pinning handle can be either:
+Both `BlobRef<T>` and `NativeBlobRef<T>` work in two seeding scopes:
 
-- **`BlobPtr<T>`** — cache-layer pin. Takes a `BlobCache`, independent of `World`. Best when the seeder's only job is to anchor data.
-- **`SharedPtr<T>`** — ECS-layer refcount. Use when the seeder also hands out clones to spawners ([Pattern A](#pattern-a-clone-from-a-provider)).
+- **`BlobCache` scope** — `BlobRef.Alloc(blobCache, id, value)` / `NativeBlobRef.Alloc(blobCache, id, in value)`. Independent of any `World`; ideal when a seeder simply pins assets for one or more worlds.
+- **World scope** — `BlobRef.Alloc(world, id, value)` / `NativeBlobRef.Alloc(world, id, in value)`. Registers directly on the world's shared heap; useful when a provider also hands out `Clone(world)` handles ([Pattern A](#pattern-a-clone-from-a-provider)).
 
-A `BlobPtr` seeder:
+A `BlobCache`-scoped seeder (from [Sample 14 — Blob Seed Pattern](../samples/14-blob-seed-pattern.md)):
 
 ```csharp
 public class PaletteSeeder
 {
     readonly BlobCache _blobCache;
-    BlobPtr<ColorPalette> _warm;
-    BlobPtr<ColorPalette> _cool;
+    BlobRef<ColorPalette> _warm;
+    BlobRef<ColorPalette> _cool;
 
     public PaletteSeeder(BlobCache blobCache) => _blobCache = blobCache;
 
     public void Initialize()
     {
-        _warm = BlobPtr.Alloc(_blobCache, PaletteIds.Warm, BuildWarm());
-        _cool = BlobPtr.Alloc(_blobCache, PaletteIds.Cool, BuildCool());
+        _warm = BlobRef.Alloc(_blobCache, PaletteIds.Warm, BuildWarm());
+        _cool = BlobRef.Alloc(_blobCache, PaletteIds.Cool, BuildCool());
     }
 
     public void Dispose()
@@ -62,22 +62,22 @@ public class PaletteSeeder
 }
 ```
 
-The equivalent `SharedPtr` shape (used in [Pattern A](#pattern-a-clone-from-a-provider)):
+The World-scoped equivalent (used with [Pattern A](#pattern-a-clone-from-a-provider)):
 
 ```csharp
 public class PaletteSeeder
 {
     readonly World _world;
-    SharedPtr<ColorPalette> _warm;
-    SharedPtr<ColorPalette> _cool;
+    BlobRef<ColorPalette> _warm;
+    BlobRef<ColorPalette> _cool;
 
     public PaletteSeeder(World world) => _world = world;
 
     public void Initialize()
     {
         var world = _world.CreateAccessor(AccessorRole.Unrestricted);
-        _warm = SharedPtr.Alloc(world, PaletteIds.Warm, BuildWarm());
-        _cool = SharedPtr.Alloc(world, PaletteIds.Cool, BuildCool());
+        _warm = BlobRef.Alloc(world, PaletteIds.Warm, BuildWarm());
+        _cool = BlobRef.Alloc(world, PaletteIds.Cool, BuildCool());
     }
 
     public void Dispose()
@@ -89,73 +89,62 @@ public class PaletteSeeder
 }
 ```
 
-Either keeps the blobs alive. The next question is how spawners get handles to them — see [Pattern A](#pattern-a-clone-from-a-provider) and [Pattern B](#pattern-b-look-up-by-stable-blobid) below.
+## Immutability requirements { #two-adoption-paths-for-immutable }
 
-## `[Immutable]` requirement { #two-adoption-paths-for-immutable }
+Because `BlobCache` is not snapshotted alongside game state, mutating a shared blob after allocation silently breaks determinism. Trecs enforces immutability at compile time for both managed and native shared blobs:
 
-`SharedPtr<T>` requires `T` to carry `[Trecs.Immutable]` (or be on the built-in allowlist — `string`, `Type`, etc.). Without it, post-`Alloc` mutation silently desyncs determinism since the `BlobCache` is not snapshotted with game state.
+- **Native shared blobs (`NativeBlobRef<T>`, `TRECS124`):** `T` must be a `readonly struct`, or a plain `struct` with no non-readonly instance methods (such as a `BlobBuilder` root struct — reads always go through `ref readonly T`).
+- **Managed shared blobs (`BlobRef<T>`, `TRECS125`):** `T` must carry `[Trecs.Immutable]` (the only implicitly exempt reference type is `string`).
 
-The attribute can go on either a class or an interface:
+You can place `[Trecs.Immutable]` on either a class or an interface:
 
-- **Class route** — `[Immutable] sealed class Foo`. TRECS126 structurally audits the class: every field `readonly`, no public setters, public field/property types in the "obviously immutable" set. Best for **small leaf types built via a single constructor** — palettes, content descriptors, lookup tables.
-- **Interface route** — `[Immutable] interface IReadOnlyFoo`. Mark a read-only interface `[Immutable]` and parameterize `SharedPtr<T>` on it. The mutable concrete implements the read members but keeps its existing construction lifecycle. Best for **types that can't be reshaped around field-level immutability** — pool-allocated, deserialized in place, multi-pass builders.
+- **Class route** (`[Immutable] public sealed class Foo`): `TRECS126` audits the class structurally — every instance field must be `readonly`, no public setters (`init`-only is allowed), every base class above `object` must also carry `[Immutable]`, and public/internal/protected fields and properties must use safe immutable types. Private fields are exempt so a class can wrap a private `T[]` and expose it as `IReadOnlyList<T>` or `ReadOnlySpan<T>`. Best for small leaf types built in one constructor.
+- **Interface route** (`[Immutable] public interface IReadOnlyFoo`): Mark a read-only interface `[Immutable]` and parameterize `BlobRef<T>` on it. The concrete class stays mutable for object initializers, pooling, or in-place deserialization, while entity-side callers see only the read-only interface.
 
 ### Interface route — worked example
 
+From [Sample 17 — Heightmap Blobs](../samples/17-heightmap-blobs.md):
+
 ```csharp
-[Trecs.Immutable]
-public interface IReadOnlyWorldRegion
+[Immutable]
+public interface IReadOnlyHeightmapData
 {
-    int RegionId { get; }
-    float Radius { get; }
-    IReadOnlyList<Vector3> Waypoints { get; }
-    IReadOnlyList<IReadOnlyPortal> Portals { get; }
+    HeightmapDescriptor Descriptor { get; }
+    IReadOnlyList<float> Heights { get; }
 }
 
-[Trecs.Immutable]
-public interface IReadOnlyPortal
+public sealed class MutableHeightmapData : IReadOnlyHeightmapData
 {
-    Vector3 Position { get; }
-    int LinkedRegionId { get; }
-}
+    public HeightmapDescriptor Descriptor;
+    public float[] Heights;
 
-public sealed class WorldRegion : IReadOnlyWorldRegion
-{
-    public int RegionId;
-    public float Radius;
-    public List<Vector3> Waypoints = new();
-    public List<Portal> Portals = new();
-
-    int IReadOnlyWorldRegion.RegionId => RegionId;
-    float IReadOnlyWorldRegion.Radius => Radius;
-    IReadOnlyList<Vector3> IReadOnlyWorldRegion.Waypoints => Waypoints;
-    // IReadOnlyList<out T> is covariant — Portal : IReadOnlyPortal
-    // lets this upcast work with no copy or allocation.
-    IReadOnlyList<IReadOnlyPortal> IReadOnlyWorldRegion.Portals => Portals;
+    HeightmapDescriptor IReadOnlyHeightmapData.Descriptor => Descriptor;
+    IReadOnlyList<float> IReadOnlyHeightmapData.Heights => Heights;
 }
 ```
 
-Spawners parameterize `SharedPtr<T>` on the interface:
+Store the interface handle on the component:
 
 ```csharp
-public partial struct WorldRegionRef : IEntityComponent
+[Unwrap]
+public partial struct InterfaceHeightmapRef : IEntityComponent
 {
-    public SharedPtr<IReadOnlyWorldRegion> Value;
+    public BlobRef<IReadOnlyHeightmapData> Value;
 }
 ```
 
-The seeder calls `SharedPtr.Alloc(world, blobId, concrete)` with the mutable instance — entity-side reads only see the read-only face.
+The seeder allocates the mutable concrete instance as `BlobRef<IReadOnlyHeightmapData>`, and systems read only the immutable interface.
 
-### Safe property types
+### Safe property and field types
 
-Public properties on an `[Immutable]` type must return types from the "obviously immutable" set (TRECS126):
+Public members on an `[Immutable]` type must use types in the safe set (`TRECS126`):
 
-- Primitives, `string`, enums
-- `readonly struct`s and other `[Immutable]` types (recursively)
-- BCL read-only views — `ImmutableArray<T>`, `ImmutableList<T>`, `ReadOnlyMemory<T>`, `ReadOnlySpan<T>`, `ReadOnlyCollection<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IReadOnlyDictionary<TKey, TValue>`, `IReadOnlySet<T>`
-- Unity native read-only views — `NativeArray<T>.ReadOnly`, `NativeHashMap<TKey, TValue>.ReadOnly`, `NativeHashSet<T>.ReadOnly`, `NativeParallelHashMap<TKey, TValue>.ReadOnly`, `NativeParallelMultiHashMap<TKey, TValue>.ReadOnly`
+- Primitives, `string`, and enums.
+- `readonly struct`s, pure-data structs (such as `Unity.Mathematics` vectors, matrices, and `quaternion`), and other `[Immutable]` classes or interfaces (recursively).
+- Immutable and read-only BCL views — `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<K, V>`, `ImmutableHashSet<T>`, `ImmutableSortedSet<T>`, `ImmutableSortedDictionary<K, V>`, `ImmutableQueue<T>`, `ImmutableStack<T>`, `FrozenSet<T>`, `FrozenDictionary<K, V>`, `ReadOnlyMemory<T>`, `ReadOnlySpan<T>`, `ReadOnlyCollection<T>`, `ReadOnlyDictionary<K, V>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IReadOnlyDictionary<K, V>`, `IReadOnlySet<T>`, `IEnumerable<T>`, and `IReadOnlyIterableDictionary<K, V>`.
+- Unity native read-only views — `NativeArray<T>.ReadOnly`, `NativeHashMap<K, V>.ReadOnly`, `NativeHashSet<T>.ReadOnly`, `NativeParallelHashMap<K, V>.ReadOnly`, `NativeParallelMultiHashMap<K, V>.ReadOnly`.
 
-Method return types on `[Immutable]` interfaces that aren't in the safe set trigger TRECS127 as a warning. Annotate with `[Trecs.AllowMutableReturn]` when intentional:
+Events, writable indexers, pointer fields, and writable Unity native containers are rejected. Method return types on `[Immutable]` interfaces outside the safe set produce warning `TRECS127`; apply `[Trecs.AllowMutableReturn]` when returning a fresh copy or intentional alias:
 
 ```csharp
 [Trecs.Immutable]
@@ -170,29 +159,29 @@ public interface IReadOnlyWorldRegion
 
 ### Limits
 
-Two cases `[Immutable]` can't enforce:
+Two cases `[Immutable]` cannot prevent:
 
-- **Aliasing.** If the caller keeps a reference to a mutable collection passed into the constructor, they can mutate the blob after construction. Copy inputs or use immutable collection types.
-- **Downcasting.** `(WorldRegion)readOnlyView.Get(world)` recovers the mutable surface. Make the concrete `internal` if this matters.
+- **Aliasing across construction.** If a caller keeps a reference to a mutable collection passed into the constructor, they can mutate the blob afterward. Copy inputs or accept immutable collections.
+- **Downcasting.** Casting `(MutableHeightmapData)handle.Get(world)` recovers the mutable class. Make the concrete type `internal` if you want to block external downcasts.
 
 ## Pattern A — clone from a provider
 
-For a small, fixed set of shared assets, expose the seeder's handles through a typed provider:
+For a small, fixed set of shared assets, expose the seeder's World-scoped handles through a typed provider:
 
 ```csharp
 public class PaletteProvider
 {
-    SharedPtr<ColorPalette> _warm;
-    SharedPtr<ColorPalette> _cool;
+    BlobRef<ColorPalette> _warm;
+    BlobRef<ColorPalette> _cool;
 
     public void Initialize(WorldAccessor world)
     {
-        _warm = SharedPtr.Alloc(world, PaletteIds.Warm, BuildWarm());
-        _cool = SharedPtr.Alloc(world, PaletteIds.Cool, BuildCool());
+        _warm = BlobRef.Alloc(world, PaletteIds.Warm, BuildWarm());
+        _cool = BlobRef.Alloc(world, PaletteIds.Cool, BuildCool());
     }
 
-    public SharedPtr<ColorPalette> NewWarmHandle(WorldAccessor world) => _warm.Clone(world);
-    public SharedPtr<ColorPalette> NewCoolHandle(WorldAccessor world) => _cool.Clone(world);
+    public BlobRef<ColorPalette> NewWarmHandle(WorldAccessor world) => _warm.Clone(world);
+    public BlobRef<ColorPalette> NewCoolHandle(WorldAccessor world) => _cool.Clone(world);
 
     public void Dispose(WorldAccessor world)
     {
@@ -202,56 +191,42 @@ public class PaletteProvider
 }
 ```
 
-Spawners depend on `PaletteProvider`, not on `BlobId` constants:
-
-```csharp
-world.AddEntity<MyTag>()
-    .Set(new PaletteRef { Value = palettes.NewWarmHandle(world) });
-```
-
-Type-safe, discoverable in IntelliSense, no ID registry to maintain.
+Spawners call `palettes.NewWarmHandle(world)` without knowing any `BlobId` constants.
 
 ## Pattern B — look up by stable `BlobId`
 
-Any code with the `BlobId` can resolve the blob without a reference to the provider:
+Any code with the `BlobId` can acquire a handle without holding a reference to the seeder:
 
 ```csharp
-// Seeder (BlobPtr.Alloc pins the blob in the cache)
-_warm = BlobPtr.Alloc(blobCache, PaletteIds.Warm, BuildWarm());
+// Seeder pins the blob in BlobCache
+_warm = BlobRef.Alloc(blobCache, PaletteIds.Warm, BuildWarm());
 
-// Spawner — no provider injected. Acquire looks up by ID.
-world.AddEntity<MyTag>()
+// Spawner acquires by ID
+world.AddEntity<SampleTags.Swatch>()
     .Set(new PaletteRef
     {
-        Value = SharedPtr.Acquire<ColorPalette>(world, PaletteIds.Warm),
+        Value = BlobRef.Acquire<ColorPalette>(world, PaletteIds.Warm),
     });
 
-// Safe variant — returns false if the blob doesn't exist yet.
-if (SharedPtr.TryGet<ColorPalette>(world, PaletteIds.Warm, out var ptr))
+// Safe lookup — returns false if the blob is not seeded yet
+if (BlobRef.TryGet<ColorPalette>(world, PaletteIds.Warm, out var palette))
 {
-    // use ptr
+    // use palette
 }
 ```
 
-`Acquire` finds the existing blob, bumps its refcount, and returns a handle. `TryGet` does the same but returns `false` instead of throwing when the blob is missing. Both also exist on `NativeSharedPtr`.
+`Acquire` locates the blob, increments its reference count, and returns a World-scoped handle. `TryGet` returns `false` instead of throwing if the blob is missing. Both methods exist on `NativeBlobRef` as well.
 
-This pattern is *necessary* in two cases:
+Pattern B is required for:
 
-- **Content-pipeline assets** where IDs are assigned by an importer and baked into level data.
-- **Snapshot reload.** Snapshots serialize the `BlobId`; on reload the heap must contain a blob under that ID for the pointer to resolve.
+- **Content-pipeline assets**, where IDs are baked into level data or derived by hashing descriptors (see [Sample 17 — Heightmap Blobs](../samples/17-heightmap-blobs.md)).
+- **Snapshot reload**, where the snapshot stores each `BlobId` and resolves it against the live `BlobCache` on load.
 
 ## Choosing `BlobId` values
 
-`BlobId` wraps a 64-bit `long`. Put the value behind a named constant so call sites read `PaletteIds.Warm`:
+`BlobId` wraps a 64-bit `long` (zero is `BlobId.Null`). Store IDs as named constants:
 
-```csharp
-public static readonly BlobId Warm = new(/* ??? */);
-```
-
-Options:
-
-- **Random 64-bit literals** — `new(0x7f3a9b21d4e6c5a8)`. Generate once, paste in, never change. Zero collision risk across modules. A reasonable default.
-- **Domain keys** — `BlobIdGenerator.FromKey(42)`. Wraps a `long` with a zero-check guard. Convenient when you already have a numeric domain identifier.
-- **Stable string hashes** — `BlobIdGenerator.FromBytes(Encoding.UTF8.GetBytes("warm-palette"))`. Derivable from the name; useful when IDs round-trip through text formats.
-- **Asset-pipeline IDs** — GUIDs or content hashes from an importer, cast or hashed to `long`.
-- **Hand-assigned small ints** — `new(1001)`, `new(1002)`, etc. Simplest for a single codebase, but risks collision in multi-module setups.
+- **Random 64-bit literals** (`new(0x7f3a9b21d4e6c5a8)`): zero collision risk across modules.
+- **Domain keys** (`BlobIdGenerator.FromKey(42)` or `new BlobId(42)`): wraps an existing non-zero `long` ID (prefab ID, level ID, table constant).
+- **Content hashes** (`BlobIdGenerator.FromBytes(bytes)` or `new BlobId(hashGenerator.Generate(descriptor))` via `UniqueHashGenerator`): derives the ID from raw bytes or a serialized recipe struct so identical inputs hit the same cache entry.
+- **Hand-assigned integers** (`new(1001)`): simplest in a small single-module project.

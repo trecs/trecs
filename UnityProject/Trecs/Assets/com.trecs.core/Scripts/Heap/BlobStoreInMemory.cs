@@ -9,8 +9,8 @@ namespace Trecs
     /// Configuration for <see cref="BlobStoreInMemory"/>.
     /// </summary>
     /// <remarks>
-    /// Limits apply only to <i>inactive</i> blobs (those with no live <see cref="SharedPtr{T}"/>
-    /// or other pinning handle). Active blobs are always retained — eviction can never
+    /// Limits apply only to <i>inactive</i> blobs (those with no live <see cref="BlobRef{T}"/>
+    /// or <see cref="NativeBlobRef{T}"/> handle). Active blobs are always retained — eviction can never
     /// pull bytes out from under a live pointer.
     /// </remarks>
     public sealed class BlobStoreInMemorySettings

@@ -6,7 +6,7 @@ namespace Trecs.Samples.DynamicCollections
 {
     /// <summary>
     /// Pushes each character's new position into its inline
-    /// <see cref="FixedList256{T}"/> ring buffer once the character has
+    /// <see cref="FixedList32{T}"/> ring buffer once the character has
     /// moved more than <c>SampleSettings.TrailMinSampleDistance</c> from
     /// the previous sample. While still filling, appends via
     /// <c>Add</c> and lets the list's <c>Count</c> grow; once full,

@@ -1,64 +1,69 @@
 # Accessor Roles
 
-Every `WorldAccessor` carries an `AccessorRole` that controls which components it can read/write, whether it can make structural changes, whether it can allocate heap, and which RNG stream it can pull from. The role is set at creation and never changes.
+Every `WorldAccessor` (and any `ConcurrentWorld` derived from it) carries an `AccessorRole` that controls which components it can read or write, whether it can make structural changes, whether it can mutate the heap, and which RNG stream it can draw from. The role is set at creation and never changes.
 
-System-owned accessors derive their role from their `SystemPhase` (see [System-owned accessors](#system-owned-accessors-vs-standalone-accessors) below). Non-system code creates accessors via `world.CreateAccessor(AccessorRole)` and picks the role explicitly.
+System-owned accessors derive their role from their `SystemPhase` (see [System-owned accessors](#system-owned-accessors-vs-standalone-accessors) below). Non-system code creates accessors via `world.CreateAccessor(AccessorRole)` and selects the role explicitly.
 
-Every rule below is asserted at the call site. Crossing a role boundary throws an immediate `TrecsException` rather than producing silent desync later.
+When safety checks are enabled (`ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG`), crossing a role boundary throws an immediate `InvalidOperationException` rather than producing a silent desync later.
 
 ## The three roles
 
-- **`Fixed`** — owns the deterministic simulation. Reads and writes simulation state and allocates persistent heap. Render-only state (`[VariableUpdateOnly]`) is off-limits. Default for `[ExecuteIn(SystemPhase.Fixed)]` systems — which is the implicit default for any `ISystem`.
-- **`Variable`** — drives presentation. Reads simulation state and reads/writes the `[VariableUpdateOnly]` render state. Cannot mutate simulation state or the heap. Default for the three presentation phases (`EarlyPresentation`, `Presentation`, `LatePresentation`) and for input systems (input systems get extra permissions — see [Input System](../core/input-system.md)).
-- **`Unrestricted`** — escape hatch for non-system code (lifecycle hooks, event callbacks, networking, debug tooling, scripting bridges). Bypasses all role rules.
+- **`Fixed`** — owns the deterministic simulation. Reads and writes simulation state and mutates persistent heap data. Render-only state (`[VariableUpdateOnly]`) is off-limits. Default for `[ExecuteIn(SystemPhase.Fixed)]` systems (the implicit default for any `ISystem`).
+- **`Variable`** — drives presentation. Reads simulation state and reads or writes `[VariableUpdateOnly]` render state, but cannot mutate simulation state or persistent heap data. Default for the presentation phases (`EarlyPresentation`, `Presentation`, `LatePresentation`) and for `Input`-phase systems (which gain `AddInput<T>` and `AllocInput` permissions — see [Input System](../core/input-system.md)).
+- **`Unrestricted`** — escape hatch for non-system code (lifecycle hooks, event callbacks, networking, debug tooling, scripting bridges). Bypasses role restrictions (though `[Constant]` components remain immutable, and heap mutations are still blocked while a deferred snapshot copy is reading the heap).
 
 ## Capability matrix
 
 | Capability | `Fixed` | `Variable` | `Unrestricted` |
 |---|---|---|---|
-| Read sim component (non-[`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template)) | ✅ | ✅ | ✅ |
-| Write sim component (non-[`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template)) | ✅ | ❌ | ✅ |
-| Read [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) component | ❌ | ✅ | ✅ |
-| Write [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) component | ❌ | ✅ | ✅ |
-| Heap mutation (`Alloc`, `Write`, `Set`, `Clone`, `Acquire`, `Dispose`, `EnsureCapacity`) | ✅ | ❌ | ✅ |
-| Structural change (`AddEntity` / `RemoveEntity` / `SetTag` / `UnsetTag`) on a non-VUO template | ✅ | ❌ | ✅ |
-| Structural change on a [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) template | ❌ | ✅ | ✅ |
-| Read set (`Set<T>().Read` — `Contains`, `Count`, iterate) | ✅ | ✅ | ✅ |
-| Mutate set (`Set<T>().DeferredAdd` / `DeferredRemove` / `DeferredClear`, `Set<T>().Write`) | ✅ | ❌ | ✅ |
-| `SetSystemPaused` | ✅ | ❌ | ✅ |
-| `FixedRng` | ✅ | ❌ | ✅ |
-| `VariableRng` | ❌ | ✅ | ✅ |
+| Read simulation component (non-[`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template)) | Yes | Yes | Yes |
+| Write simulation component (non-[`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template)) | Yes | No | Yes |
+| Read or write [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) component | No | Yes | Yes |
+| Query or observe [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) template | No | Yes | Yes |
+| Heap mutation (`Alloc`, `AllocTakingOwnership`, `GetOrAlloc`, `Write`, `Set`, `Clone`, `Acquire`, `Dispose`, `EnsureCapacity`) | Yes | No | Yes |
+| Structural change (`AddEntity`, `Remove`, `SetTag`, `UnsetTag`) on a simulation template | Yes | No | Yes |
+| Structural change on a [`[VariableUpdateOnly]`](#vuo-field-vs-vuo-template) template | No | Yes | Yes |
+| Read set (`Set<T>().Read`) | Yes | Yes | Yes |
+| Mutate set (`Set<T>().Write`, `DeferredAdd`/`Remove`/`Clear`) | Yes | No | Yes |
+| `SetSystemPaused` | Yes | No | Yes |
+| `SetSystemEnabled` | No | Yes | Yes |
+| `World.Rng` (phase-aware) | Yes | Yes | No (use `FixedRng`/`VariableRng`) |
+| `FixedRng` | Yes | No | Yes |
+| `VariableRng` and variable clocks (`Variable*`, `InterpolatedFixedElapsedTime`) | No | Yes | Yes |
 
-### VUO field vs VUO template
+Note on heap thread scope: `Alloc`, `Dispose`, `EnsureCapacity`, `Clone`, `Acquire`, `GetOrAlloc`, `AllocTakingOwnership`, and `ObjectRef.Set` require a main-thread `WorldAccessor`, while native `Write` views (`NativeHeapPtr`, `TrecsList`, `TrecsArray`, `TrecsDictionary`) also work from `ConcurrentWorld` in jobs.
 
-`[VariableUpdateOnly]` applies at two scopes that behave differently. The distinction matters for the structural-change rows above.
+During a `Fixed` system's `Execute()`, only that executing system's own `WorldAccessor` may touch ECS state — calling through a separate standalone accessor throws `InvalidOperationException` when checks are enabled.
 
-- **`[VariableUpdateOnly]` on a component field** — the component is render-only state. `Fixed` cannot read or write it; `Variable` / input / `Unrestricted` can. **The structural-change rule is unaffected** — entities of the parent template are still simulation state, so `Fixed` and `Unrestricted` create / remove / partition-transition them.
+### Field-level vs template-level `[VariableUpdateOnly]` { #vuo-field-vs-vuo-template }
 
-- **`[VariableUpdateOnly]` on a template class** — the entire template is render-cadence state (cameras, view-only helpers). The structural-change rule **inverts**: `Fixed` is rejected; `Variable` / input / `Unrestricted` create / remove / partition-transition them. These groups are skipped from the determinism checksum.
+`[VariableUpdateOnly]` applies at two scopes that behave differently for structural changes:
+
+- **`[VariableUpdateOnly]` on a component field** — only that component is render-only state (`Fixed` cannot read or write it; `Variable`, `Input`, and `Unrestricted` can). Entities of the template remain simulation state, so `Fixed` and `Unrestricted` add, remove, and move them between partitions.
+- **`[VariableUpdateOnly]` on a template class** — the entire template is render-cadence state (cameras, view-only helpers). Structural permissions invert: `Fixed` is rejected while `Variable`, `Input`, and `Unrestricted` add, remove, and move them between partitions. These groups are excluded from determinism checksums.
 
 See the [Components attribute reference](../core/components.md#component-field-attributes) for field-level usage.
 
 ## Picking a role for a standalone accessor
 
-Non-system code (services, scene initializers, editor inspectors, tests) creates its own accessor via `World.CreateAccessor(AccessorRole role)` (called on the Trecs `World` instance). Pick the role that matches the work:
+Non-system code (services, scene initializers, editor inspectors, tests) creates its own accessor via `world.CreateAccessor(AccessorRole role, string debugName = null)`:
 
-- **`Fixed`** — Service classes for the deterministic simulation. For example, a stats service that subscribes to `OnAdded` / `OnRemoved` for a tag and bumps a global score component — see [Sample 15 — Reactive Events](../samples/15-reactive-events.md).
-- **`Variable`** — UI, camera controllers, rendering services that read both sim and render state.
-- **`Unrestricted`** — Scene initialization, debug menus, editor tooling.
+- **`Fixed`** — deterministic simulation helpers, such as an `OnAdded`/`OnRemoved` observer that increments a global counter (see [Sample 15 — Reactive Events](../samples/15-reactive-events.md)).
+- **`Variable`** — UI, camera controllers, and rendering managers that read simulation state and write render-only state.
+- **`Unrestricted`** — scene initialization, debug menus, and editor tooling.
 
 ## System-owned accessors vs standalone accessors
 
-System-owned accessors map their `SystemPhase` to a role automatically:
+System-owned accessors derive their role from `SystemPhase` automatically:
 
 | `SystemPhase` | `AccessorRole` |
 |---|---|
 | `Fixed` | `Fixed` |
 | `Input` / `EarlyPresentation` / `Presentation` / `LatePresentation` | `Variable` |
 
-The presentation and input phases collapse into the single `Variable` role because they share the same access rules — only their [execution-order positions](../core/systems.md#phase-diagram) differ.
+Presentation and input phases share the `Variable` role because they share read/write rules — only their [execution-order positions](../core/systems.md#phase-diagram) and `Input`'s `AddInput`/`AllocInput` permissions differ.
 
-System code never calls `World.CreateAccessor(...)` — it gets the role from its `[ExecuteIn(...)]` attribute. Use `CreateAccessor` only for the standalone cases listed above.
+System code never calls `world.CreateAccessor(...)`; its role comes from `[ExecuteIn(...)]`. Use `CreateAccessor` only for standalone non-system code.
 
 ## Related
 

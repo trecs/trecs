@@ -3,12 +3,13 @@ using System;
 namespace Trecs
 {
     /// <summary>
-    /// Identifier for a shared blob allocation in <see cref="SharedPtr{T}"/> and
-    /// <see cref="NativeSharedPtr{T}"/> heaps. Callers always supply an explicit
-    /// <see cref="BlobId"/> for persistent allocations — use one of the factories
-    /// (<see cref="FromKey"/>, <see cref="FromGuid"/>, <see cref="FromBytes"/>,
-    /// or the content-hash extension from Trecs) to obtain one with
-    /// the semantics you want. A zero value represents a null (unallocated) blob.
+    /// Identifier for a shared blob allocation in <see cref="BlobRef{T}"/> and
+    /// <see cref="NativeBlobRef{T}"/> heaps. Callers always supply an explicit
+    /// <see cref="BlobId"/> for persistent allocations — construct one directly
+    /// or use <see cref="BlobIdGenerator.FromKey"/>,
+    /// <see cref="BlobIdGenerator.FromBytes"/>, or <see cref="UniqueHashGenerator"/>
+    /// to obtain one with the semantics you want. A zero value represents a null
+    /// (unallocated) blob.
     /// </summary>
     [TypeId(283746019)]
     public readonly struct BlobId : IEquatable<BlobId>, IComparable<BlobId>

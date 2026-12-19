@@ -1,16 +1,16 @@
 # Input System
 
-A Trecs simulation is **deterministic**: given the same starting state, every run produces the same world. But the values you feed *into* the simulation often aren't — keyboard / mouse / gamepad state, network packets, system clocks, asset-load timings. The input system is the controlled gateway for those non-deterministic values, in a form recording and playback can capture and replay losslessly.
+A Trecs simulation is **deterministic**: given the same starting state, every run produces the same world. Values entering from outside the simulation are not deterministic — keyboard/mouse/gamepad state, network packets, system clocks, and asset-load timings. The input system provides a controlled gateway for those values in a form that recording and playback can capture and replay losslessly.
 
-Despite the name, "input" isn't limited to user input — it covers **any non-deterministic value entering the simulation**. Network messages, wall-clock readings, and responses from external services all use the same pipeline.
+Despite the name, "input" is not limited to player controls — it covers **any non-deterministic value entering the simulation**. Network messages, wall-clock readings, and responses from external services all use the same pipeline.
 
-The mechanics:
+How it works:
 
 - Mark template fields with `[Input]`.
-- Inside an `[ExecuteIn(SystemPhase.Input)]` system, call `handle.AddInput<T>(World, value)`. Input systems run just before each fixed step, in lockstep with the simulation — see the [phase diagram](../core/systems.md#phase-diagram).
-- The queued value is applied to the target entity at the start of the upcoming fixed step.
+- Inside an `[ExecuteIn(SystemPhase.Input)]` system (or an `AccessorRole.Unrestricted` accessor), call `handle.AddInput<T>(World, value)`. Input systems run just before each fixed step, in lockstep with the simulation — see the [phase diagram](systems.md#phase-diagram).
+- The queued value is applied to the target entity at the start of the upcoming fixed step (before `[OnInputsApplied]` hooks and `Fixed` systems run).
 
-When the [Trecs Player window](../editor-windows/player.md) records, every `AddInput` call is captured alongside its target frame. During scrub or replay, Input-phase systems are disabled and recorded inputs are replayed onto the exact frames they originally targeted, so the simulation sees byte-identical input on every playback.
+When the [Trecs Player window](../editor-windows/player.md) records, every `AddInput` call is captured alongside its target frame. During scrub or replay, `Input`-phase systems are disabled and recorded inputs are replayed on the exact frames they originally targeted, so the simulation sees byte-identical input on every playback.
 
 ## Marking input fields
 
@@ -20,7 +20,7 @@ Mark template fields with `[Input]`:
 public partial class SnakeGlobals : ITemplate, IExtends<TrecsTemplates.Globals>
 {
     [Input(MissingInputBehavior.Retain)]
-    MoveInput MoveInput;
+    MoveInput MoveInput = default;
 }
 ```
 
@@ -29,15 +29,15 @@ public partial class SnakeGlobals : ITemplate, IExtends<TrecsTemplates.Globals>
 | Value | Effect |
 |-------|--------|
 | `Retain` | Keep the previous frame's value |
-| `Reset` | Reset to the component's default value |
+| `Reset` | Zero-clear the component buffer (`default(T)`) |
 
-`Retain` fits sustained intent (e.g. "currently holding a movement direction"). `Reset` fits one-shot signals (e.g. "fire button pressed this frame").
+`Retain` fits sustained intent (for example, holding a movement direction). `Reset` fits one-shot signals (for example, a fire button pressed on one frame).
 
-The choice also affects recording size. `Retain` lets the recorder prune successive frames with the same queued value (since `Retain` would reproduce it anyway); `Reset` does the same when the default value is enqueued.
+The choice also affects recording size. `Retain` lets the recorder omit successive frames with the same queued value; `Reset` omits frames where `default(T)` is enqueued.
 
 ## Queuing input
 
-`AddInput<T>(world, value)` is only callable from an `[ExecuteIn(SystemPhase.Input)]` system. Its `Execute()` runs once per fixed step (zero or more times per Unity `Update`, depending on catch-up — see [Per-frame execution order](systems.md#phase-diagram)).
+Among system phases, `AddInput<T>(world, value)` is only callable from `[ExecuteIn(SystemPhase.Input)]` systems (standalone `AccessorRole.Unrestricted` accessors are also allowed). Input systems run once per fixed step (zero or more times per Unity `Update`, depending on catch-up — see [Per-frame execution order](systems.md#phase-diagram)). Queueing more than one input for the same `(entity, component)` in the same fixed frame asserts when checks are enabled.
 
 For **sustained** inputs (held keys, analog axes), read directly in `Execute()`:
 
@@ -61,8 +61,7 @@ public partial class SnakeInputSystem : ISystem
 {
     int2 _pendingDirection;
 
-    // Called every rendered frame
-    // for eg. from the game's MonoBehaviour Update, or an early presentation system
+    // Called every rendered frame (e.g., from MonoBehaviour.Update or an EarlyPresentation system)
     public void CaptureInput()
     {
         if (Input.GetKeyDown(KeyCode.W)) _pendingDirection = new int2(0, 1);
@@ -101,13 +100,13 @@ public partial class ProcessInputSystem : ISystem
 }
 ```
 
-`[Input]` components are read-only everywhere — including inside Input systems themselves. The only way a value reaches an `[Input]` field is via `handle.AddInput<T>(world, value)`, which is gated to `[ExecuteIn(SystemPhase.Input)]` systems. A direct `.Write` on the component asserts in debug/editor builds. Unrestricted-role accessors bypass this guard.
+`[Input]` components are read-only in all system phases — including `Input` systems themselves. Values enter an `[Input]` field only through `handle.AddInput<T>(world, value)` (gated to `Input`-phase systems and `Unrestricted` accessors). A direct `.Write` throws `InvalidOperationException` when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled (only `Unrestricted` accessors may write directly).
 
 ## Variable-sized input payloads
 
-Plain `[Input]` components hold fixed-size data. When an input value is variable-sized or large enough that copying it into a component is wasteful (a network packet, a serialized command list, a managed object reference), use one of the **input pointer** types (`InputNativeUniquePtr<T>`, `InputNativeArrayPtr<T>`, `InputNativeSharedPtr<T>`, `InputSharedPtr<T>`, `InputUniquePtr<T>`) on the `[Input]` field. They mirror the persistent pointer types but their backing storage is bulk-released when the target input frame retires, so there is no `Dispose`.
+Plain `[Input]` components hold fixed-size data. When an input value is variable-sized or large (a command list, network packet, or shared asset), use an **input-scoped** handle on the `[Input]` field — allocated via `TrecsArray.AllocInput<T>` (for variable-length unmanaged arrays), `NativeHeapPtr.AllocInput<T>`, `NativeBlobRef.AllocInput<T>`, `BlobRef.AllocInput<T>`, or `ObjectRef.AllocInput<T>`. Input-scoped allocations are read-only, require no `Dispose`, and are freed automatically when the input frame retires; native input handles and `TrecsArray<T>` are also readable in Burst.
 
-See [Pointers — input pointer types](../experimental/pointers.md#input-pointer-types) for the full table, the allocation pattern, and the source-generator rules (TRECS121–123) that constrain pointer fields inside `[Input]` components.
+See [Pointers — input-scoped pointers and arrays](../experimental/pointers.md#input-pointer-types) for allocation patterns, runtime input-scope validation, and compile-time rules (`TRECS122` and `TRECS123`).
 
 ## See also
 

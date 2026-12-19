@@ -12,9 +12,9 @@ A handful of characters wander around a box on the XZ plane driven by 2D Perlin 
 
 | Variant | Storage | Inline? | Growable? | Cleanup needed? |
 |---------|---------|---------|-----------|-----------------|
-| **UniquePtr Queue** | Managed `Queue<float3>` behind a `UniquePtr<T>` | No (4-byte handle) | Yes | Yes (`OnRemoved`) |
+| **ObjectRef Queue** | Managed `Queue<float3>` behind an `ObjectRef<T>` | No (4-byte handle) | Yes | Yes (`OnRemoved`) |
 | **FixedArray ring buffer** | `FixedArray32<float3>` with `Head`/`Count` | Yes (blittable) | No (fixed capacity) | No |
-| **FixedList append** | `FixedList32<float3>` with `Head` | Yes (blittable) | No (appends until full) | No |
+| **FixedList ring buffer** | `FixedList32<float3>` with `Head` (appends until full, then overwrites oldest via `Head`) | Yes (blittable) | No (fixed capacity) | No |
 | **TrecsList append** | `TrecsList<float3>` on the shared native chunk store | No (4-byte handle) | Yes (geometric) | Yes (`OnRemoved`) |
 | **TrecsArray ring buffer** | `TrecsArray<float3>` on the shared native chunk store | No (8-byte handle) | No (length fixed at alloc) | Yes (`OnRemoved`) |
 
@@ -47,11 +47,11 @@ public partial class CharacterQueue
 ### Trail components (one per variant)
 
 ```csharp
-// Managed Queue behind a UniquePtr — 4-byte handle on the component
+// Managed Queue behind an ObjectRef — 4-byte handle on the component
 [Unwrap]
 public partial struct TrailQueue : IEntityComponent
 {
-    public UniquePtr<Queue<float3>> Value;
+    public ObjectRef<Queue<float3>> Value;
 }
 
 // Inline FixedArray32 ring buffer — blittable, no heap allocation
@@ -72,11 +72,11 @@ public partial struct TrailTrecsList : IEntityComponent
 
 ## Spawning
 
-The scene initializer picks the right spawn path per variant. The UniquePtr and Trecs collection variants allocate their backing storage before setting it on the entity:
+The scene initializer picks the right spawn path per variant. The `ObjectRef` and Trecs collection variants allocate their backing storage before setting it on the entity:
 
 ```csharp
-// UniquePtr<Queue<float3>> — allocate a managed Queue on the world's UniqueHeap
-var trailPtr = UniquePtr.Alloc(_world, new Queue<float3>());
+// ObjectRef<Queue<float3>> — allocate a managed Queue on the world's managed heap
+var trailPtr = ObjectRef.Alloc(_world, new Queue<float3>());
 
 _world.AddEntity<DynamicCollectionsTags.Character, DynamicCollectionsTags.QueueTrail>()
     .Set(new Position(initialPosition))
@@ -98,7 +98,7 @@ The inline variants (FixedArray, FixedList) need no heap allocation — `default
 
 ## Trail updater (Queue variant)
 
-Each variant has its own updater system. The Queue variant reads through the `UniquePtr` to get the live `Queue<float3>` and uses it as a ring buffer trimmed to the configured trail length:
+Each variant has its own updater system. The Queue variant reads through the `ObjectRef` to get the live `Queue<float3>` and uses it as a ring buffer trimmed to the configured trail length:
 
 ```csharp
 [ExecuteAfter(typeof(CharacterMover))]
@@ -134,7 +134,7 @@ public partial class QueueTrailUpdater : ISystem
 
 ## Cleanup
 
-Heap-backed variants (UniquePtr Queue, TrecsList, TrecsArray) must be disposed when the entity is removed — Trecs does **not** auto-dispose. The inline variants (FixedArray, FixedList) need no cleanup. The scene lifecycle registers `OnRemoved` observers for the heap-backed variants:
+Heap-backed variants (`ObjectRef` Queue, `TrecsList`, `TrecsArray`) must be disposed when the entity is removed — Trecs does **not** auto-dispose. The inline variants (`FixedArray`, `FixedList`) need no cleanup. The scene lifecycle registers `OnRemoved` observers for the heap-backed variants:
 
 ```csharp
 _world.Events.EntitiesWithTags<DynamicCollectionsTags.QueueTrail>()
@@ -150,7 +150,7 @@ void OnQueueRemoved(in TrailQueue trail)
 
 ## Concepts introduced
 
-- **`UniquePtr<T>`** — single-owner managed pointer. See [Pointers](../experimental/pointers.md).
+- **`ObjectRef<T>`** — single-owner managed pointer. See [Pointers](../experimental/pointers.md).
 - **`FixedArray32<T>`** / **`FixedList32<T>`** — inline blittable collections with fixed capacity. See [Fixed Collections](../advanced/fixed-collections.md).
 - **`TrecsList<T>`** / **`TrecsArray<T>`** — heap-backed native collections on the world's shared chunk store. See [Dynamic Collections](../experimental/dynamic-collections.md).
 - **Per-variant template inheritance** — `IExtends<Character>` plus a per-variant tag and trail component.

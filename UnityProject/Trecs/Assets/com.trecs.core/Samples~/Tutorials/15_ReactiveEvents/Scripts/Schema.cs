@@ -22,8 +22,10 @@ namespace Trecs.Samples.ReactiveEvents
     public partial struct GameStats : IEntityComponent
     {
         public int AliveCount;
+        public int PeakAliveCount;
         public int TotalSpawned;
         public int TotalRemoved;
+        public float HighestPopY;
     }
 
     public static partial class SampleTemplates

@@ -6,10 +6,10 @@ Simulation runs at a fixed timestep (default 1/60s); rendering runs at the varia
 
 The four steps below map onto the [per-frame phase order](../core/systems.md#phase-diagram):
 
-1. **Before each fixed update:** the previous component value is saved (`InterpolatedPrevious<T>`).
+1. **Before each fixed step (after `Input`, before `ApplyInputs` and `Fixed`):** the previous component values are copied into `InterpolatedPrevious<T>` via a fast `MemCpy` on the main thread.
 2. **During fixed update:** systems update the component normally.
-3. **During variable update:** `Interpolated<T>` is computed by blending previous → current based on progress through the fixed frame.
-4. **Rendering:** read `Interpolated<T>` for smooth visuals.
+3. **During presentation:** `Interpolated<T>` is computed by blending previous and current values based on `InterpolationUtil.CalculatePercentThroughFixedFrame(World)` (Burst-compatible; clamped at `0.999` so it never extrapolates).
+4. **Rendering:** read `Interpolated<T>` for smooth visuals, and use [`World.InterpolatedFixedElapsedTime`](time-and-rng.md#three-clocks) for presentation timers that need to stay aligned with interpolated motion.
 
 ## Setup
 
@@ -30,11 +30,11 @@ public partial class SmoothEntity : ITemplate, ITagged<MyTags.Smooth>
 }
 ```
 
-Each interpolated field generates three components: `Position`, `Interpolated<Position>`, and `InterpolatedPrevious<Position>`.
+Each interpolated field generates three components: `Position`, `Interpolated<Position>` (automatically `[VariableUpdateOnly]` with a default), and `InterpolatedPrevious<Position>` (simulation state inheriting the field's default). `[Interpolated]` can be combined with `[Input]`, but not with `[Constant]` or `[VariableUpdateOnly]`.
 
 ### 2. Define interpolation functions
 
-Write static methods with `[GenerateInterpolatorSystem]` defining how each component type blends. The source generator creates a presentation-phase system with a nested Burst-compiled job for each:
+Write static methods with `[GenerateInterpolatorSystem]` defining how each component type blends. The source generator creates a `Presentation`-phase system (`[ExecutePriority(-1000)]`, running before default-priority presentation systems) with a nested `[BurstCompile]` job for each, so your static method is automatically compiled into the Burst job:
 
 ```csharp
 public static class MyInterpolators
@@ -42,7 +42,6 @@ public static class MyInterpolators
     const string GroupName = "MyGameInterpolators";
 
     [GenerateInterpolatorSystem("PositionInterpolatedUpdater", GroupName)]
-    [BurstCompile]
     public static void InterpolatePosition(
         in Position a, in Position b, ref Position result, float t)
     {
@@ -50,7 +49,6 @@ public static class MyInterpolators
     }
 
     [GenerateInterpolatorSystem("RotationInterpolatedUpdater", GroupName)]
-    [BurstCompile]
     public static void InterpolateRotation(
         in Rotation a, in Rotation b, ref Rotation result, float t)
     {
@@ -106,15 +104,15 @@ public partial class RenderSystem : ISystem
 
 For each `[GenerateInterpolatorSystem]` method, the source generator produces:
 
-- An **`ISystem` with a nested Burst-compiled job** that runs during the presentation phase, iterating entities with the component and blending previous → current via your function.
-- An **extension method on `WorldBuilder`** (one per group) that registers all `InterpolatedPreviousSaver<T>` instances and interpolator systems in the group.
+- An **`ISystem` with a nested Burst-compiled job** running in `Presentation` (`[ExecutePriority(-1000)]`), blending previous and current values via your function.
+- An **extension method on `WorldBuilder`** (one per group) registering all `InterpolatedPreviousSaver<T>` instances and interpolator systems in the group.
 
-You write the math; scheduling, dependency tracking, and registration are handled.
+You write the blend math; Trecs handles scheduling, dependency tracking, and registration.
 
 ## Best practices
 
-- **Only interpolate visual components** — positions, rotations, scales, colors. Don't interpolate gameplay state like health or ammo.
-- **Use `SetInterpolated()` at creation** — keeps all three components in sync and avoids a first-frame visual pop. If you forget and the component has no default, Trecs throws.
+- **Only interpolate visual components** — positions, rotations, scales, colors. Do not interpolate gameplay state such as health or ammo.
+- **Use `SetInterpolated()` at creation** (on `EntityInitializer`) — keeps all three components in sync and avoids a first-frame jump. If you forget and the component has no default, Trecs throws at submission.
 - **Group interpolators by project** — share a `GroupName` constant so one `Add{GroupName}()` registers everything.
 - **Prefer `nlerp` over `slerp` for rotations** — angular deltas between fixed frames are small enough that the difference is imperceptible, and `nlerp` is much cheaper.
 

@@ -32,7 +32,7 @@ The toolbar hosts:
 
 When at least one Trecs world is alive, the dropdown lists each by name. Picking one binds the tree to that world.
 
-With no live world, the dropdown falls back to **cached snapshots** from `Library/com.trecs/inspector_schema/`. Cached entries are suffixed with `(cached)`. Cache mode is read-only — toggles like the system-enable switch are disabled, since there's no running world to mutate.
+With no live world, the dropdown falls back to **cached snapshots** from `Library/com.trecs/inspector_schema/`, displaying a yellow cache banner above the tree and a **Clear** toolbar button (left-click clears the shown world's cache; right-click offers "Clear this world" or "Clear all cached schemas"). Cached entries are suffixed with `(cached)`. Cache mode is read-only — toggles such as the system-enable switch in the Inspector are disabled because there is no running world to mutate.
 
 Selecting a live world while a cached snapshot is showing switches into live mode (and vice-versa when the live world stops).
 
@@ -46,7 +46,7 @@ The search field accepts whitespace-separated **tokens**. Every token must match
 
 ### Bare substrings
 
-A bare word is a substring match against the row's display name and altname:
+A bare word is a substring match against the row's display name (and secondary name, such as a system's type name or tag name):
 
 ```
 player        matches any row whose display name contains "player"
@@ -122,7 +122,7 @@ Every committed search is recorded (capped at 20 entries, persisted via `EditorP
 
 - With focus in the search field, **Up** / **Down** cycle through prior queries.
 - The current draft is preserved on the first **Up** and restored when walking back past it with **Down**.
-- The cog menu has a **Clear Search History** entry.
+- The kebab (`⋮`) menu has a **Clear Search History** entry.
 
 ## Keyboard shortcuts
 
@@ -182,7 +182,7 @@ Trecs writes a schema snapshot to `Library/com.trecs/inspector_schema/` whenever
 |---|---|---|
 | Source | A live `World` instance | Schema snapshot from `Library/com.trecs/inspector_schema/` |
 | Refresh cadence | Periodic refresh of counts and system-enabled state | Static — snapshot is read once |
-| System-enable toggle | Active | Disabled |
+| System-enable toggle (in the Inspector when an accessor is selected) | Active (hidden for systems without `Execute()`) | Disabled (hidden for systems without `Execute()`) |
 | Entity counts on rows | Live counts | Hidden (cache holds no entity instances) |
 
 The window switches automatically: a new live world takes over the dropdown; when the last live world stops, the most recent compatible snapshot loads in cache mode. The `(cached)` suffix is the at-a-glance indicator.

@@ -8,7 +8,7 @@ In the examples below, `World` is the `WorldAccessor` of a system, with the [per
 
 Submission drains the queued operations. The system runner calls it automatically at the end of every fixed update and at the end of `World.LateTick()` — see the [per-frame phase diagram](../core/systems.md#phase-diagram).
 
-Call it manually via `World.Submit()` (though note this shouldn't be necessary normally)
+You can also trigger submission manually via `World.Submit()` (C# only; cannot be called while systems are executing).
 
 ## Deferred operations
 
@@ -20,7 +20,9 @@ World.AddEntity<GameTags.Bullet>()
     .Set(new Velocity(vel));
 ```
 
-The entity is buffered and placed into storage on the next submission. Its storage location isn't assigned until then.
+The entity is buffered and placed into storage on the next submission. `WorldAccessor.AddEntity<T>()` runs in Burst as well as C#, claims its stable `EntityHandle` immediately (accessible via `.Handle`), and checks at submission that every non-default component was set.
+
+Both `WorldAccessor` and `ConcurrentWorld` enforce the same native role and `[VariableUpdateOnly]` rules for adds, removes, and moves (`Fixed` and `Unrestricted` accessors for simulation templates; `Variable`, `Input`, and `Unrestricted` accessors for `[VariableUpdateOnly]` templates).
 
 ### Remove
 
@@ -37,7 +39,7 @@ World.RemoveEntitiesWithTags<GameTags.Bullet>();
 
 ### Partition transition (`SetTag` / `UnsetTag`)
 
-Partition transitions are expressed by mutating one tag at a time on an entity. The submitter resolves the new storage location from the entity's current tags plus the requested changes.  Component values are copied across unchanged.
+Partition transitions mutate one tag at a time on an entity. The submitter resolves the new storage location from the entity's current tags plus the requested changes. Component values are copied across unchanged.
 
 ```csharp
 // By stable handle
@@ -56,13 +58,13 @@ ball.UnsetTag<BallTags.Active>(World);
 **Which verb to use:**
 
 - **`SetTag<T>`** is valid for any partition-variant tag — both shapes:
-    - Presence/absence dim (arity 1): turns the tag *on*.
-    - Multi-variant dim (arity ≥ 2): switches the active variant in that dim. Other dims are preserved.
-- **`UnsetTag<T>`** is valid **only** on presence/absence dims (arity 1). Multi-variant dims have no defined "absent" partition, so calling `UnsetTag` on one throws. To switch a multi-variant dim use `SetTag` for the new variant.
+    - Presence/absence dimension (arity 1): turns the tag *on*.
+    - Multi-variant dimension (arity ≥ 2): switches the active variant in that dimension while preserving other dimensions.
+- **`UnsetTag<T>`** is valid **only** on presence/absence dimensions (arity 1). Multi-variant dimensions have no absent partition, so calling `UnsetTag` on one throws `InvalidOperationException` when checks are enabled. Switch multi-variant dimensions with `SetTag<T>`.
 
-`SetTag<T>` is a no-op (and silently coalesced away) if the entity already has the requested tag.
+`SetTag<T>` is a no-op (and coalesced away) if the entity already has the requested tag.
 
-The Burst-side equivalents — `handle.SetTag<T>(nativeWorld)` and `handle.UnsetTag<T>(nativeWorld)` — take a `ConcurrentWorld` and match the managed signatures otherwise. See [Jobs & Burst](../performance/jobs-and-burst.md#nativeworldaccessor).
+On `EntityHandle` and `EntityIndex`, `Remove`, `SetTag<T>`, and `UnsetTag<T>` take `in ConcurrentWorld` (with implicit conversion from `WorldAccessor`), so the exact same call works on the main thread, in Burst struct systems, and inside jobs. See [Jobs & Burst](../performance/jobs-and-burst.md#concurrentworld).
 
 ## Same-frame coalescing
 
@@ -70,24 +72,24 @@ Multiple `SetTag` / `UnsetTag` calls on the same entity in a single submission *
 
 ```csharp
 // Two systems both touch the same fish in the same fixed tick.
-fish.SetTag<MoveState.Running>(World);   // dim A: switch to Running
-fish.SetTag<FrenzyTags.Hungry>(World);   // dim B: turn Hungry on
-// → One move at submit time: both tag changes applied together.
+fish.SetTag<MoveState.Running>(World);   // dimension A: switch to Running
+fish.SetTag<FrenzyTags.Hungry>(World);   // dimension B: turn Hungry on
+// Result: one move at submission applying both tag changes together.
 ```
 
-Distinct partition dimensions stack freely. An entity can change variant in dim A, turn dim B on, and turn dim C off in one submission — all three resolve to a single move.
+Distinct partition dimensions stack freely. An entity can change variant in dimension A, turn dimension B on, and turn dimension C off in one submission — all three resolve to a single move.
 
 ## Conflict resolution
 
 When the same entity has multiple operations queued in a single submission:
 
-- **Remove always wins** Once an entity is queued for removal, any subsequent `SetTag` / `UnsetTag` for that entity in the same submission is silently dropped — the entity won't exist when submission finishes anyway.
-- **Same-dim collisions.** Two `SetTag` / `UnsetTag` ops touching the same partition dimension on the same entity in one submission are a conflict. Debug builds throw; release builds keep the op with the highest `Tag.Value` and log an error.
+- **Remove always wins.** If an entity is queued for removal, any `SetTag` or `UnsetTag` queued for it in the same submission (whether before or after the remove) is silently dropped.
+- **Same-dimension collisions.** Two `SetTag` / `UnsetTag` operations touching the same partition dimension on the same entity in one submission conflict. When `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled, this throws `TrecsException`; otherwise Trecs keeps the operation with the highest `Tag.Value` deterministically and logs an error.
 - **Remove is idempotent.** Queuing the same remove twice is safe.
-- **Cascading submission.** If an observer queues more changes during submission (e.g. an `OnAdded` handler spawning a child), Trecs runs additional submission iterations until the queues drain — bounded by `WorldSettings.MaxSubmissionIterations` (default 10).
+- **Cascading submission.** If an observer queues more changes during submission (for example, an `OnAdded` handler spawning a child), Trecs runs additional submission iterations until the queues drain — bounded by `WorldSettings.MaxSubmissionIterations` (default 10).
 
 To react to submission boundaries, see [Entity Events — Frame Events](entity-events.md#frame-events).
 
 ## Deterministic submission
 
-Trecs always sorts structural operations queued from Burst jobs (via [`ConcurrentWorld`](../performance/jobs-and-burst.md)) before applying them, so submission order doesn't depend on job-thread interleaving.
+Trecs always sorts structural operations queued from Burst jobs (via [`ConcurrentWorld`](../performance/jobs-and-burst.md#concurrentworld)) before applying them, so submission order does not depend on worker-thread interleaving.

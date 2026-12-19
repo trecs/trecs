@@ -38,6 +38,7 @@ namespace Trecs.Samples.ReactiveEvents
                     new BubbleSpawnerSystem(SpawnInterval),
                     new BubblePhysicsSystem(),
                     new BubbleLifetimeSystem(),
+                    new BubblePeakTrackerSystem(),
                     new BubblePresenter(goManager),
                 }
             );

@@ -79,12 +79,12 @@ void Execute(in DeadEnemy enemy) { ... }
 | **Setup** | None | Set struct + registration | Template + tags |
 | **Change cost** | None (just data) | Index add/remove | Component copy |
 | **Iteration** | Visits every entity the query matches (then branches) | Sparse (indexed lookup per member) | Dense (only matching entities visited) |
-| **Partition count** | No increase | No increase | 2^N per dimension |
+| **Partition count** | No increase | No increase | Multiplies per dimension ($2^N$ total for $N$ binary dimensions) |
 | **Best for** | The default — gameplay code where the condition is local to the component data | Dynamic membership, many dimensions, or any subset that's itself a first-class concept | Hot iteration over very large populations where cache locality dominates the cost |
 
 ## Combinatorial explosion
 
-With template partitions, each dimension doubles the number of partitions:
+With template partitions, each binary dimension doubles the total number of partitions (and a $k$-variant dimension multiplies it by $k$):
 
 | Dimensions | Partitions |
 |-----------|--------|
@@ -97,7 +97,7 @@ At 3+ dimensions, prefer sets — they don't create additional groups.
 
 ## Mixing approaches
 
-You can mix approaches per template. Typical: **partitions** for a lifecycle split (e.g. `Alive` / dead) hot enough that splitting storage is worth it, **sets** for dynamic categorizations, designer-meaningful subsets, and multi-dimensional filters. Component-value branching covers the rest.
+You can mix approaches per template. Typically, use **partitions** for a lifecycle split (such as `Alive` vs dead) hot enough that splitting storage pays off, **sets** for dynamic categorizations and multi-dimensional filters, and component-value branching for everything else.
 
 ```csharp
 // Partitions: only because the alive/dead split is a measured hot path.

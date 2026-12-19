@@ -41,7 +41,7 @@ https://github.com/svermeulen/trecs.git?path=UnityProject/Trecs/Assets/com.trecs
 
 ## Your first entity
 
-We'll build a spinning cube using these pieces:
+We'll build a spinning entity (updating a `Rotation` component each fixed step; see `Samples~/Tutorials/01_HelloEntity` for the full Unity visual version) using these pieces:
 
 - **Component** — the data
 - **Tag** — what kind of entity this is
@@ -52,6 +52,7 @@ We'll build a spinning cube using these pieces:
 ### 1. Define a component
 
 ```csharp
+using Trecs;
 using Unity.Mathematics;
 
 public partial struct Rotation : IEntityComponent
@@ -88,6 +89,7 @@ The template class is never instantiated — the source generator reads it at co
 `[ForEachEntity]` iterates every entity tagged with `Spinner`, calling this method for each:
 
 ```csharp
+using Trecs;
 using Unity.Mathematics;
 
 public partial class SpinnerSystem : ISystem
@@ -132,9 +134,9 @@ public class GameLoop : MonoBehaviour
             .Set(new Rotation { Value = quaternion.identity });
     }
 
-    void Update()    => _world.Tick();
-    void LateUpdate()  => _world.LateTick();
-    void OnDestroy() => _world.Dispose();
+    void Update()     => _world.Tick();
+    void LateUpdate() => _world.LateTick();
+    void OnDestroy()  => _world.Dispose();
 }
 ```
 
@@ -143,7 +145,7 @@ Two things to notice:
 - `AddEntity<Spinner>()` takes the **tag**, not the template. Trecs matches `Spinner` to `SpinnerEntity` via `ITagged<Spinner>`.
 - `AccessorRole.Unrestricted` is for setup outside the tick loop. Inside systems, the right role is wired automatically — see [Accessor Roles](advanced/accessor-roles.md).
 
-## Where to next
+## Where to go next
 
 - **[World Setup](core/world-setup.md)** — `WorldBuilder`, `WorldSettings`, lifecycle, `WorldAccessor`. Read this next.
 - **[Systems](core/systems.md)** — defining systems, iteration, and the [per-frame phase order](core/systems.md#phase-diagram).

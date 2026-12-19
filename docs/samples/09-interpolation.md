@@ -67,7 +67,6 @@ public static class SampleInterpolators
     const string GroupName = "InterpolationSampleInterpolators";
 
     [GenerateInterpolatorSystem("PositionInterpolatedUpdater", GroupName)]
-    [BurstCompile]
     public static void InterpolatePosition(
         in Position a, in Position b, ref Position result, float t)
     {
@@ -75,7 +74,6 @@ public static class SampleInterpolators
     }
 
     [GenerateInterpolatorSystem("RotationInterpolatedUpdater", GroupName)]
-    [BurstCompile]
     public static void InterpolateRotation(
         in Rotation a, in Rotation b, ref Rotation result, float t)
     {
@@ -116,7 +114,7 @@ Raw entities use plain `Set` — they only have the fixed-update component.
 
 ## Rendering
 
-Two aspects — one for the interpolated wrappers, one for the raw components — dispatched per partition:
+Two aspects — one for the interpolated wrappers, one for the raw components — dispatched by tag:
 
 ```csharp
 [ExecuteIn(SystemPhase.Presentation)]

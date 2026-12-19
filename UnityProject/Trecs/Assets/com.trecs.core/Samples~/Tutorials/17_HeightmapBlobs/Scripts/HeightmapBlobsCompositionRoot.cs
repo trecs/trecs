@@ -11,11 +11,11 @@ namespace Trecs.Samples.HeightmapBlobs
     /// then referenced from many entities":
     ///
     /// <list type="bullet">
-    /// <item><see cref="HeightmapFlavor.ManagedSharedPtr"/> — managed
+    /// <item><see cref="HeightmapFlavor.ManagedBlobRef"/> — managed
     ///   class <see cref="HeightmapData"/> behind a
     ///   <see cref="BlobRef{T}"/>, sampled from a regular main-thread
     ///   <see cref="ISystem"/>.</item>
-    /// <item><see cref="HeightmapFlavor.NativeSharedPtrInline"/> — unmanaged
+    /// <item><see cref="HeightmapFlavor.NativeBlobRefInline"/> — unmanaged
     ///   struct <see cref="NativeHeightmapData"/> behind a
     ///   <see cref="NativeBlobRef{T}"/>, sampled inside a Burst-compiled
     ///   <c>[WrapAsJob]</c> static method that resolves the handle via
@@ -23,14 +23,14 @@ namespace Trecs.Samples.HeightmapBlobs
     ///   inline in a <c>FixedArray256{float}</c>; seeded by
     ///   <c>NativeBlobRef.Alloc(in value)</c> with the by-value copy
     ///   that implies.</item>
-    /// <item><see cref="HeightmapFlavor.NativeSharedPtrTakingOwnership"/> —
+    /// <item><see cref="HeightmapFlavor.NativeBlobRefTakingOwnership"/> —
     ///   header struct <see cref="NativeHeightmapDataLarge"/> behind a
     ///   <see cref="NativeBlobRef{T}"/>, with heights living in the
     ///   trailing region of the same allocation. Seeded by
     ///   <c>NativeBlobRef.AllocTakingOwnership</c>: the seed site builds
     ///   directly into the heap slot, with no intermediate copies and no
     ///   inline-storage cap.</item>
-    /// <item><see cref="HeightmapFlavor.ManagedSharedPtrInterface"/> —
+    /// <item><see cref="HeightmapFlavor.ManagedBlobRefInterface"/> —
     ///   <see cref="MutableHeightmapData"/> behind a
     ///   <see cref="BlobRef{T}"/> parameterised on the
     ///   <c>[Immutable]</c> <see cref="IReadOnlyHeightmapData"/> interface.
@@ -76,16 +76,16 @@ namespace Trecs.Samples.HeightmapBlobs
 
             switch (flavor)
             {
-                case HeightmapFlavor.ManagedSharedPtr:
+                case HeightmapFlavor.ManagedBlobRef:
                     worldBuilder.AddTemplate(SampleTemplates.ManagedCharacter.Template);
                     break;
-                case HeightmapFlavor.NativeSharedPtrInline:
+                case HeightmapFlavor.NativeBlobRefInline:
                     worldBuilder.AddTemplate(SampleTemplates.NativeCharacter.Template);
                     break;
-                case HeightmapFlavor.NativeSharedPtrTakingOwnership:
+                case HeightmapFlavor.NativeBlobRefTakingOwnership:
                     worldBuilder.AddTemplate(SampleTemplates.NativeCharacterLarge.Template);
                     break;
-                case HeightmapFlavor.ManagedSharedPtrInterface:
+                case HeightmapFlavor.ManagedBlobRefInterface:
                     worldBuilder.AddTemplate(SampleTemplates.InterfaceCharacter.Template);
                     break;
             }
@@ -96,16 +96,16 @@ namespace Trecs.Samples.HeightmapBlobs
             var systems = new List<ISystem> { new CharacterMover(Settings) };
             switch (flavor)
             {
-                case HeightmapFlavor.ManagedSharedPtr:
+                case HeightmapFlavor.ManagedBlobRef:
                     systems.Add(new ManagedHeightmapFollower());
                     break;
-                case HeightmapFlavor.NativeSharedPtrInline:
+                case HeightmapFlavor.NativeBlobRefInline:
                     systems.Add(new NativeHeightmapFollower());
                     break;
-                case HeightmapFlavor.NativeSharedPtrTakingOwnership:
+                case HeightmapFlavor.NativeBlobRefTakingOwnership:
                     systems.Add(new NativeHeightmapFollowerLarge());
                     break;
-                case HeightmapFlavor.ManagedSharedPtrInterface:
+                case HeightmapFlavor.ManagedBlobRefInterface:
                     systems.Add(new InterfaceHeightmapFollower());
                     break;
             }

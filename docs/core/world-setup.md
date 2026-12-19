@@ -20,7 +20,7 @@ var world = new WorldBuilder()
 
 | Method | Description |
 |--------|-------------|
-| `SetDebugName(string)` | Human-readable name (surfaces in editor tooling) |
+| `SetDebugName(string)` | Human-readable name (appears in editor tooling) |
 | `SetSettings(WorldSettings)` | Configure timing, determinism, debug options — see [WorldSettings](#worldsettings) |
 | `AddTemplate(Template)` / `AddTemplates(...)` | Register entity [templates](templates.md). Each contributes one or more [groups](../advanced/groups-and-tagsets.md#groups). |
 | `AddSet<T>()` | Register an [entity set](../entity-management/sets.md) |
@@ -52,7 +52,7 @@ world.AddSystem(new RenderSystem(gameObjectRegistry));
 world.Initialize();
 ```
 
-Both `AddSystem` calls must happen before `Initialize()`.
+Both registration approaches must happen before `Initialize()`. You can also register custom state sections with `world.AddStateSection(IWorldStateSection)` between `Build()` and `Initialize()` (see [Serialization](../experimental/serialization.md)), and tune the runner's job kick interval with `world.SetJobKickInterval(seconds)` (see [Advanced Job Features](../advanced/advanced-jobs.md#controlling-when-scheduled-jobs-start-job-kicks)).
 
 ## WorldSettings
 
@@ -75,11 +75,11 @@ var settings = new WorldSettings
     WarnOnJobSyncPoints = false,
     WarnOnUnusedTemplates = false,
 
-    // Safety
+    // Safety (checks compile in when ENABLE_UNITY_COLLECTIONS_CHECKS or UNITY_DOTS_DEBUG is defined)
     MaxSubmissionIterations = 10,               // Prevent circular submission feedback
-    AssertNoTimeInFixedPhase = false,           // true → time properties throw in fixed phase; use FixedFrame as a discrete tick counter instead
+    AssertNoTimeInFixedPhase = false,           // true → time properties throw on WorldAccessor (NaN in jobs) during fixed phase
 
-    // Logging
+    // Logging (editor, development builds, or TRECS_LOGGING_ENABLED)
     MinLogLevel = LogLevel.Warning,             // Minimum severity for Trecs log messages
 };
 ```
@@ -120,25 +120,28 @@ For the per-frame breakdown of what `Tick()` and `LateTick()` run, see [the phas
 
 ## WorldAccessor
 
-`WorldAccessor` is the primary runtime API. Systems get one via source generation. For non-system code (init, lifecycle hooks, debug tooling, event callbacks) create one manually:
+`WorldAccessor` is the primary main-thread runtime handle — a `readonly struct` usable in both C# and Burst (check `.IsCreated` instead of `!= null`; `WorldAccessor` also converts implicitly to `ConcurrentWorld`). Systems receive one via source generation. For non-system code (initialization, lifecycle hooks, debug tooling, or event callbacks), create one manually:
 
 ```csharp
 var accessor = world.CreateAccessor(AccessorRole.Unrestricted);
 ```
 
-`AccessorRole` controls which operations the accessor may perform — see [Accessor Roles](../advanced/accessor-roles.md) for the full matrix.
+`AccessorRole` controls which operations the accessor may perform — see [Accessor Roles](../advanced/accessor-roles.md) for the full matrix. C#-only members (such as `Events`, `Submit`, `WorldInfo`, `BlobCache`, and `KickJobs`) compile only outside Burst.
 
 `WorldAccessor` exposes:
 
-- **[Entity operations](../entity-management/structural-changes.md)** — `AddEntity`, `RemoveEntity`, `SetTag` / `UnsetTag` (partition transitions)
-- **[Component access](components.md)** — `GlobalComponent<T>`, `ComponentBuffer<T>` (per-entity access is via `EntityHandle.Component<T>(WorldAccessor)` — see [Components](components.md))
-- **[Queries](../data-access/queries-and-iteration.md)** — `Query()`, `CountEntitiesWithTags<T>()`
-- **[Sets](../entity-management/sets.md)** — `Set<T>()` gateway with `DeferredAdd` / `DeferredRemove` / `DeferredClear`, `Read`, and `Write` views
-- **[Events](../entity-management/entity-events.md)** — `Events` builder for entity lifecycle subscriptions
-- **[Time](../advanced/time-and-rng.md)** — `DeltaTime`, `ElapsedTime`, `Frame` (phase-aware)
-- **[RNG](../advanced/time-and-rng.md)** — `Rng`, `FixedRng`, `VariableRng`
-- **[Heap](../experimental/pointers.md)** — `BlobCache` and heap allocation APIs for use with `SharedPtr.Alloc` / `UniquePtr.Alloc` / native variants
-- **[Jobs](../performance/jobs-and-burst.md)** — `ToConcurrent()` for job-safe access
-- **Global entity** — `GlobalEntityHandle` returns the `EntityHandle` for the world's singleton global entity, and `GlobalComponent<T>()` gives direct component access to it
-- **System control** — `SetSystemEnabled` / `SetSystemPaused` / `IsSystemEffectivelyEnabled` for toggling systems at runtime
-- **Metadata** — `WorldInfo` for template and storage introspection
+- **[Entity operations](../entity-management/structural-changes.md)** — `AddEntity<T>()`, `RemoveEntitiesWithTags<T>()`, `ReserveEntityHandles`, and `Submit()` (per-entity `Remove`, `SetTag<T>`, and `UnsetTag<T>` live on `EntityHandle` and `EntityIndex`)
+- **[Component access](components.md)** — `GlobalComponent<T>()`, `ComponentBuffer<T>(group)`, and `Component<T>` / `TryComponent<T>` by `EntityIndex` (or via `EntityHandle.Component<T>(world)`)
+- **[Queries](../data-access/queries-and-iteration.md)** — `Query()`, `CountAllEntities()`, `CountEntitiesWithTags<T>()`, `CountEntitiesInGroup(group)`, `GroupHasTag<T>`, `GroupHasComponent<T>`
+- **[Sets](../entity-management/sets.md)** — `Set<T>()` and `Set(SetId)` with `Read`, `Write`, and deferred operations
+- **[Events](../entity-management/entity-events.md)** — `Events` builder for entity and frame lifecycle subscriptions (C# only)
+- **[Time](../advanced/time-and-rng.md)** — `DeltaTime`, `ElapsedTime`, `Frame`, `Fixed*`, `Variable*`, and `InterpolatedFixedElapsedTime`
+- **[RNG](../advanced/time-and-rng.md)** — `Rng`, `FixedRng`, `VariableRng` (returned by `ref` — use `ref var rng = ref World.Rng`)
+- **[Heap](../experimental/pointers.md)** — `BlobCache` (C# only), plus `WorldAccessor` itself is passed to `ObjectRef`, `BlobRef`, `NativeHeapPtr`, `NativeBlobRef`, `TrecsList`, `TrecsArray`, and `TrecsDictionary` factories
+- **[Jobs](../performance/jobs-and-burst.md)** — `ToConcurrent()`, `TrackExternalJob`, `KickJobs()`, and `SyncMainThread`
+- **Global entity** — `GlobalEntityHandle`, `GlobalEntityIndex`, and `GlobalComponent<T>()`
+- **System and playback control** — `SetSystemEnabled`, `SetSystemPaused`, `IsSystemEffectivelyEnabled`, `IsPaused`, `FixedIsPaused`, `StepFixedFrame`
+- **Metadata** — `WorldInfo` for template and storage introspection (C# only)
+
+!!! note "Safety checks and exceptions"
+    `TrecsAssert` and runtime safety checks compile in only when `ENABLE_UNITY_COLLECTIONS_CHECKS` (Unity Editor) or `UNITY_DOTS_DEBUG` (opt-in player define) is set, and throw `InvalidOperationException` in both C# and Burst. `TrecsException` is reserved for external data validation (snapshots, recordings, and blobs), which runs in every build.

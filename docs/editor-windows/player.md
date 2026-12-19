@@ -1,8 +1,8 @@
 # Trecs Player Window
 
-The **Trecs Player** is the editor's transport for a running world: record a session, scrub back, replay forward, fork the timeline, pin labelled snapshots, and load saved recordings — all without leaving Play mode. Use it to diagnose transient bugs ("what was the state two seconds before that crash?") and to capture reproducible repro fixtures.
+The **Trecs Player** is the editor's transport for a running world: record a session, scrub back, replay forward, fork the timeline, pin labeled bookmarks, and load saved recordings or snapshots — all without leaving Play mode. Use it to diagnose transient bugs ("what was the state two seconds before that crash?") and capture reproducible fixtures.
 
-**To open it:** `Window > Trecs > Player`. Worlds appear in the dropdown automatically. Most settings (auto-record, anchor cadence, scrub-cache caps) are EditorPrefs-backed — tune them outside Play mode and they apply the next time a world starts.
+**To open it:** `Window > Trecs > Player`. Worlds appear in the dropdown automatically once initialized. Most settings (auto-record, anchor cadence, scrub-cache caps) are `EditorPrefs`-backed — tune them outside Play mode and they apply the next time a world starts.
 
 <figure markdown>
   ![The Trecs Player window mid-recording with markers visible on the timeline](../images/player-overview.png){ width="500" }
@@ -15,90 +15,89 @@ The window stacks four rows top-to-bottom:
 
 | Row | Contents |
 |---|---|
-| **World dropdown** | One row per registered `World`. Hidden when only one world exists. |
-| **Recording header** | Current recording name (or `(unsaved)`), state badge, speed dropdown, Actions ▾ menu. |
-| **Transport** | Record, ⏮ ◂ ▶ ▸ ⏭, Loop, Snapshot (★). |
-| **Timeline** | Slider with adaptive time ruler and per-anchor / per-snapshot markers. |
+| **World dropdown** | One row per registered `World`. Hidden when 0 or 1 worlds exist. |
+| **Recording header** | Current recording name (`(no recording)` when stopped, `(unsaved)` for an unsaved buffer, or the saved name in bold blue), state badge, speed dropdown, and More Actions (`⋮`) menu. |
+| **Transport** | Record, ⏮ ◂ ▶ ▸ ⏭, Loop, Bookmark (`★`). |
+| **Timeline** | Slider (with numeric frame input field), adaptive time ruler, anchor/bookmark markers, and bottom status/buffer overlays. |
 
-A capacity banner appears under the slider when the recorder is paused against its memory cap — see [Settings](#settings).
+If a replay diverges from recorded checksums during Playback, a red **desync banner** appears below the timeline (with a **Dump Desync Diff** button when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled, writing flat-path diff files to `Library/com.trecs/desync_diff/`).
 
 ## State badge
 
 | Badge | Meaning |
 |---|---|
-| **LIVE** | Not recording. The world is running but no buffer is captured (Record not pressed, or **Auto-Record** is off). |
+| **LIVE** | Not recording. The world is running without capturing a buffer (Record not pressed, or **Auto-Record** is off). |
 | **REC** | Recording at the live edge of the buffer. |
-| **PLAY** | Scrubbed back from the live edge, or playing a recording loaded from disk. Live input systems are silenced; captured input drives the world, so playback is verbatim. |
-| **⏸ suffix** | Paused. The play button turns green to mirror the state. |
+| **PLAY** | Scrubbed back from the live edge, or playing a recording loaded from disk. Live input systems are silenced; captured input drives the world verbatim. |
+| **⏸ suffix** | Paused. The play button turns green while paused. |
 
 REC switches to PLAY when you scrub back or load a saved recording. To return from PLAY to REC, press **Record** to fork (see below).
 
 ## Transport row
 
-| Button | Shortcut | Behaviour |
+| Button | Shortcut | Behavior |
 |---|---|---|
-| **● Record** | `R` | Context-sensitive. LIVE → start capturing. REC → stop and discard the buffer. PLAY → **fork** at the current scrub frame: commit snapshots up to here as the new live edge, drop everything after, and resume capture. |
+| **● Record** | `R` | Context-sensitive. In LIVE, starts capturing. In REC, stops and discards the buffer. In PLAY, **forks** at the current scrub frame: keeps state up to here as the new live edge, drops everything after, and resumes capture. |
 | **⏮ ◂ ▶ ▸ ⏭** | `Home` `←` `Space` `→` `End` | Standard transport. ◂/▸ step one frame; ⏮/⏭ jump to buffer start / live edge. `Shift+←/→` jump to the previous / next anchor. |
 | **↻ Loop** | `L` | PLAY only. Rewinds to the first frame at the end of the recording instead of pausing. Session-local, not an EditorPref. |
-| **★ Snapshot** | `B` | REC only. Prompts for a label and pins a snapshot at the current frame. Snapshots appear as bright timeline markers. Click to jump; right-click to remove. Saved with the recording. |
-
-The play button turns green when paused, so a quiet world is visibly distinct from an idle one.
+| **★ Bookmark** | `B` | REC and PLAY (whenever a recording buffer is active). Prompts for a label and pins a timeline bookmark at the current frame. Bookmarks appear as bright markers and are saved inside the `.trec` recording. Click to jump; right-click to remove. |
 
 ## Timeline
 
-The slider commits a `JumpToFrame` on pointer release; while dragging, a throttled commit fires at most every few hundred milliseconds, so the world keeps stepping continuously without per-frame resim cost. The hover indicator shows the frame number and signed time offset from the live edge.
+The slider commits a `JumpToFrame` on pointer release; while dragging, a throttled commit fires at most every 150 ms so the world updates continuously without re-simulating every frame. You can also type an exact frame number into the slider's numeric input field. The hover indicator displays the hovered frame number and signed time offset from the **current frame**.
 
-Two marker kinds ride above the slider:
+Two marker kinds appear above the slider:
 
-- **Anchors** — faint ticks at the recorder's anchor cadence. Recovery points: scrubs and desync recoveries land on the nearest one. Tuned to be unobtrusive even in long recordings.
-- **Snapshots** — taller, brighter pins at frames labelled with the ★ button. Tooltip shows the label. Left-click jumps; right-click removes.
+- **Anchors** — faint ticks at the recorder's anchor cadence. Scrubs and desync recoveries start from the nearest anchor.
+- **Bookmarks** — taller, brighter pins created with the `★` button. Hover to see the label; left-click jumps and right-click removes.
 
 ## Speed dropdown
 
-The speed button cycles through presets (0.1×, 0.25×, 0.5×, 1×, 2×, 4×, 8×). It tints amber when the multiplier isn't 1× so non-real-time sessions are visually obvious.
+Clicking the speed button opens a menu of presets (`0.1×`, `0.25×`, `0.5×`, `1×`, `2×`, `4×`, `8×`). It tints amber whenever the multiplier is not `1×`.
 
-## Recording vs snapshot
+## Recording vs bookmark vs snapshot
 
-Two concepts share the timeline:
+Three concepts work together:
 
 | Concept | What it captures | When useful |
 |---|---|---|
-| **Recording** | A scrubbable time-range buffer. Live input is captured alongside world state, so replay is verbatim. | "Wind back five seconds and watch the bug again." |
-| **Snapshot** | A single-frame world state — no input history, no buffer. | "Save this exact state as a QA repro fixture / 'revert here later' pin." Loading a snapshot stops the current recording and (if Auto-Record is on) starts a fresh one from the snapshot's frame. |
+| **Recording (`.trec`)** | A scrubbable time-range buffer containing anchors, bookmarks, and captured input history for verbatim replay. | Rewinding seconds back to reproduce and inspect a bug. |
+| **Bookmark (`★`)** | A labeled frame marker stored *inside* a recording buffer. | Marking notable moments along a timeline so you can jump back quickly. |
+| **Standalone snapshot (`.snap`)** | A single-frame world state saved to disk with no input history. | Saving an exact state as a QA fixture or revert point. Loading a snapshot restores that frame and restarts a fresh recording if recording was active before the load. |
 
-## Actions ▾ menu
+## More Actions (`⋮`) menu
 
-The ▾ button opens a menu with everything that doesn't fit on the transport row. Entries grey out when they don't apply (e.g. **Save Recording** is disabled until there's a buffer to save).
+The kebab (`⋮`) button opens a menu for actions that do not fit on the transport row. Unavailable entries are grayed out (for example, **Save Recording** is disabled until a buffer exists).
 
 | Group | Entry | Notes |
 |---|---|---|
 | Recording | New Recording | Resets the in-memory buffer. Disabled while not recording. |
 |  | Save Recording | Overwrites the current name. Disabled until the buffer has content. |
 |  | Save Recording As… | Prompts for a new name. |
-|  | Load Recording / *…* | Cascade of saved recordings. Loading switches the badge to PLAY. |
+|  | Load Recording / *…* | Submenu of saved recordings. Loading switches the badge to PLAY. |
 |  | Delete Recording '*name*' | Deletes the on-disk file backing the loaded recording. |
-| Snapshot | Save Snapshot… | Prompts for a name; captures the current frame. |
-|  | Load Snapshot / *…* | Cascade of saved snapshots. Stops the recorder; restores world state to the snapshot's frame. |
-| Playback only | Trim / Before current frame | Drop all snapshots before the scrub frame. |
-|  | Trim / After current frame | Drop all snapshots after the scrub frame. The on-disk file is untouched. |
+| Snapshot | Save Snapshot… | Prompts for a name; saves the current frame as a standalone `.snap` file. |
+|  | Load Snapshot / *…* | Submenu of saved snapshots. Restores world state to the snapshot's frame. |
+| Playback only | Trim / Before frame *N* | Drops anchors before the current frame while retaining the closest anchor at or before frame *N* so the current frame remains reachable. |
+|  | Trim / After frame *N* | Drops anchors after the current frame. The on-disk file is untouched. |
 | Misc | Settings… | Opens the modal Settings popup. |
-|  | Help… | Opens an inline help popup with shortcuts and concept primer. |
+|  | Help… | Opens an inline help popup with shortcuts and concepts. |
 
-The full library — rename, multi-select, reveal-in-Finder — lives in the [Saves window](saves.md).
+The full library — rename, multi-select delete, and reveal in file browser — lives in the [Saves window](saves.md).
 
 ## Settings
 
-**Actions ▾ → Settings…** opens a modal popup with the recorder's tuning knobs. Values persist via `EditorPrefs` and are reachable outside Play mode.
+**More Actions (`⋮`) → Settings…** opens a modal popup with recorder settings. Values persist via `EditorPrefs` and are editable outside Play mode.
 
 | Field | What it controls |
 |---|---|
-| **Auto-Record** | Whether the recorder starts capturing the moment a Trecs world appears in Play mode (the Player window must be open). Off → press **Record** to capture on demand. |
-| **Anchor interval (s)** | Simulated seconds between persisted-anchor captures. Anchors survive Save/Load and bound how far back a desync recovery or cold scrub can jump. Larger = smaller files; smaller = faster recovery. |
-| **Scrub-cache interval (s)** | Simulated seconds between transient (in-memory only) scrub-cache captures. Smaller = snappier scrubbing of recent frames. |
-| **Max anchor count** | `0` = unbounded. Drop-oldest when the cap is hit. |
-| **Max scrub-cache (MB)** | `0` = unbounded. Drop-oldest when the cap is hit. The capacity banner under the slider appears when the recorder pauses against this cap. |
+| **Auto-Record** | Starts capturing automatically when a Trecs world initializes in Play mode (while the Player window is open). When off, press **Record** to capture on demand. |
+| **Anchor interval (s)** | Simulated seconds between persisted anchor captures. Anchors survive save/load and bound how far back a scrub or desync recovery resimulates. |
+| **Scrub-cache interval (s)** | Simulated seconds between transient in-memory scrub-cache captures. Smaller intervals make recent-frame scrubbing faster. |
+| **Max anchor count** | Maximum persisted anchors (`0` = unbounded). Oldest anchors are dropped once the cap is reached. |
+| **Max scrub-cache (MB)** | Maximum memory for the in-memory scrub cache (`0` = unbounded). Oldest cache entries are dropped once the cap is reached. |
 
-**Save** writes the values to EditorPrefs and pushes them onto every currently-running recorder, not just the next play-mode entry. **Reset to defaults** refills the form with the POCO defaults — Cancel still backs out without committing.
+**Save** writes values to `EditorPrefs` and applies them immediately to active recorders. **Reset to defaults** restores the default settings without committing until you click **Save**.
 
 ## Keyboard shortcuts
 
@@ -110,22 +109,22 @@ When the window has focus:
 | `Home` / `End` | Jump to buffer start / live edge |
 | `←` / `→` | Step back / forward one frame |
 | `Shift+←` / `Shift+→` | Jump to previous / next anchor |
-| `R` | Record (context-sensitive: start / stop / fork) |
+| `R` | Record (start / stop / fork) |
 | `L` | Loop (PLAY only) |
-| `B` | Snapshot the current frame (REC only) |
+| `B` | Bookmark the current frame (REC and PLAY) |
 
 ## Multi-world
 
-In a multi-world scene the dropdown selects which world the Player drives. Each world has its own recorder; the transport, timeline, and Actions ▾ menu operate on the selected world. The dropdown row is hidden when there's only one world.
+In a multi-world scene, the dropdown selects which world the Player drives. Each world has its own recorder; the transport, timeline, and More Actions (`⋮`) menu operate on the selected world. The dropdown is hidden when 0 or 1 worlds exist.
 
 ## From game code
 
-The recorder behind this window runs outside the editor too. `TrecsRewindBuffer` captures and jumps; `TrecsRecordingSession` wraps it with the mode logic (silencing input systems during playback) and is the object to drive. Both live in `Trecs.Internal`. A game-side rewind, an in-game replay viewer or a development-build bug recorder takes a lease on it, as the window does:
+The recorder runs outside the editor too. `TrecsRewindBuffer`, `TrecsRecordingSession`, `TrecsRecordingSessionRegistry`, `BundleRecorder`, `BundleReplayer`, and `RecordingBundle` all live in the `Trecs` namespace. Game-side rewind, in-game replay viewers, and bug recorders acquire a shared lease on a world's session just as the Player window does:
 
 ```csharp
 var lease = TrecsRecordingSessionRegistry.Acquire(world);
 var session = lease.Session;
-session.AutoRecorder.AnchorIntervalSeconds = 5f; // settings reach every holder
+session.AutoRecorder.AnchorIntervalSeconds = 5f; // settings apply to the shared session
 session.StartAutoRecording();
 session.JumpToFrame(target);
 
@@ -133,9 +132,9 @@ session.JumpToFrame(target);
 lease.Dispose();
 ```
 
-There is one session per world, shared between its holders. `Acquire` builds it on the first lease, and the last lease disposed tears it down. This window holds a lease while it is open, so game code and the window drive the same session, and closing the window never disposes one game code still holds. In the editor, the stored Player settings apply to a session as it is built, so set your own after `Acquire`.
+Each world has at most one shared session. `Acquire` creates it on the first lease and disposes it when the last lease is disposed. Because the Player window holds its own lease while open, game code and the window share one session, and closing the window does not dispose a session that game code still holds. In the editor, saved Player settings apply when the session is first created, so override them after `Acquire`.
 
-`TrecsRewindBuffer.Desynced` fires at the first frame a replay's checksum differs from the recorded one. In the editor, play mode pauses on it. `TrecsRewindBuffer.DumpDesyncDiff` then writes the recorded and the diverged state at that frame as two flat-path text files to diff, in any build. Native-heap allocations appear one entry each; `DEBUG` builds name them by the file and line that allocated them.
+`TrecsRewindBuffer.Desynced` fires on the first frame where a replay's checksum diverges from the recorded checksum (pausing Play mode in the editor). Call `TrecsRewindBuffer.DumpDesyncDiff` in any build to write both the recorded and diverged states at that frame as two flat-path text files for diffing. Native-heap allocations appear as individual entries; when `ENABLE_UNITY_COLLECTIONS_CHECKS` or `UNITY_DOTS_DEBUG` is enabled, C# allocation sites include the file and line number (Burst call sites fall back to slot indices). In built players, default storage paths resolve under `Application.persistentDataPath/com.trecs/`.
 
 ## See also
 

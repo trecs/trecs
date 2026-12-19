@@ -217,12 +217,6 @@ namespace Trecs
         }
 
         /// <summary>
-        /// Always false. Retained for editor-window compatibility; the
-        /// drop-oldest capacity model never pauses the simulation.
-        /// </summary>
-        public bool IsPausedByCapacity => false;
-
-        /// <summary>
         /// True iff the in-memory buffer came from a loaded recording file —
         /// i.e. the playhead is in <see cref="BufferState.LoadedPlayback"/>,
         /// or in <see cref="BufferState.FastForwarding"/> heading there.

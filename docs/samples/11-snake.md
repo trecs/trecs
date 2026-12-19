@@ -43,7 +43,7 @@ public partial class SnakeGlobals : ITemplate, IExtends<TrecsTemplates.Globals>
 }
 ```
 
-`[Input(Retain)]` keeps the last input until a new one arrives — needed because the snake keeps moving in its current direction.
+`[Input(MissingInputBehavior.Retain)]` keeps the last input until a new one arrives — needed because the snake keeps moving in its current direction.
 
 ## Systems (execution order)
 
@@ -159,7 +159,7 @@ See [Serialization](../experimental/serialization.md) for custom-serializer auth
 
 ## Concepts introduced
 
-- **`[Input(Retain)]`** on a template field — input persists until replaced
+- **`[Input(MissingInputBehavior.Retain)]`** on a template field — input persists until replaced
 - **`[ExecuteIn(SystemPhase.Input)]`** — runs in the input phase, before fixed update
 - **`entity.AddInput<T>(World, value)`** — queues input from outside the ECS tick
 - **`[FromSingleEntity(typeof(Tag))]`** / **`[FromGlobalEntity]`** parameter — binds the one tagged entity into the `Execute` signature

@@ -16,8 +16,7 @@ namespace Trecs.Internal
     /// (LIVE/REC/PLAY), Speed dropdown, Actions ▾ menu.</item>
     /// <item>Transport row — Record button, ⏮ ◂ ▶ ▸ ⏭ navigation, Loop
     /// button (enabled in Playback only). Slider with adaptive time ruler
-    /// underneath. Capacity banner when the recorder is paused against
-    /// its memory cap.</item>
+    /// underneath.</item>
     /// </list>
     /// The slider commits a JumpToFrame on pointer release; while dragging
     /// the throttled commit fires at most every <c>ScrubThrottleSeconds</c>
@@ -222,7 +221,6 @@ namespace Trecs.Internal
         // size. Tucked away so it doesn't dominate the UI but available for
         // a glance at the buffer's footprint.
         Label _bufferInfoLabel;
-        Label _capacityBanner;
 
         // Surfaces a desync detected during Playback (simulation re-ran from
         // an earlier snapshot and produced a different state at a frame where
@@ -303,8 +301,7 @@ namespace Trecs.Internal
 
             // Auto-start any controllers that registered before this window
             // opened — so the user can press Play first, then open the window
-            // without losing access to the buffer (and without missing frames
-            // beyond the cap, since recording auto-pauses on capacity).
+            // without losing access to the buffer.
             TrecsGameStateActivator.StartAllIdleControllers();
         }
 
@@ -689,22 +686,6 @@ namespace Trecs.Internal
             _timelineRuler.style.position = Position.Relative;
             _timelineRuler.pickingMode = PickingMode.Ignore;
             panel.Add(_timelineRuler);
-
-            _capacityBanner = new Label();
-            _capacityBanner.tooltip =
-                "The recorder hit its configured cap and paused fixed phase to "
-                + "prevent runaway memory. Save / Fork / Reset to relieve.";
-            _capacityBanner.style.marginTop = 4;
-            _capacityBanner.style.paddingLeft = 6;
-            _capacityBanner.style.paddingRight = 6;
-            _capacityBanner.style.paddingTop = 2;
-            _capacityBanner.style.paddingBottom = 2;
-            _capacityBanner.style.color = Color.white;
-            _capacityBanner.style.backgroundColor = new Color(0.6f, 0.25f, 0.05f);
-            _capacityBanner.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _capacityBanner.style.whiteSpace = WhiteSpace.Normal;
-            _capacityBanner.style.display = DisplayStyle.None;
-            panel.Add(_capacityBanner);
 
             _desyncBanner = new Label();
             _desyncBanner.tooltip =
@@ -1294,13 +1275,7 @@ namespace Trecs.Internal
             if (_selectedWorld.IsDisposed)
             {
                 ResetTransportUI();
-                UpdateBadge(
-                    GameStateMode.Idle,
-                    paused: false,
-                    byCapacity: false,
-                    recorder: null,
-                    controllerInstalled: true
-                );
+                UpdateBadge(GameStateMode.Idle, recorder: null, controllerInstalled: true);
                 UpdateRecordButton(controller: null, GameStateMode.Idle);
                 UpdateLoopButton(GameStateMode.Idle, recorder: null);
                 return;
@@ -1320,13 +1295,7 @@ namespace Trecs.Internal
                 // instead of falling through to the LIVE/Idle branch — the two
                 // cases are indistinguishable from the user's POV otherwise.
                 ResetTransportUI();
-                UpdateBadge(
-                    GameStateMode.Idle,
-                    paused: false,
-                    byCapacity: false,
-                    recorder: null,
-                    controllerInstalled: false
-                );
+                UpdateBadge(GameStateMode.Idle, recorder: null, controllerInstalled: false);
                 UpdateRecordButton(controller: null, GameStateMode.Idle);
                 UpdateLoopButton(GameStateMode.Idle, recorder: null);
                 return;
@@ -1336,36 +1305,22 @@ namespace Trecs.Internal
             var mode = controller.CurrentMode;
             var paused = controller.IsPaused;
             var recorder = controller.AutoRecorder;
-            var byCapacity = recorder?.IsPausedByCapacity ?? false;
 
-            UpdateBadge(mode, paused, byCapacity, recorder, controllerInstalled: true);
+            UpdateBadge(mode, recorder, controllerInstalled: true);
             UpdateRecordButton(controller, mode);
             UpdateLoopButton(mode, recorder);
             SyncTimeScaleFromRunner();
             RefreshScrubber(controller, recorder);
             RefreshBufferInfo(recorder);
-            RefreshCapacityBanner(byCapacity, recorder);
             RefreshDesyncBanner(recorder);
-            // Set play/pause tooltip + forward-only enable state in one place
-            // so order doesn't matter.
-            UpdateForwardControlsForCapacity(byCapacity, paused);
+            UpdatePlayPauseVisuals(paused);
         }
 
-        void UpdateForwardControlsForCapacity(bool byCapacity, bool paused)
+        void UpdatePlayPauseVisuals(bool paused)
         {
-            // When paused-by-capacity, forward-only controls are disabled so
-            // the user can't immediately re-trigger the pause by pressing Play.
-            // Backward scrub, jump-to-start and Fork still work so they can
-            // inspect the existing buffer and decide how to relieve pressure.
-            // Set both states explicitly so we don't rely on call-order with
-            // SetTransportEnabled / UpdatePlayPauseButton to recover.
-            _playPauseButton.SetEnabled(!byCapacity);
-            _stepForwardButton.SetEnabled(!byCapacity);
-            var playPauseTooltip = byCapacity
-                ? "Recording paused — cap reached. Save / Fork / Reset / raise the cap "
-                    + "before resuming."
-                : (paused ? "Play (Space)" : "Pause (Space)");
-            ApplyTooltip(_playPauseButton, playPauseTooltip);
+            _playPauseButton.SetEnabled(true);
+            _stepForwardButton.SetEnabled(true);
+            ApplyTooltip(_playPauseButton, paused ? "Play (Space)" : "Pause (Space)");
             // Swap the glyph so the button reflects the action it'd take if
             // pressed: a play arrow when currently paused, two bars when
             // currently running. Falls back gracefully if icons couldn't load.
@@ -1380,20 +1335,15 @@ namespace Trecs.Internal
             // Loud paused indicator: tint the play/pause button background
             // a vivid green ("press to play") when the simulation is paused.
             // White icon stays default, which contrasts well against the
-            // saturated green. (An earlier attempt to tint the icon itself
-            // via style.unityBackgroundImageTintColor was a no-op — the
-            // Image element renders via its own .image property, not via
-            // style.backgroundImage, so that tint channel doesn't apply.)
-            // Skip for the capacity-pause state — it already has its own
-            // banner + disabled-control treatment.
-            _playPauseButton.style.backgroundColor =
-                paused && !byCapacity ? ActiveTransportButtonColor : StyleKeyword.Null;
+            // saturated green.
+            _playPauseButton.style.backgroundColor = paused
+                ? ActiveTransportButtonColor
+                : StyleKeyword.Null;
         }
 
         void ResetTransportUI()
         {
             _bufferInfoLabel.text = string.Empty;
-            _capacityBanner.style.display = DisplayStyle.None;
             _desyncBanner.style.display = DisplayStyle.None;
 #if ENABLE_UNITY_COLLECTIONS_CHECKS || UNITY_DOTS_DEBUG
             _dumpDesyncDiffButton.style.display = DisplayStyle.None;
@@ -1428,13 +1378,7 @@ namespace Trecs.Internal
             }
         }
 
-        void UpdateBadge(
-            GameStateMode mode,
-            bool paused,
-            bool byCapacity,
-            TrecsRewindBuffer recorder,
-            bool controllerInstalled
-        )
+        void UpdateBadge(GameStateMode mode, TrecsRewindBuffer recorder, bool controllerInstalled)
         {
             if (!controllerInstalled)
             {
@@ -1460,9 +1404,9 @@ namespace Trecs.Internal
                 _stateBadge.style.backgroundColor = new Color(0.7f, 0.15f, 0.15f);
                 return;
             }
-            // Mode badge stays constant per mode — paused state is signalled
-            // separately via the play/pause button colour (see
-            // UpdateForwardControlsForCapacity), so the user has a single
+            // Mode badge stays constant per mode — paused state is signaled
+            // separately via the play/pause button color (see
+            // UpdatePlayPauseVisuals), so the user has a single
             // loud cue rather than a subtle text mutation here.
             string text;
             Color bg;
@@ -1470,7 +1414,7 @@ namespace Trecs.Internal
             {
                 case GameStateMode.Recording:
                     text = "● REC";
-                    bg = byCapacity ? new Color(0.6f, 0.25f, 0.05f) : new Color(0.55f, 0.1f, 0.1f);
+                    bg = new Color(0.55f, 0.1f, 0.1f);
                     break;
                 case GameStateMode.Playback:
                     text = "▶ PLAY";
@@ -1960,22 +1904,6 @@ namespace Trecs.Internal
             var m = (int)(seconds / 60);
             var s = seconds - m * 60;
             return $"{m}m{s:F0}s";
-        }
-
-        void RefreshCapacityBanner(bool byCapacity, TrecsRewindBuffer recorder)
-        {
-            if (byCapacity && recorder != null)
-            {
-                _capacityBanner.text =
-                    "Recording paused — capacity reached "
-                    + $"({recorder.Anchors.Count} anchors, {FormatBytes(recorder.TotalBytes)}). "
-                    + "Save, fork, reset, or raise the cap before resuming.";
-                _capacityBanner.style.display = DisplayStyle.Flex;
-            }
-            else
-            {
-                _capacityBanner.style.display = DisplayStyle.None;
-            }
         }
 
         void RefreshDesyncBanner(TrecsRewindBuffer recorder)

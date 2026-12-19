@@ -80,7 +80,7 @@ namespace Trecs.Samples.DynamicCollections
     }
 
     /// <summary>
-    /// Trail stored inline as a <see cref="FixedList256{T}"/> ring buffer.
+    /// Trail stored inline as a <see cref="FixedList32{T}"/> ring buffer.
     /// While the list is still filling, new positions are appended (the
     /// list's own <c>Count</c> tracks the live length). Once
     /// <c>Count == Capacity</c>, writes overwrite the slot at

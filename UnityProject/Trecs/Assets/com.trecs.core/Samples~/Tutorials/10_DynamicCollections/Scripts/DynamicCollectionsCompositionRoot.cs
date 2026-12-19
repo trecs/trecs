@@ -12,13 +12,13 @@ namespace Trecs.Samples.DynamicCollections
     /// component, side by side:
     ///
     /// <list type="bullet">
-    /// <item><see cref="TrailCollectionType.UniquePtrQueue"/> — managed
-    ///   <c>Queue&lt;Vector3&gt;</c> behind a <see cref="ObjectRef{T}"/>,
+    /// <item><see cref="TrailCollectionType.ObjectRefQueue"/> — managed
+    ///   <c>Queue&lt;float3&gt;</c> behind an <see cref="ObjectRef{T}"/>,
     ///   trimmed to <c>SampleSettings.TrailLength</c> every frame.</item>
     /// <item><see cref="TrailCollectionType.FixedArrayRingBuffer"/> — inline
     ///   <see cref="Trecs.Collections.FixedArray32{T}"/> ring buffer, blittable.</item>
     /// <item><see cref="TrailCollectionType.FixedListAppend"/> — inline
-    ///   <see cref="Trecs.Collections.FixedList256{T}"/> appended until full.</item>
+    ///   <see cref="Trecs.Collections.FixedList32{T}"/> ring buffer.</item>
     /// <item><see cref="TrailCollectionType.TrecsListAppend"/> — heap-backed
     ///   <see cref="TrecsList{T}"/> that grows geometrically without bound.</item>
     /// <item><see cref="TrailCollectionType.TrecsArrayRingBuffer"/> — heap-backed
@@ -58,7 +58,7 @@ namespace Trecs.Samples.DynamicCollections
 
             switch (collectionType)
             {
-                case TrailCollectionType.UniquePtrQueue:
+                case TrailCollectionType.ObjectRefQueue:
                     worldBuilder.AddTemplate(SampleTemplates.CharacterQueue.Template);
                     break;
                 case TrailCollectionType.FixedArrayRingBuffer:
@@ -81,7 +81,7 @@ namespace Trecs.Samples.DynamicCollections
             var systems = new List<ISystem> { new CharacterMover(Settings) };
             switch (collectionType)
             {
-                case TrailCollectionType.UniquePtrQueue:
+                case TrailCollectionType.ObjectRefQueue:
                     systems.Add(new QueueTrailUpdater(Settings));
                     systems.Add(new QueueTrailPresenter(goManager));
                     break;

@@ -30,11 +30,15 @@ namespace Trecs.Samples.ReactiveEvents
 
             _sb.Clear();
             AppendStat("Alive Bubbles", $"{stats.AliveCount:N0}");
+            AppendStat("Peak Alive", $"{stats.PeakAliveCount:N0}");
             AppendStat("Total Spawned", $"{stats.TotalSpawned:N0}");
             AppendStat("Total Popped", $"{stats.TotalRemoved:N0}");
+            AppendStat("Highest Pop Y", $"{stats.HighestPopY:F1}");
 
             _sb.AppendLine();
-            AppendNote("Counts updated via OnAdded / OnRemoved callbacks");
+            AppendNote(
+                "Counts updated via World.Events + Burst [OnRemoved] / [OnSubmissionCompleted]"
+            );
 
             _displayText.text = _sb.ToString();
         }
