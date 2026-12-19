@@ -7,6 +7,7 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
+using UnityEngine.Scripting;
 
 namespace Trecs
 {
@@ -91,6 +92,8 @@ namespace Trecs.Internal
         internal struct Producer<T>
             where T : struct, IEntityCallback
         {
+            // Kept for Burst AOT entry-point scan; UnityLinker strips it otherwise.
+            [Preserve]
             public static void Execute(
                 ref T job,
                 IntPtr additionalData,
